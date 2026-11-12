@@ -17,16 +17,28 @@
 - After-selection stealth and handling explanations: EM/IR plus effective per-axis cross-section, own radar ratings, turning, forward acceleration and braking. Explicit target-independent ranking proxies; no detection-distance claim.
 - Optional selected-build component editor, per-port locks and optimization of unlocked equipment. Automatic power profiles remain separate from equipment locks.
 
+## Review follow-up — 11 November 2026
+
+See the [product and technical review](../verification/product-review-2026-11-11.md) for reproductions, source references and proposed sequencing. Application changes were not made during that review; the implementation below follows it.
+
+- Completed: exact-identity display-name fallback, separate required-field validation and per-ship unsupported results. Offline individual/fleet regressions cover the reported failure.
+- Completed: optional unsupported stock baseline, compatible supported initialization and preserved explicit seeds/locks. Reasons for unavailable stock comparisons reach the workbench.
+- Completed: guided activity/available-crew/budget/minimum-cargo entry, optional technical refinement, explained distinct shortlists, rated-capacity separation, full-flight-power operating assumption and visible model limitations.
+- Completed: browser named save/reopen, exact equipment/pips and settings, duplication, applied-state undo/reset, export/import, side-by-side inspection and explicit recalculated copies with differences. Changed-part quantities, dated sellers and incomplete totals are shown separately from ship cost.
+- Completed: public candidate discovery, staged exact raw-sequence joins, content-derived immutable snapshots, shared model/data validation, rollback preservation, cached automatic maintenance and visible version/coverage status. Fresh-start testing imports 145 sequence records and supports 264/273 stock fits; it preserves the public build's actual label and does not downgrade the newer local extraction.
+- Completed supported first comparison: one to four saved loadouts under common duration/hit assumptions, typed damage potential, separate distortion, ammunition and timelines. Target shield facts are displayed; shield response, armor/critical parts, destruction time and detection remain unsupported.
+- Verification and remaining accuracy limits: [implementation evidence](../verification/improvements-2026-11-11.md). Synthetic regressions and same-build manual references do not establish in-game combat accuracy.
+
 ## Next
 
 1. Extend the [same-build Meteor calibration](../verification/meteor-erkul-12913470.md) to other stock and changed fits, then compare against measured game behavior. The sequence, low-power capacitor, weapon/plant EM and coolant discrepancies are resolved for the two tested Meteor builds. Ship capacitor buffs/pools, flight curves, transient heat and component modifiers still need broader validation.
-2. Add an optional **post-selection matchup** view (owner, 11 November): opposing ship/size/radar, detection and destruction estimates in both directions. Never add target conditions to the initial ship-selection workflow. First validate hit/dispersion, armor/penetration, shield recovery, destruction criteria and the receiver/signature model. Keep distortion separate from hull damage. The current reach filter is a capability constraint, not a target simulation.
+2. Extend the implemented **post-selection comparison** (owner, 11 November) to verified weapon-versus-defense response, then opposing ship/size/radar, detection and destruction estimates in both directions. Never add target conditions to the initial ship-selection workflow. First validate hit/dispersion, armor/penetration, shield recovery, destruction criteria and the receiver/signature model. Keep distortion separate from hull damage. The current reach filter is a capability constraint, not a target simulation.
 3. Validate transient stealth states and flight/pip/boost curves against game measurements. Current ratings and signature proxies are explicit estimates. Extend shop freshness evidence and eventually owned-inventory substitution; do not require an inventory setup to get the first recommendation. Crafted-quality data remains unknown.
 4. Add natural-language requests translated into visible, editable goals and constraints. Never let generated text supply uncomputed stats.
 5. Refine the existing UI and deploy the free tool on concrete-foundry.com. Confirm data-serving rights and attribution first; use a production service adapter, not the local development server.
-6. Validate hangar/spawn fit, especially deployed cargo ships; expand exact market matches and add component costs/current purchase availability. Keep unknown distinct from unavailable.
+6. Validate hangar/spawn fit, especially deployed cargo ships; expand exact market matches and distinguish current purchase availability from the implemented dated component costs. Keep unknown distinct from unavailable.
 7. Tune priority curves with player feedback; implement mining/salvage/hauling loop objectives only when their actual inputs are available. Add loading access, container sizes, fuel, travel time and operating costs rather than treating cargo SCU as profit or ore capacity.
 
 The initial engine can already search all imported ships supported by its model, but validation begins with the Meteor and medium fighters. Unsupported ships/components remain explicitly reported.
 
-Save/reopen and sharing workflows, complete purchasing economics, patch-update UX and public hosting remain later work. This iteration does not implement them.
+Remaining distribution work includes public serving rights, production hosting, runtime packaging and link-based sharing. Browser saves and JSON transfer are implemented. Complete live acquisition economics, required crew/solo practicality and in-game validation remain open. Public deployment is outside this task.

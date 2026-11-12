@@ -1,0 +1,110 @@
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from citizensolver.catalogue import Catalogue, sync, write_json
+from citizensolver.updates import check_updates, ensure_data
+from citizensolver.validation import validate_snapshot
+from tests.helpers import fixture, REVISION
+
+
+class Updates(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.source = fixture(self.root)
+        self.ship_rows = copy.deepcopy(list(self.source.ships.values()))
+        self.item_rows = [{'stdItem':copy.deepcopy(i)} for i in self.source.items.values()]
+
+    def source_json(self, url):
+        if '/commits/' in url:
+            return {'sha':'b'*40, 'commit':{'message':'4.10.2-LIVE.124', 'committer':{'date':'2026-10-01T00:00:00Z'}}}
+        return copy.deepcopy(self.ship_rows if url.endswith('/ships.json') else self.item_rows)
+
+    def active_version(self, version='4.10.2-LIVE.123'):
+        self.source.manifest['game_version'] = version
+        write_json(self.root / 'manifest.json', self.source.manifest)
+
+    def test_fresh_install_activates_validated_candidate_and_preserves_source_dates(self):
+        fresh = self.root / 'fresh'
+        with patch('citizensolver.updates.get_json', side_effect=self.source_json), patch('citizensolver.catalogue.get_json', side_effect=self.source_json):
+            loaded = ensure_data(fresh)
+        self.assertEqual(loaded.manifest['game_version'], '4.10.2-LIVE.124')
+        self.assertEqual(loaded.manifest['source_revision'], 'b'*40)
+        self.assertNotEqual(loaded.manifest['revision'], 'b'*40)
+        self.assertEqual(loaded.manifest['channel'], 'LIVE')
+        self.assertEqual(loaded.manifest['observed_at'], '2026-10-01T00:00:00Z')
+        self.assertNotEqual(loaded.manifest['observed_at'], loaded.manifest['downloaded_at'])
+        self.assertEqual(loaded.manifest['validation']['supported_stock'], 1)
+        with patch('citizensolver.updates.get_json', side_effect=AssertionError('Unexpected network')):
+            self.assertEqual(check_updates(fresh)['state'], 'activated')
+
+    def test_duplicate_identity_missing_fields_and_regression_do_not_activate(self):
+        for problem in ('duplicate', 'physics', 'identity'):
+            self.active_version()
+            original = (self.root/'manifest.json').read_bytes()
+            items, ships = copy.deepcopy(self.item_rows), copy.deepcopy(self.ship_rows)
+            if problem == 'duplicate': ships.append(copy.deepcopy(ships[0]))
+            if problem == 'physics': next(r['stdItem'] for r in items if r['stdItem']['ClassName']=='shield')['Shield'].pop('MaxShieldHealth')
+            if problem == 'identity': ships[0]['ClassName']='DIFFERENT'
+            def read(url): return ships if url.endswith('/ships.json') else items
+            with patch('citizensolver.catalogue.get_json', side_effect=read), self.assertRaises(ValueError):
+                sync(self.root, {'duplicate':'c','physics':'d','identity':'e'}[problem]*40, '4.10.2-LIVE.124')
+            self.assertEqual((self.root/'manifest.json').read_bytes(), original)
+
+    def test_new_series_or_other_channel_and_downgrade_keep_active_snapshot(self):
+        self.active_version()
+        original=(self.root/'manifest.json').read_bytes()
+        for n, version in enumerate(('5.0.0-LIVE.124','4.10.2-PTU.124','4.10.2-LIVE.100'), 1):
+            with patch('citizensolver.catalogue.get_json', side_effect=self.source_json), self.assertRaises(ValueError):
+                sync(self.root, str(n)*40, version)
+            self.assertEqual((self.root/'manifest.json').read_bytes(), original)
+
+    def test_automatic_failed_download_and_older_public_candidate_preserve_local(self):
+        self.active_version('4.10.2-LIVE.999')
+        original=(self.root/'manifest.json').read_bytes()
+        with patch('citizensolver.updates.get_json', side_effect=OSError('offline')):
+            self.assertEqual(check_updates(self.root,force=True)['state'],'failed')
+        with patch('citizensolver.updates.get_json', side_effect=self.source_json):
+            self.assertIn('newer than public',check_updates(self.root,force=True)['message'])
+        self.assertEqual((self.root/'manifest.json').read_bytes(), original)
+
+    def test_public_raw_sequences_are_joined_exactly_and_original_snapshot_is_immutable(self):
+        laser=next(r['stdItem'] for r in self.item_rows if r['stdItem']['ClassName']=='laser')
+        laser['UUID']='exact-uuid'
+        laser['Weapon']['Modes'][0].update(FireType='sequence',SequenceMode='Looping')
+        raw={'Raw':{'Entity':{'ClassName':'laser','__ref':'exact-uuid','Components':{'SCItemWeaponComponentParams':{
+            'fireActions':{'SWeaponActionSequenceParams':{'mode':'Looping','sequenceEntries':[{'delay':60,'unit':'RPM',
+            'repetitions':1,'weaponAction':{'SWeaponActionFireSingleParams':{}}}]}}}}}}}
+        original=(self.root/REVISION/'ship-items.json').read_bytes()
+        with patch('citizensolver.catalogue.get_json',side_effect=self.source_json), patch('citizensolver.catalogue.get_bytes',return_value=json.dumps(raw).encode()):
+            manifest=sync(self.root,'b'*40,'4.10.2-LIVE.124')
+        self.assertIn('laser',manifest['sequence_record_sha256'])
+        self.assertEqual((self.root/REVISION/'ship-items.json').read_bytes(),original)
+        self.assertEqual(Catalogue(self.root).items['laser']['Weapon']['Modes'][0]['SequenceEntries'][0]['Delay'],60)
+        self.assertTrue((self.root/'previous-manifest.json').exists())
+
+    def test_old_unenriched_catalogue_can_discover_a_supported_replacement(self):
+        self.active_version()
+        broken=copy.deepcopy(self.item_rows)
+        broken[0]['stdItem']['Weapon']['Modes'][0]['FireType']='sequence'
+        write_json(self.root/REVISION/'ship-items.json',broken)
+        with patch('citizensolver.updates.get_json',side_effect=self.source_json), patch('citizensolver.catalogue.get_json',side_effect=self.source_json):
+            status=check_updates(self.root,force=True)
+        self.assertEqual(status['state'],'activated')
+        self.assertIn('active_validation_warning',status)
+        self.assertEqual(Catalogue(self.root).manifest['validation']['supported_stock'],1)
+
+    def test_partial_existing_destination_cannot_be_activated(self):
+        original=(self.root/'manifest.json').read_bytes()
+        with patch('citizensolver.catalogue.get_json',side_effect=self.source_json):
+            manifest=sync(self.root,'b'*40,'4.10.2-LIVE.124')
+        (self.root/'manifest.json').write_bytes(original)
+        (self.root/manifest['revision']/'ships.json').write_text('[]')
+        with patch('citizensolver.catalogue.get_json',side_effect=AssertionError('Cached source')), self.assertRaisesRegex(ValueError,'checksum'):
+            sync(self.root,'b'*40,'4.10.2-LIVE.124')
+        self.assertEqual((self.root/'manifest.json').read_bytes(),original)

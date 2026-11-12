@@ -18,7 +18,7 @@ const presets = {
   pvp: {weights: {handling:75, firepower:20, shields:5}, text:'Handling dominates this starting point. Adjust for your flying style.'},
   cargo: {weights: {cargo:65, shields:15, speed:15, handling:5}, text:'Capacity first, then survivability and travel speed. Route profit is not modeled.'},
 };
-let options, lastResult, busy = false, weights = makeWeights(presets.balanced.weights);
+let options, lastResult, busy = false, weights = makeWeights(presets.pve.weights);
 function makeWeights(values) { return Object.fromEntries(Object.keys(definitions).map(k => [k, values[k] || 0])); }
 function scope() {return document.querySelector('input[name="scope"]:checked').value;}
 function setStatus(text, kind = '') {$('search-status').textContent = text; $('search-status').className = 'status ' + kind;}
@@ -70,7 +70,13 @@ function shipOptions() {
   const selected = $('ship').value;
   const query = $('ship-filter').value.trim().toLowerCase();
   const rows = options.ships.filter(s => (s.name + ' ' + s.id).toLowerCase().includes(query));
-  $('ship').replaceChildren(...rows.map(s => new Option(s.name + (options.ships.filter(x => x.name === s.name).length > 1 ? ` · ${s.id}` : ''), s.id)));
+  const groups = new Map();
+  for (const s of rows) {if (!groups.has(s.name)) groups.set(s.name, []); groups.get(s.name).push(s);}
+  $('ship').replaceChildren(...[...groups].map(([name, variants]) => {
+    if (variants.length === 1) return new Option(name + ' · ' + variants[0].id, variants[0].id);
+    const group = document.createElement('optgroup'); group.label = name + ' · exact variants';
+    group.append(...variants.map(s => new Option(s.id, s.id))); return group;
+  }));
   if (rows.some(s => s.id === selected)) $('ship').value = selected;
   shipFacts();
 }
@@ -83,13 +89,16 @@ function shipFacts() {
 function readRequest() {
   const numeric = id => $(id).value === '' ? null : Number($(id).value);
   const quick = $('depth').value === 'quick';
-  return {scope:scope(), ship:$('ship').value, role:$('role').value, goal:$('goal').value,
-    max_crew:numeric('crew'), max_usd:numeric('max-usd'), max_auec:numeric('max-auec'),
+  return {revision:options.data.revision, guided:true, activity:$('activity').value, available_crew:numeric('available-crew'), min_cargo:numeric('min-cargo') || 0,
+    scope:scope(), ship:$('ship').value, role:$('role').value, goal:$('goal').value,
+    max_crew:numeric('crew'), max_usd:$('budget-currency').value==='usd' ? numeric('budget') : null,
+    max_auec:$('budget-currency').value==='auec' ? numeric('budget') : null,
     require_ingame:$('ingame').checked, hangar:$('hangar').value || null,
-    search:{equipment_mode:$('equipment-mode').value, weights:{...weights}, duration:$('goal').value === 'cargo' ? 120 : numeric('duration'), damage_floor:Number($('retention').value)/100,
+    search:{equipment_mode:$('equipment-mode').value === 'shop' && !options.equipment.downloaded_at ? 'stock' : $('equipment-mode').value,
+      full_flight_power:$('full-flight').checked, weights:{...weights}, duration:$('goal').value === 'cargo' ? 120 : numeric('duration'), damage_floor:Number($('retention').value)/100,
       min_shield:$('goal').value === 'cargo' ? 0 : numeric('min-shield') || 0,
       min_range:$('goal').value === 'cargo' ? 0 : numeric('min-range') || 0,
-      beam:quick ? 3 : 6, passes:quick ? 1 : 2, max_evaluations:quick ? 3000 : 15000, limit:5}};
+      beam:quick ? 3 : 6, passes:quick ? 1 : 2, max_evaluations:quick ? 3000 : 15000, limit:3}};
 }
 function setBusy(value) {
   busy = value;
@@ -98,6 +107,9 @@ function setBusy(value) {
   // The unreleased mining preset has no data-preset attribute and stays disabled.
   for (const id of ['solve','solve-priorities']) $(id).innerHTML = value ? 'Searching… <span>◌</span>' : 'Find my fits <span>↗</span>';
   $('progress').hidden = !value;
+  if (!value && typeof buildHistory !== 'undefined') {
+    const undo=document.querySelector('[data-editor-action="undo"]'); if(undo) undo.disabled=!buildHistory.length;
+  }
   updateGoal();
 }
 async function runJob(path, body) {
@@ -125,8 +137,7 @@ function download(value, name) {
 }
 const displayMetrics = [
   ['duration_dps','Engagement damage','DPS'], ['shield_hp','Shield capacity','HP'],
-  ['em','Estimated EM','',true], ['ir','Estimated IR','',true],
-  ['pitch','Pitch','°/s'], ['yaw','Yaw','°/s'], ['max_speed','Max speed','m/s'], ['cargo_scu','Cargo grid','SCU'],
+  ['shield_regen','Shield regeneration','HP/s'], ['cargo_scu','Cargo grid','SCU'],
 ];
 function metricHTML(metrics, [key,label,unit,lower], baseline) {
   const value = metrics[key], base = baseline?.metrics[key];
@@ -153,7 +164,7 @@ function resultHTML(r, index, report) {
   const m = r.metrics, market = r.market || {}, cargoOnly = r.kind === 'ship';
   const scoreText = report.goal === 'custom' ? `${number(r.score*100,1)}` : report.goal === 'cargo' ? number(m.cargo_scu) : '';
   const scoreLabel = report.goal === 'custom' ? 'PREFERENCE SCORE / 100' : 'CARGO SCU';
-  const baseline = report.baseline?.ship.id === r.ship.id ? report.baseline : null;
+  const baseline = r.stock_comparison?.result || (report.baseline?.ship.id === r.ship.id ? report.baseline : null);
   const pips = r.power?.allocation || {};
   const loadout = (r.loadout || []).map(i => `<tr><td>${escapeHTML((i.path || [i.hardpoint]).map(p=>p.replace(/^hardpoint_/,'').replaceAll('_',' ')).join(' › '))}</td><td class="${i.changed?'changed':''}">${escapeHTML(i.name)}${i.changed?' · changed':''}</td><td>${escapeHTML(i.type)} · S${i.size ?? '?'}</td><td>${pips[i.port] ?? (i.type==='WeaponGun'?'Shared':'—')}</td></tr>`).join('');
   const price = market.usd ? '$'+number(market.usd)+' reference' : 'USD price unknown';
@@ -161,7 +172,9 @@ function resultHTML(r, index, report) {
   const extraStats = [['burst_dps','Burst damage','DPS'],['sustained_dps','Repeating damage¹','DPS'],['alpha','One salvo','damage'],['shield_regen','Shield regeneration','HP/s'],['scm_speed','SCM speed','m/s'],['roll','Roll','°/s'],['hull_hp','Total part HP','HP'],['armor_hp','Armor rating','HP']];
   return `<article class="panel fit-card"><div class="fit-top"><div><p class="eyebrow">FIT ${String(index+1).padStart(2,'0')} / ${index===0?'HIGHEST RANKED FOUND':'ALTERNATIVE'}</p><h3>${escapeHTML(r.ship.name)}</h3><div class="role">${escapeHTML(r.ship.role)} · ${cargoOnly?'Cargo comparison':'Optimized equipment · pilot guns'}</div></div>${scoreText?`<div class="fit-score"><strong>${scoreText}</strong><span>${scoreLabel}</span></div>`:''}</div>
     <div class="price-strip"><span>${price}</span><span>${auec}</span><span>${market.hangar ? escapeHTML(market.hangar)+' hangar class' : 'Hangar fit unknown'}</span></div>
+    <div class="recommendation"><strong>${escapeHTML(r.alternative || 'Preference match')}</strong><p>${escapeHTML(r.explanation?.reason)}</p><p>Principal compromise: ${escapeHTML(r.explanation?.compromise)}</p><p>${escapeHTML(r.explanation?.acquisition)} Rated crew capacity: ${number(r.explanation?.crew.rated_capacity)}. Required crew / solo practicality: unknown. Available players: ${number(r.explanation?.crew.available)}.</p><p>${escapeHTML(r.explanation?.operating_assumptions)}</p>${r.stock_comparison?.unavailable_reason ? `<p>Stock comparison unavailable: ${escapeHTML(r.stock_comparison.unavailable_reason)}</p>` : ''}</div>
     <div class="metric-grid">${displayMetrics.map(d => metricHTML(m,d,baseline)).join('')}</div>
+    <details class="fit-details"><summary>Important limits on this recommendation</summary>${(r.explanation?.unknowns || []).map(s=>`<p>${escapeHTML(s)}</p>`).join('')}</details>
     ${cargoOnly ? '' : weaponReachHTML(r.weapons, report.request.search.min_range)}
     ${cargoOnly?'':`<details class="fit-details"><summary>Equipment & power allocation · ${Object.keys(r.swaps).length} changed ports</summary><p>Power: ${r.power.used} / ${r.power.available} pips · Cooling: ${number(r.cooling.demand,1)} / ${number(r.cooling.available,1)} modeled units. Priority percentages above are preferences, not these equipment pips.</p><div class="table-wrap"><table><thead><tr><th>Mount / port</th><th>Component</th><th>Type</th><th>Pips</th></tr></thead><tbody>${loadout}</tbody></table></div><div class="pip-list"><span class="pip-chip">Shared weapons: ${pips.weapons ?? 0} pips</span></div><p>Only supported powered components are listed. Other mounts stay stock. Choose this fit to see recorded sellers and report dates; listings are not live stock guarantees.</p></details><details class="fit-details"><summary>More stats & ranking breakdown</summary><div class="metric-grid">${extraStats.map(d=>metricHTML(m,d,baseline)).join('')}</div><p>¹ Repeating DPS before ballistic ammunition runs out. Engagement DPS accounts for the selected ${r.scenario.duration_seconds}-second duration. All damage assumes hits; distortion is reported separately in the saved build.</p>${r.priority_scores?`<div class="table-wrap"><table><thead><tr><th>Priority</th><th>Your weight</th><th>Stat score / 100</th><th>Points earned</th></tr></thead><tbody>${Object.entries(r.priority_scores).map(([k,v])=>`<tr><td>${definitions[k][0]}</td><td>${report.request.search.weights[k]}%</td><td>${number(v,1)}</td><td>${number(v*report.request.search.weights[k]/100,1)}</td></tr>`).join('')}</tbody></table></div>`:''}</details>`}
     <details class="fit-details"><summary>Assumptions & source details</summary>${(r.assumptions || []).map(s=>`<p>${escapeHTML(s)}</p>`).join('')}<p>Hull and armor ratings do not predict damage to destruction. Hangar fit: ${escapeHTML(market.hangar_basis || 'Not known')} USD prices are reference values, not a current purchase offer. In-game prices are cached shop listings; check them in game before buying.</p><p>FleetYards record updated: ${escapeHTML(market.updated_at || 'unknown')}. Cache downloaded: ${escapeHTML(report.market_downloaded_at || 'not downloaded')}.</p>${(market.locations||[]).map(p=>`<p>${escapeHTML(p.name)} · ${number(p.price)} aUEC · ${escapeHTML(p.updated_at || 'date unknown')}</p>`).join('')}</details>
@@ -179,7 +192,7 @@ function showResults(report) {
 }
 async function loadOptions(initial = false) {
   options = await api('/api/options');
-  $('equipment-cache').textContent = options.equipment.downloaded_at ? `${options.equipment.count} components with recorded sellers · downloaded ${options.equipment.downloaded_at.slice(0,10)}. Individual reports may be older.` : 'No shop data yet. Refresh component shops to use shop-listed upgrades.';
+  $('equipment-cache').textContent = options.equipment.downloaded_at ? `${options.equipment.count} components with recorded sellers · downloaded ${options.equipment.downloaded_at.slice(0,10)}. Individual reports may be older.` : 'No shop reports yet: recorded-seller mode currently searches stock only. Refresh reports or choose unrestricted theorycrafting.';
   $('game-version').textContent = options.data.game_version;
   const matched = options.ships.filter(s=>options.market.ships[s.id.toLowerCase()]).length;
   $('coverage').textContent = `${options.ships.length} ships · ${matched} matched price / size records`;
@@ -187,13 +200,20 @@ async function loadOptions(initial = false) {
   if (initial) {
     $('goal').replaceChildren(...options.objectives.filter(o=>!['pve','pvp'].includes(o.id)).map(o=>new Option(o.name,o.id)));
     $('role').append(...options.roles.map(r=>new Option(r,r)));
-    $('role').value = options.roles.includes('Medium Fighter') ? 'Medium Fighter' : '';
+    $('role').value = '';
+    $('goal').value = 'custom';
     shipOptions();
     const meteor = options.ships.find(s=>s.id.toLowerCase()==='rsi_meteor');
     if (meteor) $('ship').value = meteor.id;
     $('roadmap').innerHTML = options.roadmap.map(r=>`<article><h3>${escapeHTML(r.name)}</h3><p>${escapeHTML(r.detail)}</p></article>`).join('');
   }
   shipFacts(); updateScope();
+  if (initial && typeof renderLibrary === 'function') renderLibrary();
+  const validation=options.updates?.active_validation || options.data.validation;
+  $('update-status').textContent = (options.updates?.message || 'Update status unavailable') +
+    (validation ? ` Stock coverage: ${validation.supported_stock}/${validation.ships}; reference cases ${validation.calibration.passed}/${validation.calibration.applicable}. ${validation.calibration.status}.` : '') +
+    (options.updates?.market_warning ? ' '+options.updates.market_warning : '');
+  $('data-provenance').textContent = `Channel: ${options.data.channel || validation?.channel || 'not recorded'}. Source revision: ${options.data.source_revision || options.data.exporter_revision || 'not separately recorded'}. Snapshot: ${options.data.revision}. Model: ${options.model_version}. Source observation: ${options.data.observed_at || 'unknown'}. Download: ${options.data.downloaded_at || 'unknown'}. Software validation: ${validation?.checked_at || 'pending'}. Public serving permissions: unresolved. Reference-calculator checks are not in-game measurements.`;
 }
 async function submit(event) {
   event.preventDefault();
@@ -218,14 +238,14 @@ $('retention').addEventListener('input', () => {$('retention-value').textContent
 document.querySelectorAll('[data-preset]').forEach(button => button.addEventListener('click', () => {
   const preset = presets[button.dataset.preset]; weights = makeWeights(preset.weights); $('goal').value = 'custom';
   document.querySelectorAll('[data-preset]').forEach(b=>b.classList.toggle('active',b===button));
-  updateWeights(); updateGoal(); $('preset-description').textContent = preset.text; markDirty();
+  updateWeights(); updateGoal(); $('preset-description').textContent = preset.text; markDirty(); storePreferences();
 }));
 $('export').addEventListener('click', () => download(lastResult, 'citizensolver-results.json'));
 $('results').addEventListener('click', event => {
   const choose = event.target.closest('[data-choose]');
   if (choose && !busy) chooseFit(lastResult.results[Number(choose.dataset.choose)], lastResult.request);
   const save = event.target.closest('[data-save]');
-  if (save && lastResult) {const build = lastResult.results[Number(save.dataset.save)]; download(build, build.ship.id+'-build.json');}
+  if (save && lastResult) {const build = lastResult.results[Number(save.dataset.save)]; if (build.kind === 'ship') download(build, build.ship.id+'-ship.json'); else chooseFit(build, lastResult.request).then(()=>{if(chosenBuild === build) $('build-name').focus();});}
 });
 $('refresh-equipment').addEventListener('click', async () => {
   setBusy(true);
@@ -241,7 +261,7 @@ $('refresh-market').addEventListener('click', async () => {
 });
 (async () => {
   try {
-    await loadOptions(true); $('solve').disabled = false; $('solve-priorities').disabled = false; setStatus('Ready when you are. Set your priorities and find your fits.');
+    await loadOptions(true); restorePreferences(); $('solve').disabled = false; $('solve-priorities').disabled = false; setStatus('Choose an activity and optional requirements, then find your fits.');
     const pending = JSON.parse(sessionStorage.getItem('citizensolver-job') || 'null');
     if (pending) {
       setBusy(true);
@@ -251,3 +271,20 @@ $('refresh-market').addEventListener('click', async () => {
     }
   } catch(error) {sessionStorage.removeItem('citizensolver-job'); if(options) setBusy(false); setStatus('Unable to continue: '+error.message,'error');}
 })();
+
+$('activity').addEventListener('change', () => {
+  weights = makeWeights(($('activity').value === 'hauling' ? presets.cargo : $('activity').value === 'general' ?
+    {weights:{cargo:40, shields:20, speed:20, handling:20}} : presets.pve).weights);
+  $('goal').value = 'custom'; updateWeights(); updateGoal(); markDirty();
+});
+$('check-updates').addEventListener('click', async () => {
+  setBusy(true);
+  try {await runJob('/api/updates/refresh', {}); await loadOptions(); setStatus('Update check finished. Existing results and saved builds are unchanged.');}
+  catch(error) {setStatus(error.message,'error');} finally {setBusy(false);}
+});
+setInterval(async () => {
+  if (busy || !options) return;
+  try {const previous=options.data.revision; await loadOptions();
+    if(previous!==options.data.revision) {shipOptions(); renderLibrary(); if(chosenBuild) renderChosen(); setStatus('A validated data update is active. Existing results are retained; search again or explicitly recalculate a saved copy.','dirty');}
+  } catch(error) { $('update-status').textContent='Update status unavailable; displayed results are retained.'; }
+},30000);

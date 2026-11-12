@@ -4,10 +4,10 @@ from __future__ import annotations
 from functools import lru_cache
 import math
 
-from .catalogue import kind, walk_ports
-from .insights import stealth_profile, handling_profile
+from .catalogue import display_name, kind, walk_ports
+from .insights import finite, stealth_profile, handling_profile
 
-MODEL_VERSION = "scm-estimate-3"
+MODEL_VERSION = "scm-estimate-4"
 ASSUMPTIONS = [
     "Experimental model; selected Meteor fits calibrated against erkul on 4.10.2-LIVE.12913470, not validated in game.",
     "SCM, stationary, undamaged, fixed weapons, primary firing mode, all shots hit; no armor/penetration simulation.",
@@ -24,6 +24,33 @@ class ModelError(ValueError):
 
 def number(value, default=0.0):
     return float(value) if isinstance(value, (int, float)) and math.isfinite(value) else default
+
+
+def required_number(item, *path):
+    value = item
+    for key in path:
+        value = value.get(key) if isinstance(value, dict) else None
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        raise ModelError(f"Missing/invalid {'.'.join(path)}: {display_name(item)} [{item['ClassName']}]")
+    return value
+
+
+def validate_component(item):
+    """Required calculation fields are distinct from optional display labels."""
+    typ = kind(item)
+    if typ == "PowerPlant":
+        required_number(item, "ResourceNetwork", "Generation", "Power")
+        required_number(item, "Size")
+    else:
+        for bound in ("Minimum", "Maximum"):
+            required_number(item, "ResourceNetwork", "Usage", "Power", bound)
+    if typ == "Cooler":
+        required_number(item, "ResourceNetwork", "Generation", "Coolant")
+    if typ == "Shield":
+        for key in ("MaxShieldHealth", "MaxShieldRegen"):
+            required_number(item, "Shield", key)
+    if typ == "WeaponGun":
+        weapon_stats(item)
 
 
 def network(item):
@@ -99,19 +126,21 @@ def _finite_damage(alpha, rate, shots, downtime, duration, ammo=None, firing_sec
 def weapon_stats(item, power_ratio=1.0, duration=120.0):
     weapon = item.get("Weapon") or {}
     modes = weapon.get("Modes", [])
-    if not modes:
-        raise ModelError(f"Missing firing data: {item.get('Name')}")
+    if not isinstance(modes, list) or not modes or not isinstance(modes[0], dict):
+        raise ModelError(f"Missing firing data: {display_name(item)}")
     mode = modes[0]
     if mode.get("FireType") not in {"single", "rapid", "sequence"} or mode.get("ShotCount", 1) != 1:
-        raise ModelError(f"Unsupported primary fire mode: {item.get('Name')}")
+        raise ModelError(f"Unsupported primary fire mode: {display_name(item)}")
     rate = firing_rate(mode)
-    ammo_cost = number(mode.get("AmmoPerShot"), 1)
+    ammo_cost = mode.get('AmmoPerShot')
+    if type(ammo_cost) not in (int, float) or not math.isfinite(ammo_cost):
+        raise ModelError(f'Missing ammunition cost: {display_name(item)}')
     if rate <= 0 or ammo_cost <= 0:
-        raise ModelError(f"Missing firing rate/ammunition cost: {item.get('Name')}")
+        raise ModelError(f"Missing firing rate/ammunition cost: {display_name(item)}")
     # Alpha* fields already include projectile/pellet multipliers from the extractor.
     damage = {k: number(mode.get("Alpha" + k)) for k in ("Physical", "Energy", "Thermal", "Distortion")}
     if not any(damage.values()):
-        raise ModelError(f"Missing typed projectile damage: {item.get('Name')}")
+        raise ModelError(f"Missing typed projectile damage: {display_name(item)}")
     alpha = sum(damage[k] for k in ("Physical", "Energy", "Thermal"))
     cap = weapon.get("Capacitor") or {}
     heat = weapon.get("Heat") or {}
@@ -120,23 +149,26 @@ def weapon_stats(item, power_ratio=1.0, duration=120.0):
     firing_seconds = None
     cooldown = 0.0
     if cap:
+        for key in ('MaxAmmoLoad', 'MaxRegenPerSec', 'Cooldown'):
+            required_number(item, 'Weapon', 'Capacitor', key)
         fraction = max(0.0, min(1.0, power_ratio))
         load = math.floor(number(cap.get("MaxAmmoLoad")) * fraction + .5)
         regen = number(cap.get("MaxRegenPerSec")) * fraction
         if load <= 0 or regen <= 0:
-            raise ModelError(f"No powered capacitor data: {item.get('Name')}")
+            raise ModelError(f"No powered capacitor data: {display_name(item)}")
         shots = math.floor(load / ammo_cost)
         cooldown = number(cap.get("Cooldown")) + load / regen
     else:
         ammunition = item.get("Ammunition") or {}
         capacity = number(ammunition.get("Capacity"))
         if capacity <= 0:
-            raise ModelError(f"Unknown finite ammunition: {item.get('Name')}")
+            raise ModelError(f"Unknown finite ammunition: {display_name(item)}")
         ammo = math.floor(capacity / ammo_cost)
     heat_shots = number(heat.get("ShotsToOverheat"))
     if number(heat.get("HeatPerShot")) > 0 and number(heat.get("OverheatTemperature")) > 0:
         heat_shots = number(heat["OverheatTemperature"]) / number(heat["HeatPerShot"])
     if heat_shots > 0 and heat_shots <= shots:
+        required_number(item, 'Weapon', 'Heat', 'OverheatFixTime')
         # The shot that crosses the thermal threshold still deals damage.
         # Keep the continuous threshold time separate from the whole shot count.
         shots = math.ceil(heat_shots)
@@ -152,8 +184,10 @@ def weapon_stats(item, power_ratio=1.0, duration=120.0):
     distortion = damage["Distortion"]
     finite = _finite_damage(alpha, rate, shots, cooldown, duration, ammo, firing_seconds)
     fired = _finite_damage(1, rate, shots, cooldown, duration, ammo, firing_seconds)
-    return {"name": item["Name"], "id": item["ClassName"], "alpha": alpha, "rounds_per_minute": rate * 60,
+    return {"name": display_name(item), "id": item["ClassName"], "alpha": alpha, "rounds_per_minute": rate * 60,
             "burst_dps": burst, "sustained_dps": sustained,
+            "damage_by_type": damage, "shots_fired": fired,
+            "ammunition_remaining": max(0, ammo - fired) if ammo is not None else None,
             "distortion_alpha": distortion, "distortion_burst_dps": distortion * rate,
             "damage_over_duration": finite, "distortion_over_duration": fired * distortion,
             "duration_dps": finite / duration, "energy": bool(cap),
@@ -203,16 +237,16 @@ class ShipModel:
             p, editable = self.ports[key]
             choices = []
             for candidate in catalogue.options(ship, p, editable):
-                if kind(item) == "WeaponGun":
-                    try:
-                        weapon_stats(catalogue.items[candidate])
-                    except ModelError as exc:
-                        self.excluded[candidate] = str(exc)
-                        continue
+                try:
+                    validate_component(catalogue.items[candidate])
+                except ModelError as exc:
+                    self.excluded[candidate] = str(exc)
+                    continue
                 choices.append(candidate)
-            if len(choices) > 1:
+            if choices and (len(choices) > 1 or choices[0] != self.stock[key]):
                 self.variables.append((key, tuple(choices)))
         self._weapon_cached = lru_cache(maxsize=8192)(self._weapon)
+        self._validate_cached = lru_cache(maxsize=None)(lambda name: validate_component(catalogue.items[name]))
 
     def _weapon(self, class_name, ratio, duration):
         return weapon_stats(self.catalogue.items[class_name], ratio, duration)
@@ -269,11 +303,13 @@ class ShipModel:
                     for k, i in items.items() if kind(i) in {"Shield", "Radar", "LifeSupportGenerator"})
         return used + extra, available
 
-    def allocate(self, items, profile="damage"):
+    def allocate(self, items, profile="damage", full_flight_power=False):
         if profile not in {"damage", "balanced", "stealth"}:
             raise ValueError("Unknown power profile")
         bounds = self.bounds(items)
         pips = {k: low for k, (low, _) in bounds.items()}
+        if full_flight_power:
+            pips.update({k: bounds[k][1] for k, item in items.items() if kind(item) == 'FlightController' and k in bounds})
         available = self.available_power(items)
         coolers = [k for k, i in items.items() if kind(i) == "Cooler"]
 
@@ -305,14 +341,16 @@ class ShipModel:
                                 pips, changing = candidate, True
         return pips
 
-    def evaluate(self, swaps=None, *, profile="damage", pips=None, duration=120.0):
+    def evaluate(self, swaps=None, *, profile="damage", pips=None, duration=120.0, full_flight_power=False):
         if not isinstance(duration, (int, float)) or not math.isfinite(duration) or not 1 <= duration <= 3600:
             raise ValueError("Duration must be between 1 and 3600 seconds")
         swaps = swaps or {}
         items = self.selection(swaps)
+        for item in items.values():
+            self._validate_cached(item['ClassName'])
         bounds = self.bounds(items)
         if pips is None:
-            pips = self.allocate(items, profile)
+            pips = self.allocate(items, profile, full_flight_power)
         else:
             if set(pips) != set(bounds):
                 raise ValueError("Explicit pips must specify every powered port and 'weapons'")
@@ -362,12 +400,16 @@ class ShipModel:
         signals = armor.get("SignalMultipliers", {})
         em *= number(signals.get("Electromagnetic"), 1)
         ir = ir_nominal * min(1, cooling_load / cooling_output) * number(signals.get("Infrared"), 1) if cooling_output else None
+        if any(finite((i.get('Emission') or {}).get('Em', {}).get('Maximum')) is None for i in items.values()):
+            em = None
+        if any(finite((i.get('Emission') or {}).get('Ir')) is None for i in items.values()):
+            ir = None
         metrics = {name: sum(w[name] for w in weapons) for name in
                    ("alpha", "burst_dps", "sustained_dps", "duration_dps", "damage_over_duration", "distortion_alpha", "distortion_burst_dps")}
         metrics.update(em=em, ir=ir, shield_hp=shield_hp, shield_regen=shield_regen,
                        pitch=rates.get("Pitch"), yaw=rates.get("Yaw"), roll=rates.get("Roll"),
-                       minimum_weapon_range=min((number(w["range_m"]) for w in weapons), default=0),
-                       minimum_projectile_speed=min((number(w["projectile_speed_m_s"]) for w in weapons), default=0),
+                       minimum_weapon_range=None if any(finite(w['range_m']) is None for w in weapons) else min((w['range_m'] for w in weapons), default=0),
+                       minimum_projectile_speed=None if any(finite(w['projectile_speed_m_s']) is None for w in weapons) else min((w['projectile_speed_m_s'] for w in weapons), default=0),
                        scm_speed=speed.get("Scm"), max_speed=speed.get("Max"),
                        cargo_scu=self.ship.get("Cargo"),
                        hull_hp=self.ship.get("Health"), armor_hp=armor.get("Health"),
@@ -375,7 +417,7 @@ class ShipModel:
         stealth = stealth_profile(self.ship, em, ir)
         handling = handling_profile(self.ship, rates, boosted, speed)
         metrics.update(signature=stealth["ranking_signal"], maneuverability_score=handling["score"])
-        radars = [{"name": i["Name"], "sensitivity": (i.get("Radar") or {}).get("Sensitivity"),
+        radars = [{"name": display_name(i), "id": i["ClassName"], "sensitivity": (i.get("Radar") or {}).get("Sensitivity"),
                    "aim_assist": (i.get("Radar") or {}).get("AimAssist"), "pips": pips.get(k)}
                   for k, i in items.items() if kind(i) == "Radar"]
         return {"ship": {"id": self.ship["ClassName"], "name": self.ship["Name"], "role": self.ship.get("Role")},
@@ -390,7 +432,8 @@ class ShipModel:
                 "cooling": {"demand": cooling_load, "available": cooling_output},
                 "loadout": [{"port": k, "hardpoint": self.ports[k][0]["HardpointName"],
                              "path": self.ports[k][0].get("Path", [self.ports[k][0]["HardpointName"]]), "size": i.get("Size"),
-                             "id": i["ClassName"], "name": i["Name"], "type": kind(i),
+                             "id": i["ClassName"], "name": display_name(i), "type": kind(i),
                              "changed": i["ClassName"] != self.stock.get(k)} for k, i in items.items()],
                 "swaps": {k: i["ClassName"] for k, i in items.items() if i["ClassName"] != self.stock.get(k)},
+                "equipment": {**self.stock, **swaps},
                 "assumptions": list(ASSUMPTIONS)}

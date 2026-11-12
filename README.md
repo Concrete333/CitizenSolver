@@ -8,20 +8,14 @@ An independent, local Star Citizen loadout optimizer, intended to power a free t
 
 With Python 3.11 or newer installed, double-click **Open CitizenSolver.vbs** (or **CitizenSolver.cmd** with no arguments). It prepares the local catalogue, starts a hidden local server and opens **http://127.0.0.1:8765**. No commands are needed to use the workbench. Reopening the launcher reuses the running server. The server remains available after closing a browser tab and ends when Windows restarts; startup errors are in `data/server.log`.
 
-1. **Fit my ship** optimizes equipment on one hull. **Find a ship** compares ships in a role, or all roles.
-2. Choose **My priorities** and divide 100% between firepower, shielding, stealth, handling, speed, hull, armor and cargo. Raising one redistributes the others proportionally. Switch between **Pips** and **Sliders** to compare control styles.
-3. Start from PvE, PvP, damage/stealth or cargo presets, or choose a single-stat goal. PvP starts at 75% handling. Mining needs a separate model and is marked as upcoming.
-4. Optionally enter ship budgets in USD reference prices and/or aUEC. Both entered limits must be met. Require an in-game shop listing or set the maximum hangar class. Unknown prices/fit cannot pass an active filter. These are **ship-only** prices; component costs are not included.
-5. Choose **Best compatible equipment** or **Shop-listed upgrades**. The latter keeps stock parts and permits upgrades with recorded NPC sellers; use **Refresh component shops** if needed. Reports can be from an older patch, so this does not guarantee live stock.
-6. Press **Find my fits**, then **Choose & explore this fit**. Inspect stealth, handling and seller evidence. Optionally open **Change equipment & locks**, swap or lock components, and optimize the remaining ports. Save the selected build or the whole search with the download buttons.
+1. Start with **Find a ship** or **Improve my ship**, then choose pilot combat, cargo capacity or general use. Enter available players, an optional ship budget and minimum cargo. Rated crew capacity is separate from required crew and solo practicality, which remain unknown.
+2. Recorded NPC sellers plus stock is the default equipment mode. Before shop reports arrive it searches stock only. **Unrestricted theorycrafting** remains available. Prices are dated reports, not live stock guarantees.
+3. Open refinement only when needed: editable priorities, rated-capacity and hangar filters, minimum gun reach, power assumptions and search depth. Full flight-controller pips are required by default; the model still does not predict power-dependent handling.
+4. Read the small shortlist: preference contributions, principal compromise, acquisition evidence, stock comparisons and important unknowns. All-hit damage favors scatterguns; shield capacity and regeneration are shown separately. Scores are preferences, not proven combat performance.
+5. Choose a fit to change equipment, locks and exact pips. **Save named copy** stores the complete result in this browser. Reopen, duplicate for experiments, undo or reset to the opened build. Export/import JSON for backups or another browser. Browser storage can be cleared by the browser; it is not cloud storage.
+6. Select saved builds for side-by-side inspection and a common-conditions firing test. Duration and assumed hit fraction live after selection. Typed damage, distortion, ammunition and timelines are supported; shield response, armor/critical-part interaction, destruction times and detection distances remain unverified.
 
-Stealth considers EM, IR and hull cross-section. Handling includes turning, braking and forward acceleration. The selected-build explanations separate these estimates from effects that are not simulated. Target size, opposing radar and destruction-time comparisons are reserved for a later post-selection tool; no opponent is required to select a ship. Owned-inventory matching is also deferred.
-
-Set **Minimum gun reach** beside the goal to require every pilot gun to reach your chosen distance. Results show grouped weapon DPS, listed reach and pellet count. Scattergun damage assumes every pellet hits; listed reach is not a guarantee of useful full damage at that distance. Blank leaves range unrestricted.
-
-“Keep at least 90% of damage” means retaining at least 90% of the best feasible engagement DPS found for that ship. It is a minimum-damage constraint used by the dedicated stealth/balanced goals, separate from preference weights. It does not promise 90% of a globally optimal or real in-game build.
-
-Cargo, hull and armor are largely fixed hull traits. Stealth and flight values remain experimental. See [model details](docs/model.md) and [price / hangar provenance](docs/data-sources.md).
+Saved builds retain exact equipment (including unchanged stock), pips, source/model versions, preferences, constraints, locks and test conditions. An archived result opens without recalculation. **Recalculate a copy** explicitly evaluates the exact equipment/pips on the current snapshot, preserves the original and shows differences. Changed topology or incompatible parts require a new manual build; they are never silently substituted.
 
 ### Optional command line
 
@@ -34,7 +28,7 @@ python -m citizensolver evaluate RSI_Meteor
 python -m citizensolver optimize RSI_Meteor --goal balanced --out builds/meteor.json
 ```
 
-`CitizenSolver.cmd` with arguments forwards to `python -m citizensolver`. Downloads and project-local builds are git-ignored. Browser exports go to your browser's download folder. The default import is pinned to `4.10.2-LIVE.12881860`, commit `1340c8303709904165e2da0fa7060bce0624260b`. It does not silently update during a calculation.
+`CitizenSolver.cmd` with arguments forwards to `python -m citizensolver`. Downloads and project-local builds are git-ignored. Browser exports go to your browser's download folder. Fresh installation checks the public candidate and uses the pinned `4.10.2-LIVE.12881860` source only as a validated fallback. Raw sequence records are imported from the same commit. Every calculation captures one immutable snapshot.
 
 ## Useful searches
 
@@ -83,7 +77,7 @@ Use class ids when display names are ambiguous. The source contains collector ed
 
 The CLI summary is deliberately short. `--json` or `--out` includes the complete loadout and assumptions. `sustained_dps` is the repeating fire/recovery cycle **before ballistic ammunition is depleted**; `duration_dps` includes depletion over `--duration`.
 
-Natural-language interpretation, component shop/ownership filtering, crafting, target-specific hit/armor simulation and the public website are future work, tracked in [the master plan](plans/MASTER-PLAN.md).
+Natural-language interpretation, owned-inventory matching, crafting, target-specific hit/armor simulation and the public website are future work, tracked in [the master plan](plans/MASTER-PLAN.md).
 
 ## Local API
 
@@ -101,9 +95,11 @@ Game data can come from [StarCitizenWiki/scunpacked-data](https://github.com/Sta
 python -m citizensolver sync --revision latest
 ```
 
-`latest` resolves the repository head to a commit SHA and records its commit-message build label. This may change the source schema or game mechanics; compare saved results and revalidate the model before using a new patch. A full SHA and `--version` can select another snapshot. The checksums detect accidental local corruption; they do not certify the upstream data's accuracy.
+The running app checks the public source at most every six hours and refreshes dated market caches daily. **Check data updates** requests a check now. Downloads are staged; schema/identity checks, required fields, coverage, exact replay and applicable known reference cases must pass before atomic activation. Rejected candidates retain the previous version. New game series, channel switches, downgrades and lost supported identities are held. Each app session keeps calculations tied to the snapshot on which they began.
 
-Public sync replaces the active snapshot, including a newer local import. The pinned public export currently lacks sequence timing; such guns are explicitly unsupported until imported with their full records. A newer version label alone never upgrades older data.
+Source commit, content-derived snapshot revision, LIVE/PTU channel, source observation date, download time, model version and validation coverage are separate. Public raw sequence records are joined by exact class and UUID; a revised importer never changes the meaning of an older snapshot ID. The current public source remains older than the calibrated local extraction and is never relabeled as that build. The fresh-start check now imports the missing timing and supports 264/273 stock fits. This is software coverage, not gameplay validation.
+
+`sync --revision latest` uses the same activation contract. Local extraction uses it too. Keep separate data folders for LIVE/PTU. See [the update contract](docs/data-sources.md#modeldata-update-contract). Public source availability or exporter licensing does not establish redistribution rights.
 
 Raw game data and imagery are not included in this Git repository. See [data and attribution notes](docs/data-sources.md), including the remaining checks before public hosting.
 
@@ -114,6 +110,11 @@ python -m unittest discover -s tests -q --durations 10
 python -m compileall -q citizensolver tests
 node --check citizensolver/static/app.js
 node tests/test_priorities.js
+node tests/test_library.js
+node --check citizensolver/static/editor.js
+node --check citizensolver/static/saved.js
 ```
 
 Tests use synthetic catalogues in temporary directories. They need no network, saved game data, browser, account or credentials. [Verification notes](verification/README.md) distinguish code checks from uncompleted in-game validation.
+
+Optional browser journeys: `node tests/test_browser.js` with Playwright and Chromium available (or `PLAYWRIGHT_CHROMIUM_EXECUTABLE` set). They start a temporary synthetic server and cover saving, editing, comparison, keyboard access and a 390px mobile viewport. No live game or resale service is used.

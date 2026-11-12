@@ -57,7 +57,7 @@ class Interfaces(unittest.TestCase):
     def test_snapshot_checksums_detect_corruption(self):
         manifest = sync(self.temp.name, revision=REVISION, version="synthetic")
         self.assertEqual(len(manifest["sha256"]), 2)
-        path = Path(self.temp.name) / REVISION / "ships.json"
+        path = Path(self.temp.name) / manifest['revision'] / "ships.json"
         path.write_text("[]", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "checksum"):
             Catalogue(self.temp.name)

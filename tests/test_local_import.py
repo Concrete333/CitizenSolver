@@ -23,7 +23,7 @@ class LocalImport(unittest.TestCase):
             (root / "active").mkdir()
             previous = fixture(root / "active")
             export, game, unpacked = root / "export", root / "LIVE", root / "unpacked"
-            write_json(game / "build_manifest.id", {"Data": {"Branch": "sc-alpha-9.8.7", "RequestedP4ChangeNum": "123"}})
+            write_json(game / "build_manifest.id", {"Data": {"Branch": "sc-alpha-4.10.2", "RequestedP4ChangeNum": "123"}})
             (unpacked / "Data").mkdir(parents=True)
             (unpacked / "Data/Game2.dcb").write_bytes(b"synthetic extraction evidence")
             write_json(export / "ships.json", list(previous.ships.values()))
@@ -42,7 +42,7 @@ class LocalImport(unittest.TestCase):
             write_json(export / "ship-items.json", [{"stdItem": i} for i in items])
             result = import_local(export, game, unpacked, "b" * 40, root / "active")
             loaded = Catalogue(root / "active")
-            self.assertEqual(loaded.manifest["game_version"], "9.8.7-LIVE.123")
+            self.assertEqual(loaded.manifest["game_version"], "4.10.2-LIVE.123")
             self.assertEqual(result["game2_sha256"], hashlib.sha256(b"synthetic extraction evidence").hexdigest())
             self.assertIn("laser", result["sequence_record_sha256"])
             self.assertAlmostEqual(weapon_stats(loaded.items["laser"])["rounds_per_minute"], 400)

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 
-from .catalogue import Catalogue, DEFAULT_DATA, DEFAULT_REVISION, sync, write_json
+from .catalogue import Catalogue, DEFAULT_DATA, DEFAULT_REVISION, display_name, sync, write_json
 from .engine import ShipModel, MODEL_VERSION
 from .optimizer import GOALS, Search, compare, optimize
 
@@ -68,6 +68,8 @@ def parser():
 
 def build_input(path, catalogue, ship):
     saved = json.loads(path.read_text(encoding="utf-8"))
+    if saved.get('schema') == 1:
+        saved = saved['result']
     if "results" in saved:
         if not saved["results"]:
             raise ValueError("Saved search has no results")
@@ -94,7 +96,9 @@ def summarize(result):
         m = r["metrics"]
         lines.append(f"\n{index}. {r['ship']['name']} — {r['scenario']['power_profile']} power")
         lines.append(f"   Alpha {m['alpha']:,.0f} | burst {m['burst_dps']:,.0f} | sustained {m['sustained_dps']:,.0f} | {r['scenario']['duration_seconds']:g}s DPS {m['duration_dps']:,.0f}")
-        lines.append(f"   EM {m['em']:,.0f} | IR {m['ir'] or 0:,.0f} | shields {m['shield_hp']:,.0f} | rated pitch/yaw {m['pitch']}/{m['yaw']}")
+        em = f"{m['em']:,.0f}" if m['em'] is not None else 'unknown'
+        ir = f"{m['ir']:,.0f}" if m['ir'] is not None else 'unknown'
+        lines.append(f"   EM {em} | IR {ir} | shields {m['shield_hp']:,.0f} | rated pitch/yaw {m['pitch']}/{m['yaw']}")
         for item in r["loadout"]:
             if item["changed"]:
                 lines.append(f"   {item['port']}: {item['name']}")
@@ -137,8 +141,8 @@ def main(argv=None):
             ship = catalogue.ship(args.ship)
             model = ShipModel(catalogue, ship)
             result = {"ship": ship["ClassName"], "data": catalogue.manifest, "ports": [
-                {"id": key, "name": item["Name"], "editable": model.ports[key][1],
-                 "options": [{"id": name, "name": catalogue.items[name]["Name"]}
+                {"id": key, "name": display_name(item), "editable": model.ports[key][1],
+                 "options": [{"id": name, "name": display_name(catalogue.items[name])}
                              for name in catalogue.options(ship, *model.ports[key])]}
                 for key, item in model.active.items()], "unsupported": model.excluded}
         elif args.command == "evaluate":

@@ -18,9 +18,13 @@ SWAPPABLE = {"WeaponGun", "Shield", "PowerPlant", "Cooler", "Radar", "FlightCont
 
 
 def get_json(url):
+    return json.loads(get_bytes(url))
+
+
+def get_bytes(url):
     req = Request(url, headers={"User-Agent": "CitizenSolver/0.1"})
     with urlopen(req, timeout=45) as response:
-        return json.load(response)
+        return response.read()
 
 
 def write_json(path, value):
@@ -38,40 +42,102 @@ def write_json(path, value):
             os.unlink(temporary)
 
 
-def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None):
-    """Two bulk reads per immutable snapshot, plus an optional ref resolution."""
+def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observed_at=None, channel=None):
+    """Stage a pinned export and its raw sequences, validate, then activate atomically."""
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         if revision != "latest":
             raise ValueError("Use a full commit SHA or 'latest'.")
         commit = get_json(f"https://api.github.com/repos/{SOURCE}/commits/master")
         revision = commit["sha"]
         version = commit["commit"]["message"].splitlines()[0]
+        observed_at = commit['commit']['committer']['date']
     version = version or (DEFAULT_VERSION if revision == DEFAULT_REVISION else "unidentified build")
     folder = Path(folder)
-    snapshot = folder / revision
+    previous = Catalogue(folder) if (folder / 'manifest.json').exists() else None
+    source_revision = revision
+    snapshot = folder / 'staging' / source_revision
     snapshot.mkdir(parents=True, exist_ok=True)
     hashes = {}
     for name in ("ships.json", "ship-items.json"):
         path = snapshot / name
         if path.exists():
             contents = json.loads(path.read_text(encoding="utf-8"))
+        elif (folder / source_revision / name).exists():
+            # Preserve older un-enriched snapshots and the calculations saved from them.
+            contents = json.loads((folder / source_revision / name).read_text(encoding='utf-8'))
+            write_json(path, contents)
         else:
             contents = get_json(f"https://raw.githubusercontent.com/{SOURCE}/{revision}/{name}")
             if not isinstance(contents, list) or not contents:
                 raise ValueError(f"Unexpected or empty {name}; previous snapshot is still active.")
             write_json(path, contents)
         hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    from concurrent.futures import ThreadPoolExecutor
+    from .local_import import apply_sequences
+    items = json.loads((snapshot / 'ship-items.json').read_text(encoding='utf-8'))
+    sequence_items = [r['stdItem'] for r in items if any(m.get('FireType') == 'sequence'
+                      for m in (r.get('stdItem', {}).get('Weapon') or {}).get('Modes', []))]
+    def enrich(item):
+        name = item['ClassName']
+        if not re.fullmatch(r'[\w-]+', name):
+            raise ValueError('Invalid sequence component identity')
+        path = snapshot / 'raw-sequences' / (name.lower() + '.json')
+        if not path.exists():
+            raw = get_bytes(f'https://raw.githubusercontent.com/{SOURCE}/{source_revision}/items/{name.lower()}.json')
+            # Only complete, valid JSON is cached.
+            write_json(path, json.loads(raw))
+        raw = path.read_bytes()
+        return name, apply_sequences(item, raw)
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        sequence_hashes = dict(workers.map(enrich, sequence_items))
+    write_json(snapshot / 'ship-items.json', items)
+    hashes['ship-items.json'] = hashlib.sha256((snapshot / 'ship-items.json').read_bytes()).hexdigest()
+    revision = hashlib.sha1(json.dumps([source_revision, hashes], sort_keys=True).encode()).hexdigest()
+    stamp_path = snapshot / 'download.json'
+    if not stamp_path.exists():
+        write_json(stamp_path, {'downloaded_at':datetime.now(timezone.utc).isoformat(), 'observed_at':observed_at})
+    stamp = json.loads(stamp_path.read_text(encoding='utf-8'))
     # Parse before activation; incomplete downloads never replace the active manifest.
     manifest = {"source": SOURCE, "revision": revision, "game_version": version,
-                "downloaded_at": datetime.now(timezone.utc).isoformat(), "sha256": hashes}
-    Catalogue(snapshot, manifest=manifest)
-    write_json(snapshot / "manifest.json", manifest)
+                "source_revision": source_revision, "sequence_record_sha256": sequence_hashes,
+                "downloaded_at": stamp['downloaded_at'], "observed_at": observed_at or stamp.get('observed_at'), "sha256": hashes}
+    from .validation import validate_snapshot, version_parts
+    if version != 'synthetic':
+        _, source_channel, change = version_parts(version)
+        manifest['channel'] = source_channel
+        if channel and source_channel != channel:
+            raise ValueError('Candidate channel differs; last working snapshot retained')
+        if previous and previous.manifest['game_version'] != 'synthetic':
+            _, old_channel, old_change = version_parts(previous.manifest['game_version'])
+            if old_channel != source_channel or change < old_change:
+                raise ValueError('Refusing a channel switch or older build; use a separate data folder')
+    candidate = Catalogue(snapshot, manifest=manifest)
+    manifest['validation'] = validate_snapshot(candidate, previous)
+    manifest['model_version'] = manifest['validation']['model_version']
+    manifest['serving_permission'] = 'Unresolved; local use only. No public dataset or imagery distribution authorized.'
+    if previous:
+        write_json(folder / 'previous-manifest.json', previous.manifest)
+    destination = folder / revision
+    destination.mkdir(parents=True, exist_ok=True)
+    import shutil
+    for name in hashes:
+        target = destination / name
+        if not target.exists():
+            shutil.copyfile(snapshot / name, target)
+    Catalogue(destination, manifest=manifest)
+    write_json(destination / "manifest.json", manifest)
     write_json(folder / "manifest.json", manifest)
     return manifest
 
 
 def kind(item):
     return item.get("Type", "").split(".")[0]
+
+
+def display_name(item):
+    """A missing label never changes an exact component/ship identity."""
+    name = item.get("Name")
+    return name.strip() if isinstance(name, str) and name.strip() else item["ClassName"]
 
 
 def tags(value):
@@ -124,8 +190,22 @@ class Catalogue:
         raw_items = json.loads((folder / "ship-items.json").read_text(encoding="utf-8"))
         if not isinstance(ships, list) or not isinstance(raw_items, list) or not ships or not raw_items:
             raise ValueError("Catalogue must contain nonempty ship and component lists")
-        self.ships = {s["ClassName"]: s for s in ships}
-        self.items = {x["stdItem"]["ClassName"]: x["stdItem"] for x in raw_items if x.get("stdItem")}
+        for label, records in [('ship', ships), ('component', [x['stdItem'] for x in raw_items if x.get('stdItem')])]:
+            if any(not isinstance(r, dict) for r in records):
+                raise ValueError(f'Invalid {label} schema')
+            ids = [r.get('ClassName') for r in records]
+            if any(not isinstance(i, str) or not i.strip() for i in ids) or len({i.casefold() for i in ids}) != len(ids):
+                raise ValueError(f'Missing or duplicate exact {label} identity')
+        for ship in ships:
+            if not isinstance(ship.get('Loadout'), list):
+                raise ValueError('Missing ship loadout schema')
+            ports = list(walk_ports(ship['Loadout']))
+            ids = [p.get('PortId') for p, _ in ports]
+            if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
+                raise ValueError('Missing or duplicate exact port identity')
+            ship['Name'] = display_name(ship)
+        self.ships = {s['ClassName']: s for s in ships}
+        self.items = {x['stdItem']['ClassName']: x['stdItem'] for x in raw_items if x.get('stdItem')}
         self.by_type = {k: [i for i in self.items.values() if kind(i) == k] for k in SWAPPABLE}
         self._options = {}
 
@@ -151,7 +231,7 @@ class Catalogue:
             if editable and kind(port) in SWAPPABLE:
                 for item in self.by_type[kind(port)]:
                     name = item["ClassName"]
-                    if name != stock and compatible(port, item) and item.get("Name", "").strip() not in {"", "<= PLACEHOLDER =>"}:
+                    if name != stock and compatible(port, item) and display_name(item) != "<= PLACEHOLDER =>":
                         if not re.search(r"(?:_temp|_test|_npc|_pu_ai)(?:_|$)", name, re.I):
                             options.append(name)
             self._options[key] = tuple(sorted(options))

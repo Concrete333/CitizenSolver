@@ -19,3 +19,7 @@ jobs:
           node-version: '22'
       - run: node --check citizensolver/static/app.js
       - run: node tests/test_priorities.js
+      - run: node tests/test_library.js
+      - run: node --check citizensolver/static/editor.js
+      - run: node --check citizensolver/static/saved.js
+      - run: node --check citizensolver/static/library.js

@@ -2,37 +2,78 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
-from .catalogue import DEFAULT_DATA
+from .catalogue import Catalogue, DEFAULT_DATA, display_name
 from .engine import ShipModel, MODEL_VERSION
 from .equipment import read_equipment, sync_equipment, offers_for, annotate_equipment
 from .market import HANGARS, read_market, sync_market
 from .optimizer import Search, optimize
 from .workbench import OBJECTIVES, ROADMAP, search_workbench
+from .comparison import replay, compare_loadouts
+from .updates import check_updates, read_status, stale, CACHE_SECONDS
 
 STATIC = Path(__file__).with_name("static")
 
 
-def handler(catalogue, market=None, data_folder=DEFAULT_DATA):
-    solve_lock, state_lock = Lock(), Lock()
+def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updates=False):
+    solve_lock, state_lock, maintenance_lock = Lock(), Lock(), Lock()
     state = {"market": market or {"ships": {}, "downloaded_at": None}, "jobs": {},
-             "equipment": read_equipment(data_folder)}
+             "equipment": read_equipment(data_folder), 'catalogue':catalogue, 'updates':read_status(data_folder)}
+    stop_maintenance = Event()
+
+    def update_data(force=False):
+        status = check_updates(data_folder, force=force)
+        current = Catalogue(data_folder)
+        with state_lock:
+            state['updates'] = status
+            state['catalogue'] = current
+        return status
+
+    def maintain():
+        while not stop_maintenance.is_set():
+            if maintenance_lock.acquire(blocking=False):
+                try:
+                    update_data()
+                    for key, refresh in [('equipment', sync_equipment), ('market', sync_market)]:
+                        if stale(state[key].get('downloaded_at'), CACHE_SECONDS):
+                            try:
+                                result = refresh(data_folder)
+                                with state_lock:
+                                    state[key] = result
+                            except (OSError, ValueError, KeyError, TypeError) as exc:
+                                with state_lock:
+                                    state['updates']['market_warning'] = f'{key} refresh failed; cached reports retained: {exc}'
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    with state_lock:
+                        state['updates'] = {'state':'failed', 'message':f'Update failed; current session retained: {exc}'}
+                finally:
+                    maintenance_lock.release()
+                stop_maintenance.wait(3600)
+            else:
+                stop_maintenance.wait(60)
 
     def run(job, body, refresh=False):
         def progress(done, total, name):
             with state_lock:
                 job["progress"] = {"done": done, "total": total, "ship": name}
         try:
-            if refresh:
-                result = sync_equipment(data_folder) if refresh == "equipment" else sync_market(data_folder)
+            if refresh == 'updates':
+                with maintenance_lock:
+                    result = update_data(force=True)
+            elif refresh:
+                with maintenance_lock:
+                    result = sync_equipment(data_folder) if refresh == "equipment" else sync_market(data_folder)
                 with state_lock:
                     state[refresh] = result
                 result = {"downloaded_at": result["downloaded_at"], "count": len(result.get("ships", result.get("items", {})))}
             else:
-                result = search_workbench(catalogue, body, progress, market=state["market"], component_market=state["equipment"])
+                current = state['catalogue']
+                if body.get('revision', current.manifest['revision']) != current.manifest['revision']:
+                    raise ValueError('Data changed before the search started; refresh options and search again')
+                result = search_workbench(current, body, progress, market=state["market"], component_market=state["equipment"])
             with state_lock:
                 job.update(status="complete", result=result)
         except Exception as exc:
@@ -59,6 +100,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA):
             self.send_body(status, json.dumps(value, allow_nan=False, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
         def do_GET(self):
+            catalogue = state['catalogue']
             url = urlsplit(self.path)
             if url.path == "/api/health":
                 self.reply(200, {"app": "CitizenSolver", "status": "ok", "model_version": MODEL_VERSION, "data": catalogue.manifest})
@@ -68,7 +110,8 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA):
                 ships = catalogue.list_ships()
                 self.reply(200, {"ships": ships, "roles": sorted({s["role"] for s in ships if s["role"]}),
                                  "objectives": OBJECTIVES, "roadmap": ROADMAP, "hangars": HANGARS,
-                                 "data": catalogue.manifest, "market": state["market"],
+                                 "data": catalogue.manifest, "model_version": MODEL_VERSION, "market": state["market"],
+                                 "updates": state['updates'],
                                  "equipment": {"downloaded_at": state["equipment"].get("downloaded_at"),
                                                "count": len(state["equipment"].get("items", {}))}})
             elif url.path == "/api/components":
@@ -79,7 +122,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA):
                     ports = []
                     for port, item in model.active.items():
                         ports.append({"port": port, "stock": model.stock[port],
-                            "choices": [{"id": name, "name": catalogue.items[name]["Name"],
+                            "choices": [{"id": name, "name": display_name(catalogue.items[name]),
                                          "offers": offers_for(catalogue.items[name], state["equipment"])}
                                         for name in choices.get(port, (item["ClassName"],))]})
                     self.reply(200, {"ports": ports, "revision": catalogue.manifest["revision"]})
@@ -89,7 +132,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA):
                 with state_lock:
                     job = state["jobs"].get(url.path.rsplit("/", 1)[-1])
                     self.reply(200 if job else 404, job or {"error": "Search not found"})
-            elif url.path in {"/", "/app.js", "/editor.js", "/priorities.js", "/style.css"}:
+            elif url.path in {"/", "/app.js", "/editor.js", "/priorities.js", "/library.js", "/saved.js", "/style.css"}:
                 name = "index.html" if url.path == "/" else url.path[1:]
                 types = {"html": "text/html", "js": "text/javascript", "css": "text/css"}
                 self.send_body(200, (STATIC / name).read_bytes(), types[name.rsplit(".", 1)[-1]] + "; charset=utf-8")
@@ -97,7 +140,8 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA):
                 self.reply(404, {"error": "Unknown endpoint"})
 
         def do_POST(self):
-            if self.path not in {"/api/evaluate", "/api/optimize", "/api/search", "/api/market/refresh", "/api/equipment/refresh"}:
+            catalogue = state['catalogue']
+            if self.path not in {"/api/evaluate", "/api/optimize", "/api/search", "/api/recalculate", "/api/compare", '/api/updates/refresh', "/api/market/refresh", "/api/equipment/refresh"}:
                 self.reply(404, {"error": "Unknown endpoint"})
                 return
             if self.headers.get("Origin") and self.headers["Origin"] != f"http://127.0.0.1:{self.server.server_port}":
@@ -108,15 +152,24 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA):
                 return
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 65536:
-                    raise ValueError("Request body must be 1..65536 bytes")
+                maximum = 1048576 if self.path in {'/api/compare','/api/recalculate'} else 65536
+                if not 0 < size <= maximum:
+                    raise ValueError(f"Request body must be 1..{maximum} bytes")
                 self.connection.settimeout(10)
                 body = json.loads(self.rfile.read(size))
                 if not isinstance(body, dict):
                     raise ValueError("Expected a JSON object")
-                if body.get("revision", catalogue.manifest["revision"]) != catalogue.manifest["revision"]:
+                if self.path != '/api/recalculate' and body.get("revision", catalogue.manifest["revision"]) != catalogue.manifest["revision"]:
                     raise ValueError("Game data changed. Reload the page and choose a new build.")
-                if self.path in {"/api/search", "/api/market/refresh", "/api/equipment/refresh"}:
+                if self.path != '/api/recalculate' and body.get('model_version', MODEL_VERSION) != MODEL_VERSION:
+                    raise ValueError('Calculation model changed. Reopen the original or explicitly recalculate a copy.')
+                if self.path in {'/api/recalculate', '/api/compare'}:
+                    result = compare_loadouts(catalogue, body) if self.path == '/api/compare' else replay(catalogue, body, recalculate=True)
+                    if self.path == '/api/recalculate':
+                        annotate_equipment(result, catalogue, state['equipment'])
+                    self.reply(200, result)
+                    return
+                if self.path in {"/api/search", '/api/updates/refresh', "/api/market/refresh", "/api/equipment/refresh"}:
                     if not solve_lock.acquire(blocking=False):
                         self.reply(409, {"error": "A search or market refresh is already running"})
                         return
@@ -147,13 +200,18 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA):
             except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
                 self.reply(400, {"error": str(exc)})
 
+    Handler.stop_maintenance = stop_maintenance
+    if automatic_updates:
+        Thread(target=maintain, daemon=True, name='data-maintenance').start()
     return Handler
 
 
 def serve(catalogue, port=8765, data_folder=DEFAULT_DATA):
-    with ThreadingHTTPServer(("127.0.0.1", port), handler(catalogue, read_market(data_folder), data_folder)) as server:
+    with ThreadingHTTPServer(("127.0.0.1", port), handler(catalogue, read_market(data_folder), data_folder, automatic_updates=True)) as server:
         print(f"CitizenSolver: http://127.0.0.1:{server.server_port} (Ctrl+C to stop)", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            server.RequestHandlerClass.stop_maintenance.set()

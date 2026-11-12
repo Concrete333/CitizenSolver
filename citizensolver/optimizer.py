@@ -5,7 +5,8 @@ from dataclasses import asdict, dataclass, field
 import math
 import time
 
-from .engine import ModelError, ShipModel
+from .engine import ModelError, ShipModel, validate_component
+from .catalogue import display_name
 from .equipment import offers_for
 
 GOALS = ("damage", "burst", "alpha", "stealth", "balanced", "pve", "pvp", "shields", "shield_regen", "handling", "speed", "scm_speed", "custom")
@@ -36,10 +37,13 @@ class Search:
     equipment_mode: str = "best"
     locks: dict = field(default_factory=dict)
     seed_swaps: dict = field(default_factory=dict)
+    full_flight_power: bool = False
 
     def __post_init__(self):
-        if self.equipment_mode not in {"best", "shop"}:
-            raise ValueError("Equipment mode must be best or shop")
+        if type(self.full_flight_power) is not bool:
+            raise ValueError("full_flight_power must be a boolean")
+        if self.equipment_mode not in {"best", "shop", "stock"}:
+            raise ValueError("Equipment mode must be best, shop or stock")
         for choices in (self.locks, self.seed_swaps):
             if not isinstance(choices, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in choices.items()):
                 raise ValueError("Equipment choices must map port ids to component ids")
@@ -118,16 +122,16 @@ def known_priorities(metrics, weights):
 def meets(metrics, request):
     return (metrics["shield_hp"] >= request.min_shield and metrics["duration_dps"] >= request.min_dps
             and (metrics["pitch"] or 0) >= request.min_pitch and (metrics["yaw"] or 0) >= request.min_yaw
-            and metrics["minimum_weapon_range"] >= request.min_range
-            and metrics["minimum_projectile_speed"] >= request.min_velocity
-            and (request.max_em is None or metrics["em"] <= request.max_em)
+            and (not request.min_range or metrics['minimum_weapon_range'] is not None and metrics["minimum_weapon_range"] >= request.min_range)
+            and (not request.min_velocity or metrics['minimum_projectile_speed'] is not None and metrics["minimum_projectile_speed"] >= request.min_velocity)
+            and (request.max_em is None or metrics['em'] is not None and metrics["em"] <= request.max_em)
             and (request.max_ir is None or metrics["ir"] is not None and metrics["ir"] <= request.max_ir))
 
 
 def dominates(a, b):
     """Trade-offs among finite-duration damage, EM, IR and shield HP."""
     def vector(m):
-        return (m["duration_dps"], -m["em"], -(m["ir"] if m["ir"] is not None else math.inf), m["shield_hp"])
+        return (m["duration_dps"], -(m['em'] if m['em'] is not None else math.inf), -(m["ir"] if m["ir"] is not None else math.inf), m["shield_hp"])
     va, vb = vector(a), vector(b)
     return all(x >= y for x, y in zip(va, vb)) and any(x > y for x, y in zip(va, vb))
 
@@ -143,15 +147,29 @@ def optimize(catalogue, ship, request=None, component_market=None):
     model.selection(seed)  # Reject incompatible, unknown or unmodeled locks before searching.
     def allowed(port, name):
         return (request.equipment_mode == "best" or name == model.stock.get(port)
-                or bool(offers_for(catalogue.items[name], component_market)))
+                or request.equipment_mode == 'shop' and bool(offers_for(catalogue.items[name], component_market)))
     for port, name in seed.items():
         if not allowed(port, name):
-            raise ValueError(f"No recorded NPC seller for {catalogue.items[name]['Name']}; use best-compatible mode to keep it")
+            raise ValueError(f"No recorded NPC seller for {display_name(catalogue.items[name])}; use best-compatible mode to keep it")
     variables = [(port, tuple(name for name in choices if allowed(port, name)))
                  for port, choices in model.variables if port not in request.locks]
     if request.goal in {"damage", "burst", "alpha", "pve", "pvp", "balanced"} and not model.pilot_ports:
         raise ModelError("No verified pilot-controlled guns for this combat objective")
-    baseline = model.evaluate(duration=request.duration)
+    baseline, baseline_unavailable = None, None
+    try:
+        baseline = model.evaluate(duration=request.duration, full_flight_power=request.full_flight_power)
+    except ModelError as exc:
+        baseline_unavailable = str(exc)
+    # Repair unsupported untouched stock before exploring single dimensions.
+    # A supplied seed or lock is intentional and must never be silently replaced.
+    choices_by_port = dict(variables)
+    for port, item in model.selection(seed).items():
+        try:
+            validate_component(item)
+        except ModelError:
+            if port in seed or not choices_by_port.get(port):
+                raise
+            seed[port] = choices_by_port[port][0]
     archive = {}
     errors = dict(model.excluded)
     exhausted = False
@@ -168,7 +186,7 @@ def optimize(catalogue, ship, request=None, component_market=None):
                     exhausted = True
                     break
                 try:
-                    result = model.evaluate(swaps, profile=profile, duration=request.duration)
+                    result = model.evaluate(swaps, profile=profile, duration=request.duration, full_flight_power=request.full_flight_power)
                 except ModelError as exc:
                     errors[str(signature)] = str(exc)
                     continue
@@ -239,7 +257,7 @@ def optimize(catalogue, ship, request=None, component_market=None):
     seen_results = set()
     seen_metrics = set()
     for state in ranked:
-        result = model.evaluate(state["swaps"], profile=state["profile"], duration=request.duration)
+        result = model.evaluate(state["swaps"], profile=state["profile"], duration=request.duration, full_flight_power=request.full_flight_power)
         # Profiles producing identical equipment and pips are the same build.
         identity = (state["key"][0], tuple(sorted(result["power"]["allocation"].items())))
         # Stat-identical alternatives obscure the trade-offs; keep one exact fit.
@@ -255,7 +273,7 @@ def optimize(catalogue, ship, request=None, component_market=None):
         selected.append(result)
         if len(selected) == request.limit:
             break
-    return {"request": asdict(request), "baseline": baseline, "results": selected,
+    return {"request": asdict(request), "baseline": baseline, "baseline_unavailable": baseline_unavailable, "results": selected,
             "search": {"algorithm": "deterministic beam, grouped then individual slots; three power profiles",
                        "globally_optimal": False, "evaluations": len(archive),
                        "completed_passes": completed_passes, "evaluation_limit_reached": exhausted,

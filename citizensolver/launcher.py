@@ -8,7 +8,8 @@ import time
 from urllib.request import urlopen
 import webbrowser
 
-from .catalogue import DEFAULT_DATA, sync
+from .catalogue import DEFAULT_DATA
+from .updates import ensure_data
 from .market import sync_market
 
 URL = "http://127.0.0.1:8765"
@@ -25,8 +26,7 @@ def running():
 def prepare():
     if running():
         return
-    if not (DEFAULT_DATA / "manifest.json").exists():
-        sync()
+    ensure_data()
     if not (DEFAULT_DATA / "market.json").exists():
         try:
             sync_market()

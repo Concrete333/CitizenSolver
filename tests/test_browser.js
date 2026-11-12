@@ -1,0 +1,86 @@
+'use strict';
+// Optional real-browser journeys: requires Playwright + Chromium, synthetic data only.
+const {chromium}=require('playwright');
+const {spawn}=require('node:child_process');
+const {once}=require('node:events');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const fs=require('node:fs');
+const root=path.resolve(__dirname,'..');
+(async()=>{
+  const server=spawn('python',['-u','tests/browser_fixture.py'],{cwd:root,env:{...process.env,PYTHONIOENCODING:'utf-8'}});
+  let browser;
+  try {
+    const address=await new Promise((resolve,reject)=>{
+      let text=''; server.stdout.on('data',chunk=>{text+=chunk; if(text.includes('\n')) resolve(JSON.parse(text.split('\n')[0]).url);});
+      server.on('error',reject); server.on('exit',code=>reject(new Error('Fixture exited: '+code)));
+    });
+    browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
+    const context=await browser.newContext({viewport:{width:1440,height:1000}});
+    const page=await context.newPage(), errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.goto(address);
+    await page.waitForFunction(()=>document.getElementById('solve').disabled===false);
+    assert.equal(await page.locator('#activity').isVisible(),true);
+    assert.equal(await page.locator('#goal').isVisible(),false);
+    assert.equal(await page.locator('#scenario-hit').count(),0);
+    await page.locator('#equipment-mode').selectOption('best');
+    await page.locator('#min-cargo').fill('8');
+    await page.locator('#solve').click();
+    await page.locator('[data-choose="0"]').waitFor();
+    await page.locator('[data-choose="0"]').click();
+    await page.locator('#build-name').fill('First exact build');
+    await page.locator('#scenario-duration').fill('60'); await page.locator('#scenario-duration').press('Tab');
+    await page.locator('#scenario-hit').fill('0.5'); await page.locator('#scenario-hit').press('Tab');
+    await page.locator('[data-editor-action="save"]').click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('citizensolver-builds-v1')).length===1);
+    const original=await page.evaluate(()=>JSON.parse(localStorage.getItem('citizensolver-builds-v1'))[0]);
+    assert.equal(original.scenario.hit_fraction,.5);
+    assert.equal(original.request.min_cargo,8);
+    await page.reload();
+    await page.waitForFunction(()=>document.getElementById('solve').disabled===false);
+    assert.equal(await page.locator('#min-cargo').inputValue(),'8');
+    await page.locator('[data-library-action="open"]').click();
+    await page.locator('#scenario-hit').waitFor();
+    assert.equal(await page.locator('#scenario-hit').inputValue(),'0.5');
+    await page.locator('[data-library-action="duplicate"]').click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('citizensolver-builds-v1')).length===2);
+    await page.locator('#selected-fit summary').filter({hasText:'Change equipment'}).click();
+    await page.locator('#component-0').selectOption('cannon');
+    await page.locator('[data-lock="0"]').check();
+    await page.locator('[data-editor-action="apply"]').click();
+    await page.waitForFunction(()=>document.getElementById('editor-status').textContent.startsWith('Equipment applied'));
+    assert.equal(await page.locator('#component-0').inputValue(),'cannon');
+    await page.locator('[data-editor-action="undo"]').click();
+    assert.equal(await page.locator('#component-0').inputValue(),'laser');
+    await page.locator('[data-editor-action="reset"]').click();
+    assert.equal(await page.locator('#component-0').inputValue(),'laser');
+    await page.locator('[data-compare-id]').nth(0).check();
+    await page.locator('[data-compare-id]').nth(1).check();
+    await page.locator('#comparison-target').selectOption(original.id);
+    await page.locator('#compare-saved').click();
+    await page.getByText('Disabled / destroyed time: unsupported.',{exact:true}).waitFor();
+    assert.match(await page.locator('#comparison').innerText(),/assumed hit fraction 0.5/);
+    await page.locator('[data-library-action="recalculate"]').first().click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('citizensolver-builds-v1')).length===3);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('citizensolver-builds-v1'))[0]),original);
+    // An imported archive opens without calling the current calculation core.
+    const archived={...original,id:'archived',name:'Old patch',result:{...original.result,model_version:'older-model'}};
+    await page.locator('#import-build').setInputFiles({name:'archive.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(archived))});
+    await page.locator('[data-library-action="open"]').last().click();
+    await page.getByText(/Archived result: data or model changed/).waitFor();
+    assert.equal(await page.locator('[data-editor-action="apply"]').isVisible(),false);
+    await page.screenshot({path:path.join(root,'verification/improvement-desktop-2026-11-11.jpg'),fullPage:true,type:'jpeg'});
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('#activity').focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Tab');
+    assert.equal(await page.locator('#available-crew').evaluate(el=>el===document.activeElement),true);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+    await page.screenshot({path:path.join(root,'verification/improvement-mobile-2026-11-11.jpg'),fullPage:true,type:'jpeg'});
+    assert.deepEqual(errors,[]);
+    console.log('Browser journeys passed: guided search, exact save/reopen, preferences, duplicate, apply/undo/reset, comparison, recalculated copy, archived import, keyboard, 390px mobile.');
+  } finally {
+    if(browser) await browser.close();
+    server.stdin.end('stop\n');
+    if(server.exitCode===null) await once(server,'exit');
+  }
+})().catch(error=>{console.error(error);process.exitCode=1;});

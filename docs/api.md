@@ -29,13 +29,13 @@ Run `python -m citizensolver serve --port 8765`, or use the desktop launcher. Th
 }
 ```
 
-Use `scope: "ship"` and `ship: "RSI_Meteor"` for a single hull. `max_crew` filters ship comparisons. `hangar` is the largest permitted class: Small, Medium, Large or Extra Large. Budgets are inclusive and conjunctive. Missing required evidence excludes a ship, even in single-ship mode. Results include exclusions and market provenance.
+Use `scope: "ship"` and `ship: "RSI_Meteor"` for a single hull. `max_crew` filters maximum rated capacity. `available_crew` records players available without treating capacity as minimum required crew. `min_cargo` is a hard minimum grid-SCU constraint; `guided: true` returns up to three distinct explained choices. `hangar` is the largest permitted class: Small, Medium, Large or Extra Large. Budgets are inclusive and conjunctive. Missing required evidence excludes a ship, even in single-ship mode. Results include exclusions and market provenance.
 
 Custom weights total 100; omitted dimensions have zero weight. Keys: `firepower`, `shields`, `stealth`, `handling`, `speed`, `hull`, `armor`, `cargo`. A positive priority with an unknown stat excludes that build. `goal: "cargo"` is a separate stock cargo-grid comparison, not an equipment optimization; it rejects combat constraints instead of ignoring them.
 
-`POST /api/market/refresh` with `{}` starts a job that fetches the public FleetYards model pages and atomically replaces `data/market.json`. `POST /api/equipment/refresh` similarly loads UEX NPC component listings into `data/equipment-market.json`. Failed downloads leave the old cache intact. Other endpoints do not download data or write user files.
+`POST /api/market/refresh` with `{}` starts a job that fetches the public FleetYards model pages and atomically replaces `data/market.json`. `POST /api/equipment/refresh` similarly loads UEX NPC component listings into `data/equipment-market.json`. Failed downloads leave the old cache intact. `POST /api/updates/refresh` also starts a job, staging and validating public candidates before activation. Automatic maintenance uses these same caches; saved builds are stored in the browser, not the server.
 
-Search settings accept `equipment_mode: "best"` (default) or `"shop"`. Shop mode requires a downloaded component cache and permits stock equipment plus exact-UUID NPC-listed upgrades. `seed_swaps` supplies the starting fit; `locks` maps ports to components that the search must retain. Both use exact ids and are validated for compatibility. They apply only to one selected ship, never to a class search. Component locks do not lock power allocation. Unlisted locked upgrades are rejected in shop mode.
+Search settings accept `equipment_mode: "best"` (default) or `"shop"`. The additional `stock` mode permits only fitted components (the UI uses it until seller reports arrive). `full_flight_power: true` reserves maximum flight-controller pips before other allocations. Shop mode requires a downloaded component cache and permits stock equipment plus exact-UUID NPC-listed upgrades. `seed_swaps` supplies the starting fit; `locks` maps ports to components that the search must retain. Both use exact ids and are validated for compatibility. They apply only to one selected ship, never to a class search. Component locks do not lock power allocation. Unlisted locked upgrades are rejected in shop mode.
 
 `GET /api/components?ship=RSI_Meteor` returns modeled ports, stock ids, compatible choices, seller reports and the active revision for the optional editor. It does not expose arbitrary mount changes. Editor requests carry `revision`; a mismatch returns 400 before evaluation/search. `/api/options` includes component-cache download time and count. Evaluations and workbench results include `stealth`, `maneuverability`, per-component `purchase` evidence and `equipment_source`.
 
@@ -88,3 +88,13 @@ fighters = compare(data, role="Medium Fighter", request=Search(goal="pve"))
 ```
 
 The CLI can write these complete reports with `--out builds/name.json`. A report includes the request, stock baseline, ranked results, search disclosure, full assumptions and source revision. Each build includes exact swaps/pips, per-gun stats, fleet-comparable metrics and feasibility violations.
+
+## Saved builds and common-condition comparison
+
+The browser's schema-1 envelope stores `id`, `name`, `saved_at`, the complete `result`, original `request`, exact equipment `locks` and post-selection `scenario`. Results include all installed equipment identities, exact pips, immutable snapshot and model versions. It is a shared JSON format independent of the local storage adapter; JSON export/import provides portable backups.
+
+`POST /api/compare` accepts `builds` (one to four exact build specs), `scenario: {"duration": 120, "hit_fraction": 1}`, and an optional target build spec. A spec contains `ship`, the complete `equipment` port-to-class map, `pips`, `profile`, `duration`, `revision` and `model_version`. All versions must match the current core/data. It returns typed damage-potential timelines and ammo remaining under identical conditions. The target supplies nominal shield facts only. Destruction and disabled times are null; unsupported defenses and environment mechanics are listed explicitly.
+
+`POST /api/recalculate` accepts one exact spec and explicitly permits an old revision/model. It checks the complete current topology, exact component compatibility, power and cooling. It never substitutes changed stock or incompatible equipment. The browser saves the response as a new copy, with its original parent/version and numerical/equipment differences; the original stays readable. Ordinary evaluation and search still reject mismatched versions when supplied.
+
+These two endpoints allow up to 1 MiB for multiple large equipment maps; other endpoints retain the 64 KiB bound. The UI stores no private game/resale credentials. `GET /api/options` additionally reports current model version, update status and software/reference coverage. Failed candidates do not replace the active catalogue.

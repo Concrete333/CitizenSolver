@@ -1,4 +1,4 @@
-# Calculation model: scm-estimate-3
+# Calculation model: scm-estimate-4
 
 This model is an explicit engineering approximation. Selected Meteor fits were calibrated against erkul on the same 4.10.2-LIVE.12913470 build; see the [comparison](../verification/meteor-erkul-12913470.md). This does not establish accuracy across ships or in the live game. The optimizer can only be as accurate as this model and its source snapshot.
 
@@ -6,7 +6,7 @@ This model is an explicit engineering approximation. Selected Meteor fits were c
 
 SCM mode, stationary, undamaged ship, fixed firing, primary gun mode, solo pilot. All projectiles and scattergun pellets are assumed to hit, within their rated range. Quantum drive and non-pilot turret weapons are not operated. Life support, radar, flight controller, installed shields and coolers remain powered. Mounts, missiles and other equipment remain stock. Missile damage is not added to gun DPS. Empty hardpoints and alternative mount topology are not searched.
 
-Source `Weaponry` evidence identifies pilot guns and pilot-slaveable turrets. Manned/unproven turret guns do not inflate pilot damage. Unknown essential component records and unsupported stock gun modes prevent analysis of that ship and produce a reason in multi-ship comparisons.
+Source `Weaponry` evidence identifies pilot guns and pilot-slaveable turrets. Manned/unproven turret guns do not inflate pilot damage. Unknown essential component records prevent analysis and produce a reason per ship. Unsupported stock gun modes make the stock comparison unavailable; supported compatible replacements can still seed optimization, including locked supplied fits. Missing display names fall back to exact component identities. Required power, cooling, shield and weapon fields are validated separately; missing signature/range evidence stays unknown.
 
 ## Damage
 
@@ -115,3 +115,13 @@ This is a bounded heuristic. It may miss a better combination, and failure to fi
 ## Before presenting the public tool as validated
 
 Match exact game builds and verify several stock and changed fits against in-game measurements. Test each weapon family, mixed guns, power changes, flight blades, thermal recovery and signatures individually. erkul may be a manual reference with its displayed assumptions, but is not an automated data source. Keep measured evidence separate from source-derived calculations.
+
+## Guided selection and saved comparisons
+
+Guided entry separates available people from rated capacity; neither the source crew rating nor pilot-gun damage establishes required crew or solo practicality. Minimum cargo is a supported hard constraint. Stock comparisons can be absent with an explicit reason. Shortlists collapse identical modeled outcomes and seek materially different recorded-price, signature, regeneration, damage or cargo alternatives within the searched candidates. They may contain fewer than three results.
+
+Guided searches reserve full flight-controller pips before allocating the remaining power. Advanced users can disable this operating assumption. This does not supply a measured power/flight curve. Shield regeneration is displayed alongside capacity; a capacity-weighted preference still does not score recovery. All-hit scattergun damage remains nominal and is flagged beside recommendations. Hull and armor sums stay in advanced inspection.
+
+Saved results are immutable historical calculations. Explicit copies can be recalculated only when exact equipment identity/topology, compatibility and pips still pass. The common-conditions comparison replays one to four current-version builds with the same duration and an editable 0–1 hit fraction. It reports physical/energy/thermal potential separately from distortion, plus 31 timeline samples and finite ammunition remaining. Hit assumptions scale damage, never ammunition expenditure. The underlying continuous firing/recovery model is unchanged.
+
+A selected target supplies installed shield capacity and power-scaled nominal regeneration as facts. Incoming-damage response is **unsupported**: no shield depletion timeline, armor interaction, critical-part damage, disable/destroy time or detection distance is inferred. Distance, aspect, motion, target size, environment and custom firing windows are not introduced without verified mechanics. Mechanical regression coverage is synthetic; representative in-game measurements remain necessary.

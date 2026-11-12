@@ -1,0 +1,28 @@
+'use strict';
+const assert=require('node:assert/strict');
+const lib=require('../citizensolver/static/library.js');
+const memory=new Map();
+const storage={getItem:key=>memory.get(key) ?? null,setItem:(key,value)=>memory.set(key,value)};
+const result={ship:{id:'EXACT_VARIANT'},data:{revision:'old',game_version:'4.10.2-LIVE.1'},model_version:'v1',
+  equipment:{p0:'laser',p1:'fixed'},power:{allocation:{weapons:1}},metrics:{duration_dps:20},scenario:{duration_seconds:120}};
+const request={search:{locks:{p0:'laser'},weights:{firepower:100}},min_cargo:6,available_crew:1};
+const entry=lib.create('My ship',result,request,{p0:'laser'},{duration:60,hit_fraction:.5},'first');
+lib.save(storage,entry); result.metrics.duration_dps=999;
+assert.equal(lib.read(storage)[0].result.metrics.duration_dps,20);
+assert.deepEqual(lib.read(storage)[0].request,request);
+assert.equal(lib.read(storage)[0].scenario.hit_fraction,.5);
+const copy=lib.duplicate(entry, 'Experiment','second'); copy.result.power.allocation.weapons=2;
+lib.save(storage,copy);
+assert.equal(lib.read(storage)[0].result.power.allocation.weapons,1);
+assert.equal(lib.read(storage).length,2);
+assert.equal(lib.current(entry,{revision:'new'},'v1'),false);
+assert.equal(lib.current(entry,{revision:'old'},'v2'),false);
+const recalculated=lib.clone(entry.result); recalculated.metrics.duration_dps=25;
+assert.deepEqual(lib.differences(entry.result,recalculated),[{section:'metrics',key:'duration_dps',before:20,after:25}]);
+assert.deepEqual(lib.spec(entry).equipment,{p0:'laser',p1:'fixed'});
+assert.equal(lib.spec(entry).revision,'old');
+const imported=lib.validate(JSON.parse(JSON.stringify(entry))); assert.deepEqual(imported,entry);
+assert.throws(()=>lib.create('',result,request),/name/);
+assert.throws(()=>lib.validate({schema:1}),/complete/);
+assert.throws(()=>lib.save({getItem:()=>null,setItem:()=>{throw new Error('quota');}},entry),/quota/);
+console.log('Build library: exact save/reopen, duplication, version separation, differences, import and quota failure passed.');

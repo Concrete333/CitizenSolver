@@ -66,9 +66,21 @@ def offers_for(item, market):
 
 
 def annotate_equipment(result, catalogue, market):
+    shopping = {}
     for row in result.get("loadout", []):
         offers = offers_for(catalogue.items[row["id"]], market)
         row["purchase"] = {"status": "stock" if not row["changed"] else "listed" if offers else "unknown",
                            "offers": offers}
+        if row['changed']:
+            group = shopping.setdefault(row['id'], {'id': row['id'], 'name': row['name'], 'quantity': 0,
+                'offers': offers, 'unit_price': min((o['price'] for o in offers if isinstance(o.get('price'), (int, float))), default=None)})
+            group['quantity'] += 1
+    rows = list(shopping.values())
+    for row in rows:
+        row['subtotal'] = row['unit_price'] * row['quantity'] if row['unit_price'] is not None else None
+    incomplete = any(r['subtotal'] is None for r in rows)
+    known = sum(r['subtotal'] for r in rows if r['subtotal'] is not None)
+    result['shopping'] = {'items': rows, 'known_subtotal': known, 'total': None if incomplete else known,
+                          'complete': not incomplete, 'currency': 'aUEC', 'basis': 'Reported NPC prices; excludes ship, travel, tax and live availability.'}
     result["equipment_source"] = {k: v for k, v in market.items() if k != "items"}
     return result

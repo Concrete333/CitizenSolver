@@ -1,6 +1,9 @@
 'use strict';
 let chosenBuild, chosenRequest, componentOptions, lockedPorts = new Set();
-const reportDate = value => value ? new Date(value * 1000).toLocaleDateString() : 'date unknown';
+let chosenScenario = {}, buildHistory = [], openedBuild, chosenEntry;
+function editState() {return BuildLibrary.clone({build:chosenBuild, request:chosenRequest, locks:[...lockedPorts], scenario:chosenScenario});}
+function restoreEdit(state) {chosenBuild=state.build; chosenRequest=state.request; lockedPorts=new Set(state.locks); chosenScenario=state.scenario;}
+const reportDate = value => {const date=new Date(typeof value === 'number' ? value*1000 : value); return value && Number.isFinite(date.getTime()) ? date.toLocaleDateString() : 'date unknown';};
 function purchaseHTML(row) {
   const purchase = row.purchase || {};
   const status = purchase.status === 'stock' ? 'Included with this ship' : purchase.status === 'listed' ? 'Recorded NPC sellers' : 'No recorded NPC seller';
@@ -18,27 +21,32 @@ function insightHTML(build) {
 async function chooseFit(build, request, keepLocks = false) {
   setBusy(true);
   try {
-    const components = await api('/api/components?ship=' + encodeURIComponent(build.ship.id));
+    const current = build.data.revision === options.data.revision && build.model_version === options.model_version;
+    const components = current ? await api('/api/components?ship=' + encodeURIComponent(build.ship.id)) : {ports:[], revision:build.data.revision};
     chosenBuild = build; chosenRequest = structuredClone(request); componentOptions = components;
     if (!keepLocks) lockedPorts = new Set();
+    chosenScenario = {duration:build.scenario.duration_seconds, hit_fraction:1};
+    chosenEntry = null; buildHistory=[]; openedBuild=editState();
     renderChosen(); $('selected-fit').scrollIntoView({behavior:'smooth', block:'start'});
   } catch(error) {setStatus(error.message, 'error');}
   finally {setBusy(false);}
 }
 function renderChosen(editorOpen = false) {
-  const b = chosenBuild, shop = chosenRequest.search.equipment_mode === 'shop';
+  const b = chosenBuild, shop = chosenRequest.search.equipment_mode !== 'best';
+  const current = b.data.revision === options.data.revision && b.model_version === options.model_version;
   const rows = componentOptions.ports.map((port,index) => {
     const fitted = b.loadout.find(i=>i.port===port.port);
     const portName = (fitted.path || [fitted.hardpoint]).map(p=>p.replace(/^hardpoint_/,'').replaceAll('_',' ')).join(' › ');
     const choices = port.choices.map(c=>`<option value="${escapeHTML(c.id)}" ${c.id===fitted.id?'selected':''} ${shop && c.id!==port.stock && !c.offers.length?'disabled':''}>${escapeHTML(c.name)}${c.id===port.stock?' · stock':c.offers.length?' · shop listed':' · seller unknown'}</option>`).join('');
-    return `<tr><td><label for="component-${index}">${escapeHTML(portName)}</label><small>${escapeHTML(fitted.type)} · S${fitted.size}</small></td><td><select id="component-${index}" data-component="${index}" aria-label="${escapeHTML(portName)} component">${choices}</select></td><td><label class="check"><input type="checkbox" data-lock="${index}" ${lockedPorts.has(port.port)?'checked':''} aria-label="Lock ${escapeHTML(portName)}">Lock</label></td></tr>`;
+    return `<tr><td><label for="component-${index}">${escapeHTML(portName)}</label><small>${escapeHTML(fitted.type)} · S${number(fitted.size)}</small></td><td><select id="component-${index}" data-component="${index}" aria-label="${escapeHTML(portName)} component">${choices}</select></td><td><label class="check"><input type="checkbox" data-lock="${index}" ${lockedPorts.has(port.port)?'checked':''} aria-label="Lock ${escapeHTML(portName)}">Lock</label></td></tr>`;
   }).join('');
   $('selected-fit').hidden = false;
-  $('selected-fit').innerHTML = `<div class="fit-top"><div><p class="eyebrow">YOUR SELECTED BUILD</p><h3>${escapeHTML(b.ship.name)}</h3><p class="hint">${shop?'Shop-listed upgrades':'Best compatible equipment'} · ${b.power.used} / ${b.power.available} allocated power pips</p></div><button class="quiet" type="button" data-editor-action="save">↓ Save this build</button></div>
+  $('selected-fit').innerHTML = `<div class="fit-top"><div><p class="eyebrow">YOUR SELECTED BUILD</p><h3>${escapeHTML(b.ship.name)}</h3><p class="hint">${shop?'Recorded sellers / stock':'Unrestricted theorycrafting'} · ${number(b.power.used)} / ${number(b.power.available)} allocated power pips</p><p class="hint">${escapeHTML(b.ship.id)} · ${escapeHTML(b.data.game_version)} · ${escapeHTML(b.model_version)}</p></div></div>
+    <div class="save-controls"><label for="build-name">Build name</label><input id="build-name" maxlength="120" value="${escapeHTML(chosenEntry?.name || b.ship.name + ' build')}"><div class="editor-actions"><button class="quiet" type="button" data-editor-action="save">Save named copy</button><button class="quiet" type="button" data-editor-action="export">Export JSON</button><button class="quiet" type="button" data-editor-action="undo" ${buildHistory.length?'':'disabled'}>Undo</button><button class="quiet" type="button" data-editor-action="reset">Reset to opened build</button></div><p id="save-status" class="status" role="status"></p>${current?'': '<p class="status dirty">Archived result: data or model changed. Original calculations remain intact. Recalculate a copy from the saved library to edit against current data.</p>'}<p class="hint">Saving records the applied equipment and exact pips. Unapplied component drafts are not included.</p></div>
     ${insightHTML(b)}${weaponReachHTML(b.weapons, chosenRequest.search.min_range)}
-    <details class="fit-details"><summary>Where to find this equipment</summary><p>Stock parts come with the ship. UEX reports are recorded shop listings, not live stock guarantees. Check the individual patch and date before buying. Cache downloaded: ${escapeHTML(b.equipment_source?.downloaded_at || 'not downloaded')}.</p><div class="table-wrap"><table><thead><tr><th>Component</th><th>Purchase evidence</th></tr></thead><tbody>${[...new Map(b.loadout.map(i=>[i.id+'|'+i.purchase?.status,i])).values()].map(i=>`<tr><td>${escapeHTML(i.name)}</td><td>${purchaseHTML(i)}</td></tr>`).join('')}</tbody></table></div></details>
-    <details class="fit-details" ${editorOpen?'open':''}><summary>Change equipment & locks · optional</summary><p>Swap a component or lock it in place, then optimize the rest. Locks keep equipment fixed; power allocation is recalculated. This editor does not track your inventory.</p><div class="table-wrap"><table class="editor-table"><thead><tr><th>Port</th><th>Equipment</th><th>Keep fixed</th></tr></thead><tbody>${rows}</tbody></table></div><label for="edit-profile">Power preference for applying swaps</label><select id="edit-profile"><option value="damage">Firepower</option><option value="balanced">Balanced</option><option value="stealth">Lower emissions</option></select><p class="hint">Optimize unlocked equipment compares all three power profiles using your original priorities and limits.</p><div class="editor-actions"><button type="button" class="quiet" data-editor-action="apply">Apply equipment</button><button type="button" class="quiet" data-editor-action="optimize">Optimize unlocked equipment ↗</button></div><p id="editor-status" class="status" role="status">Equipment changes are drafts until applied or optimized.</p></details>
-    <div class="note matchup-note"><strong>Next: test this build against a target.</strong> Target size, opposing radar and time to destroy each ship belong here, after selection. That comparison is not implemented yet and does not affect this ranking. Owned-inventory matching is also reserved for a later step.</div>`;
+    <details class="fit-details"><summary>Changed-component shopping list</summary>${shoppingHTML(b)}<p>Stock parts come with the ship. Reports are not live stock guarantees. Cache downloaded: ${escapeHTML(b.equipment_source?.downloaded_at || 'not downloaded')}.</p></details>
+    <details class="fit-details" ${editorOpen?'open':''} ${current?'':'hidden'}><summary>Change equipment, locks & power · optional</summary><p>Locks keep equipment fixed. Optimize recalculates power. Manual power applies only with “Use exact pips” checked.</p><div class="table-wrap"><table class="editor-table"><thead><tr><th>Port</th><th>Equipment</th><th>Keep fixed</th></tr></thead><tbody>${rows}</tbody></table></div><label for="edit-profile">Automatic power preference</label><select id="edit-profile"><option value="damage">Firepower</option><option value="balanced">Balanced</option><option value="stealth">Lower emissions</option></select><label class="check"><input id="exact-pips" type="checkbox">Use exact pips when applying</label><div class="pip-editor">${Object.entries(b.power.bounds).map(([port, bounds],i)=>`<label for="pip-${i}">${escapeHTML(b.loadout.find(r=>r.port===port)?.name || port)}<input id="pip-${i}" data-pip="${escapeHTML(port)}" type="number" min="${Number(bounds[0])}" max="${Number(bounds[1])}" step="1" value="${Number(b.power.allocation[port])}"></label>`).join('')}</div><p class="hint">Shield HP does not include recovery trade-offs. Flight rates remain source ratings at every pip allocation.</p><div class="editor-actions"><button type="button" class="quiet" data-editor-action="apply">Apply equipment & power</button><button type="button" class="quiet" data-editor-action="optimize">Optimize unlocked equipment ↗</button></div><p id="editor-status" class="status" role="status">Equipment changes are drafts until applied or optimized.</p></details>
+    <details class="fit-details" open><summary>Test after selection · common firing conditions</summary><p>Save builds, then select up to four in the library to compare. Choose a saved target to inspect its shield facts. Damage through defenses and destruction times remain unsupported.</p><label for="scenario-duration">Test duration · seconds</label><input id="scenario-duration" type="number" min="1" max="3600" value="${chosenScenario.duration}"><label for="scenario-hit">Assumed hit fraction · 0 to 1</label><input id="scenario-hit" type="number" min="0" max="1" step="0.05" value="${chosenScenario.hit_fraction}"><p class="hint">All projectiles/pellets use this editable assumption. It is not a measured accuracy model. Conditions are saved with the build.</p></details>`;
   $('edit-profile').value = b.scenario.power_profile;
 }
 function editorDraft() {
@@ -51,6 +59,8 @@ function editorDraft() {
   return {swaps,locks};
 }
 $('selected-fit').addEventListener('change', event => {
+  if (event.target.id === 'scenario-duration') chosenScenario.duration=Number(event.target.value);
+  if (event.target.id === 'scenario-hit') chosenScenario.hit_fraction=Number(event.target.value);
   if (event.target.dataset.lock !== undefined) {
     const port = componentOptions.ports[Number(event.target.dataset.lock)].port;
     if (event.target.checked) lockedPorts.add(port); else lockedPorts.delete(port);
@@ -60,22 +70,38 @@ $('selected-fit').addEventListener('change', event => {
 $('selected-fit').addEventListener('click', async event => {
   const action = event.target.closest('[data-editor-action]')?.dataset.editorAction;
   if (!action || busy) return;
-  if (action === 'save') {download(chosenBuild, chosenBuild.ship.id+'-build.json'); return;}
+  if (['save','export'].includes(action)) {
+    try {
+      const entry = BuildLibrary.create($('build-name').value, chosenBuild, chosenRequest,
+        Object.fromEntries(chosenBuild.loadout.filter(r=>lockedPorts.has(r.port)).map(r=>[r.port,r.id])), chosenScenario);
+      if (action === 'save') {BuildLibrary.save(localStorage, entry); chosenEntry=entry; renderLibrary(); $('save-status').textContent='Saved in this browser. Original saved copies are unchanged.';}
+      else download(entry, entry.name+'.json');
+    } catch(error) {$('save-status').textContent=error.message;}
+    return;
+  }
+  if (action === 'undo' || action === 'reset') {
+    if (action === 'reset') {buildHistory.push(editState()); restoreEdit(BuildLibrary.clone(openedBuild));}
+    else if (buildHistory.length) restoreEdit(buildHistory.pop());
+    renderChosen(true); return;
+  }
   const draft = editorDraft(), profile = $('edit-profile').value;
+  const previous = editState();
   setBusy(true); $('editor-status').textContent = action === 'apply' ? 'Checking this equipment…' : 'Searching the unlocked ports…';
   try {
     if (action === 'apply') {
       const result = await api('/api/evaluate', {ship:chosenBuild.ship.id, swaps:draft.swaps, profile,
+        model_version:chosenBuild.model_version,
+        pips:$('exact-pips').checked ? Object.fromEntries([...document.querySelectorAll('[data-pip]')].map(input=>[input.dataset.pip, Number(input.value)])) : undefined,
         duration:chosenBuild.scenario.duration_seconds, revision:componentOptions.revision});
       if (!result.feasible) throw new Error(result.violations.join('. ') + '. Your previous build is unchanged.');
-      chosenBuild = result; renderChosen(true);
+      buildHistory.push(previous); chosenBuild = result; chosenRequest.search.locks=draft.locks; chosenRequest.search.seed_swaps=draft.swaps; renderChosen(true);
       $('editor-status').textContent = 'Equipment applied. Stats describe this manual build; it has not been ranked against your search limits.';
     } else {
       const request = {...chosenRequest, scope:'ship', ship:chosenBuild.ship.id, revision:componentOptions.revision,
         search:{...chosenRequest.search, seed_swaps:draft.swaps, locks:draft.locks}};
       const result = await runJob('/api/search', request);
       if (!result.results.length) throw new Error('No fit meets your original limits with these locks. Unlock a component or change the limits and search again.');
-      chosenBuild = result.results[0]; chosenRequest = request; showResults(result); renderChosen(true);
+      buildHistory.push(previous); chosenBuild = result.results[0]; chosenRequest = request; showResults(result); renderChosen(true);
       $('editor-status').textContent = `${Object.keys(draft.locks).length} component locks preserved. Other equipment and power were optimized.`;
     }
   } catch(error) {$('editor-status').textContent = error.message; $('editor-status').className = 'status error';}
