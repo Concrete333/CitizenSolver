@@ -9,7 +9,7 @@ from unittest.mock import patch
 from citizensolver.catalogue import sync
 from citizensolver.engine import ShipModel
 from citizensolver.validation import SnapshotValidationError, coverage, validate_snapshot
-from helpers import fixture
+from tests.helpers import fixture
 
 
 class ReviewRegressions(unittest.TestCase):
@@ -55,7 +55,9 @@ class ReviewRegressions(unittest.TestCase):
         self.catalogue.items['spare'] = spare
         self.ship['Loadout'].append({**shield, 'PortId':'third', 'ClassName':'spare'})
         result = ShipModel(self.catalogue, self.ship).evaluate()
-        self.assertEqual(result['metrics'], baseline['metrics'])
+        self.assertEqual(result['metrics']['shield_hp'], baseline['metrics']['shield_hp'] + 999999)
+        self.assertEqual({k:v for k,v in result['metrics'].items() if k != 'shield_hp'},
+                         {k:v for k,v in baseline['metrics'].items() if k != 'shield_hp'})
         self.assertEqual(result['power'], baseline['power'])
         self.assertEqual(result['cooling'], baseline['cooling'])
         self.assertTrue(result['feasible'])
@@ -68,7 +70,11 @@ class ReviewRegressions(unittest.TestCase):
         self.ship['Loadout'] += [{**shield, 'PortId':'second'}, {**shield, 'PortId':'third'}]
         for limit, expected in [(0, 0), (1, 1000), (2, 2000), (3, 3000), (-1, 3000), (-2, 3000)]:
             self.ship['PowerPools']['Shield']['Size'] = limit
-            self.assertEqual(ShipModel(self.catalogue, self.ship).evaluate()['metrics']['shield_hp'], expected)
+            result = ShipModel(self.catalogue, self.ship).evaluate()
+            self.assertEqual(result['metrics']['shield_hp'], 3000)
+            self.assertEqual(len(result['shield_configuration']['active']), expected // 1000)
+            if limit == 0:
+                self.assertEqual(result['metrics']['shield_regen'], 0)
 
     def test_export_totals_and_gun_inventory_fail_even_when_evaluation_replays(self):
         self.ship['ShieldHp'] = 999
@@ -76,7 +82,7 @@ class ReviewRegressions(unittest.TestCase):
         self.ship['Weaponry']['FixedWeapons']['Weapons'].append({'ClassName':'laser'})
         report = coverage(self.catalogue)
         self.assertEqual(report['export_checks']['counts'], {
-            'shield_hp':1, 'power_supply':1, 'pilot_and_controllable_guns':1})
+            'active_shield_hp':1, 'power_supply':1, 'pilot_and_controllable_guns':1})
         with self.assertRaises(SnapshotValidationError) as caught:
             validate_snapshot(self.catalogue)
         self.assertEqual(caught.exception.report['export_checks']['mismatches'], report['export_checks']['mismatches'])
@@ -101,5 +107,5 @@ class ReviewRegressions(unittest.TestCase):
             sync(self.root, 'b'*40, 'synthetic')
         self.assertEqual((self.root/'manifest.json').read_bytes(), original)
         rejected = json.loads((self.root/'staging'/('b'*40)/'manifest.json').read_text())
-        self.assertEqual(rejected['validation']['export_checks']['counts'], {'shield_hp':1})
+        self.assertEqual(rejected['validation']['export_checks']['counts'], {'active_shield_hp':1})
         self.assertIn('activation_error', rejected)

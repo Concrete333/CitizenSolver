@@ -89,9 +89,9 @@ function shipFacts() {
 function readRequest() {
   const numeric = id => $(id).value === '' ? null : Number($(id).value);
   const quick = $('depth').value === 'quick';
-  return {revision:options.data.revision, guided:true, activity:$('activity').value, available_crew:numeric('available-crew'), min_cargo:numeric('min-cargo') || 0,
+  return {revision:options.data.revision, guided:true, activity:$('activity').value, min_cargo:numeric('min-cargo') || 0,
     scope:scope(), ship:$('ship').value, role:$('role').value, goal:$('goal').value,
-    max_crew:numeric('crew'), max_usd:$('budget-currency').value==='usd' ? numeric('budget') : null,
+    max_crew:numeric('crew'), include_variants:$('include-variants').checked, max_usd:$('budget-currency').value==='usd' ? numeric('budget') : null,
     max_auec:$('budget-currency').value==='auec' ? numeric('budget') : null,
     require_ingame:$('ingame').checked, hangar:$('hangar').value || null,
     search:{equipment_mode:$('equipment-mode').value === 'shop' && !options.equipment.downloaded_at ? 'stock' : $('equipment-mode').value,
@@ -163,7 +163,7 @@ function weaponReachHTML(weapons, minimum) {
 function fittedSystemsHTML(build) {
   const shields = build.shield_configuration, turrets = build.pilot_controllable_turrets || [];
   const shieldRows = rows => rows.map(s=>`${escapeHTML(s.name)} (${escapeHTML(s.port)})`).join(', ') || 'None';
-  return `${shields ? `<details class="fit-details"><summary>Active shields & spares</summary><p>Active: ${shieldRows(shields.active)}.</p><p>Spare: ${shieldRows(shields.spares)}.</p><p>${escapeHTML(shields.selection)} HP and operating costs use active generators only, matching this export. Erkul currently includes spare HP; gameplay behavior remains unresolved.</p></details>` : ''}
+  return `${shields ? `<details class="fit-details"><summary>Active shields & spares</summary><p>Active: ${shieldRows(shields.active)}.</p><p>Spare: ${shieldRows(shields.spares)}.</p><p>${escapeHTML(shields.selection)} ${shields.hp_basis === 'all_fitted' ? 'HP follows Erkul and includes all fitted generators. Export ShieldHp includes active generators only; that source disagreement is retained.' : 'Shield HP uses the calculation saved with this build; see its model assumptions.'}</p></details>` : ''}
     ${turrets.length ? `<details class="fit-details"><summary>Pilot-controllable turrets · control unverified</summary>${turrets.map(t=>`<p>${escapeHTML(t.name)} (${escapeHTML(t.port)}) · ${t.guns.length} guns · ${number(t.export_burst_dps,1)} export nominal burst DPS.</p>`).join('')}<p>The export establishes bridge control, not firing from the pilot seat. These stock turrets are excluded from pilot scores and power allocation; their export totals have no capacitor or timing calibration.</p></details>` : ''}`;
 }
 function resultHTML(r, index, report) {
@@ -178,7 +178,7 @@ function resultHTML(r, index, report) {
   const extraStats = [['burst_dps','Burst damage','DPS'],['sustained_dps','Repeating damage¹','DPS'],['alpha','One salvo','damage'],['shield_regen','Shield regeneration','HP/s'],['scm_speed','SCM speed','m/s'],['roll','Roll','°/s'],['hull_hp','Total part HP','HP'],['armor_hp','Armor rating','HP']];
   return `<article class="panel fit-card"><div class="fit-top"><div><p class="eyebrow">FIT ${String(index+1).padStart(2,'0')} / ${index===0?'HIGHEST RANKED FOUND':'ALTERNATIVE'}</p><h3>${escapeHTML(r.ship.name)}</h3><div class="role">${escapeHTML(r.ship.role)} · ${cargoOnly?'Cargo comparison':'Optimized equipment · pilot guns'}</div></div>${scoreText?`<div class="fit-score"><strong>${scoreText}</strong><span>${scoreLabel}</span></div>`:''}</div>
     <div class="price-strip"><span>${price}</span><span>${auec}</span><span>${market.hangar ? escapeHTML(market.hangar)+' hangar class' : 'Hangar fit unknown'}</span></div>
-    <div class="recommendation"><strong>${escapeHTML(r.alternative || 'Preference match')}</strong><p>${escapeHTML(r.explanation?.reason)}</p><p>Principal compromise: ${escapeHTML(r.explanation?.compromise)}</p><p>${escapeHTML(r.explanation?.acquisition)} Rated crew capacity: ${number(r.explanation?.crew.rated_capacity)}. Required crew / solo practicality: unknown. Available players: ${number(r.explanation?.crew.available)}.</p><p>${escapeHTML(r.explanation?.operating_assumptions)}</p>${r.stock_comparison?.unavailable_reason ? `<p>Stock comparison unavailable: ${escapeHTML(r.stock_comparison.unavailable_reason)}</p>` : ''}</div>
+    <div class="recommendation"><strong>${escapeHTML(r.alternative || 'Preference match')}</strong><p>${escapeHTML(r.explanation?.reason)}</p><p>Principal compromise: ${escapeHTML(r.explanation?.compromise)}</p><p>${escapeHTML(r.explanation?.acquisition)} Rated crew capacity: ${number(r.explanation?.crew.rated_capacity)}. Required crew / solo practicality: unknown.</p><p>${escapeHTML(r.explanation?.operating_assumptions)}</p>${r.stock_comparison?.unavailable_reason ? `<p>Stock comparison unavailable: ${escapeHTML(r.stock_comparison.unavailable_reason)}</p>` : ''}</div>
     <div class="metric-grid">${displayMetrics.map(d => metricHTML(m,d,baseline)).join('')}</div>
     <details class="fit-details"><summary>Important limits on this recommendation</summary>${(r.explanation?.unknowns || []).map(s=>`<p>${escapeHTML(s)}</p>`).join('')}</details>
     ${cargoOnly ? '' : weaponReachHTML(r.weapons, report.request.search.min_range) + fittedSystemsHTML(r)}
@@ -242,6 +242,7 @@ $('ship-filter').addEventListener('input', shipOptions); $('ship').addEventListe
 $('goal').addEventListener('change', updateGoal);
 $('retention').addEventListener('input', () => {$('retention-value').textContent = $('retention').value + '%';});
 document.querySelectorAll('[data-preset]').forEach(button => button.addEventListener('click', () => {
+  $('activity').value = button.dataset.preset === 'cargo' ? 'hauling' : 'combat';
   const preset = presets[button.dataset.preset]; weights = makeWeights(preset.weights); $('goal').value = 'custom';
   document.querySelectorAll('[data-preset]').forEach(b=>b.classList.toggle('active',b===button));
   updateWeights(); updateGoal(); $('preset-description').textContent = preset.text; markDirty(); storePreferences();

@@ -1,0 +1,109 @@
+"""Offline reproductions of B1/B3 using explicit identities and acquisition evidence."""
+import copy
+import tempfile
+import unittest
+
+from citizensolver.engine import ShipModel
+from citizensolver.ship_roster import reviewed_ships
+from citizensolver.validation import export_checks, validate_snapshot
+from citizensolver.workbench import search_workbench, shortlist
+from tests.helpers import fixture, market_fixture
+
+
+class ReviewSearch(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.c = fixture(self.temp.name)
+        self.ship = self.c.ship('TEST_Ship')
+        self.ship.update(Cargo=20)
+
+    def clone(self, name, **values):
+        self.c.ships[name] = {**copy.deepcopy(self.ship), 'ClassName':name, 'Name':name, **values}
+        return self.c.ships[name]
+
+    def test_find_requires_exact_review_and_route_without_inheriting_base_prices(self):
+        for name in ('mission','unknown_TEMP','unpriced','historical','cosmetic','different','pledge'):
+            self.clone(name)
+        market = market_fixture(self.c)
+        self.c.reviewed_ships['mission'] = {'status':'hidden','reason':'Mission copy'}
+        del self.c.reviewed_ships['unknown_TEMP']
+        self.assertIn('unknown_TEMP', {s['id'] for s in self.c.list_ships()})
+        del market['ships']['unpriced']
+        market['ships']['historical'] = {'usd':100, 'pledge_on_sale':False}
+        market['ships']['pledge'] = {'usd':100, 'pledge_on_sale':True}
+        for name in ('cosmetic','different'):
+            self.c.reviewed_ships[name] = {'status':'variant','variant_of':'TEST_Ship','stats_differ':name=='different'}
+        body = {'scope':'class','goal':'cargo'}
+        r = search_workbench(self.c,body,market=market)
+        self.assertEqual({x['ship']['id'] for x in r['results']}, {'TEST_Ship','different','pledge'})
+        r = search_workbench(self.c,{**body,'include_variants':True},market=market)
+        self.assertIn('cosmetic', {x['ship']['id'] for x in r['results']})
+        del market['ships']['cosmetic']
+        r = search_workbench(self.c,{**body,'include_variants':True},market=market)
+        self.assertNotIn('cosmetic', {x['ship']['id'] for x in r['results']})
+        # Exact owned/archived variants remain usable in Improve my ship.
+        self.assertTrue(search_workbench(self.c,{'scope':'ship','ship':'unknown_TEMP','goal':'cargo'})['results'])
+
+    def test_hauling_and_pilot_combat_exclude_zero_capacity_or_damage(self):
+        self.clone('empty',Cargo=0)
+        unarmed = self.clone('unarmed')
+        unarmed['Loadout'] = [p for p in unarmed['Loadout'] if p['PortId'] != 'p0']
+        market = market_fixture(self.c)
+        for guided in (False,True):
+            haul = search_workbench(self.c,{'scope':'class','goal':'cargo','guided':guided},market=market)
+            self.assertTrue(haul['results'])
+            self.assertTrue(all(x['metrics']['cargo_scu'] > 0 for x in haul['results']))
+            combat = search_workbench(self.c,{'scope':'class','goal':'custom','activity':'combat','guided':guided,
+                'search':{'weights':{'shields':100},'equipment_mode':'stock'}},market=market)
+            self.assertTrue(combat['results'])
+            self.assertTrue(all(x['metrics']['duration_dps'] > 0 for x in combat['results']))
+
+    def test_alternatives_are_close_and_only_use_selected_stats_or_cost(self):
+        def row(name,score,damage,price,signature=1000):
+            return {'ship':{'id':name},'score':score,'metrics':{'duration_dps':damage,'signature':signature},'market':{'auec':price}}
+        best=row('best',100,100,1000)
+        quiet=row('unweighted',99,99,1000,1)
+        cheap=row('cheap',95,95,400)
+        distant=row('far',10,10,1)
+        result=shortlist([best,quiet,cheap,distant],3,'custom',{'firepower':100})
+        self.assertEqual([r['ship']['id'] for r in result],['best','cheap'])
+        self.assertIn('5% less pilot damage',result[1]['alternative'])
+        self.assertIn('60% less ship price',result[1]['alternative'])
+        # Signed scores: -105 is within 10% of -100; -111 is outside.
+        result=shortlist([row('best',-100,100,1000),row('near',-105,100,400),row('far',-111,100,1)],3,'stealth')
+        self.assertEqual([r['ship']['id'] for r in result],['best','near'])
+
+    def test_equal_stats_keep_a_cheaper_option_and_limit_one_stays_one(self):
+        a={'score':1,'ship':{'id':'a'},'metrics':{'cargo_scu':10},'market':{'auec':100}}
+        b={**copy.deepcopy(a),'ship':{'id':'b'},'market':{'auec':50}}
+        self.assertEqual(len(shortlist([a,b],1,'cargo')),1)
+        self.assertEqual(len(shortlist([a,b],3,'cargo')),2)
+
+    def test_shield_disagreement_is_recorded_but_incorrect_fitted_sum_fails(self):
+        shield=self.ship['Loadout'][3]
+        self.ship['Loadout'] += [{**shield,'PortId':'second'},{**shield,'PortId':'third'}]
+        self.ship['ShieldHp']=2000
+        report=validate_snapshot(self.c)
+        self.assertEqual(report['export_checks']['counts'],{})
+        self.assertEqual(report['shield_hp_source_disagreements'][0]['modeled_fitted_hp'],3000)
+        model=ShipModel(self.c,self.ship); r=model.evaluate(); r['metrics']['shield_hp']=2000
+        self.assertEqual(export_checks(model,r)[0]['field'],'fitted_shield_hp')
+        # An active replacement changes HP while the spare's HP stays in the pool.
+        replacement=copy.deepcopy(self.c.items['shield'])
+        replacement.update(ClassName='replacement');replacement['Shield']['MaxShieldHealth']=2500
+        self.c.items['replacement']=replacement;self.c.by_type['Shield'].append(replacement)
+        self.c._options.clear()
+        self.assertEqual(ShipModel(self.c,self.ship).evaluate({'p3':'replacement'})['metrics']['shield_hp'],4500)
+
+    def test_reviewed_pilot_mount_annotation_is_build_specific(self):
+        self.assertEqual(reviewed_ships('4.10.2-LIVE.12913470')['AEGS_Redeemer']['pilot_remote_mounts'],
+                         ['hardpoint_turret_remote_front'])
+        self.assertEqual(reviewed_ships('4.10.2-LIVE.99999999'),{})
+        gun={**self.ship['Loadout'][0],'PortId':'remote.loadout.0'}
+        self.ship['Loadout'].append({'PortId':'remote','HardpointName':'reviewed_remote',
+                                    'IsPilotSlaveable':True,'Loadout':[gun]})
+        self.ship['RemoteTurrets']=[{'HardpointName':'reviewed_remote'}]
+        self.assertNotIn(gun['PortId'],ShipModel(self.c,self.ship).pilot_ports)
+        self.c.reviewed_ships['TEST_Ship']['pilot_remote_mounts']=['reviewed_remote']
+        self.assertIn(gun['PortId'],ShipModel(self.c,self.ship).pilot_ports)

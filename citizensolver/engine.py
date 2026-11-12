@@ -7,12 +7,12 @@ import math
 from .catalogue import display_name, kind, walk_ports
 from .insights import finite, stealth_profile, handling_profile
 
-MODEL_VERSION = "scm-estimate-5"
+MODEL_VERSION = "scm-estimate-6"
 ASSUMPTIONS = [
     "Experimental model; same-build manual Erkul reference checks on 4.10.2-LIVE.12913470, not validated in game.",
     "SCM, stationary, undamaged, primary firing mode, all shots hit; no armor/penetration simulation.",
     "Unverified pilot-controllable turrets are shown separately and excluded from pilot scoring and power allocation.",
-    "Active shields follow the export pool limit and loadout order; spare generators are excluded from HP, regeneration, power, cooling and emissions. Erkul currently disagrees on spare HP.",
+    "All fitted shields add HP, following Erkul. Only active generators (export pool limit and loadout order) add regeneration, power, cooling and emissions. Export ShieldHp excludes spare HP.",
     "Energy capacitor capacity and recharge scale with the weapon group's allocated power divided by its total rated demand. Ship capacitor buffs and synchronized firing groups are not simulated.",
     "EM/IR are steady-state estimates, not detection distances or transient firing/boost signatures.",
     "Flight rates are exported blade ratings; power-dependent handling and atmospheric flight are not simulated.",
@@ -210,11 +210,7 @@ class ShipModel:
         # The export's slaveable flag means bridge-controllable, not necessarily
         # fired from the pilot seat. RemoteTurrets supplies explicit mount identities.
         remote_roots = {t["HardpointName"] for t in ship.get("RemoteTurrets", [])}
-        # Same-build manual Erkul reference: Redeemer's front remote is labelled PILOT.
-        confirmed = ({"hardpoint_turret_remote_front"} if
-                     catalogue.manifest['game_version'] == '4.10.2-LIVE.12913470'
-                     and ship['ClassName'] == 'AEGS_Redeemer' else set())
-        remote_roots -= confirmed
+        remote_roots -= set(catalogue.reviewed_ships.get(ship['ClassName'], {}).get('pilot_remote_mounts', []))
         self.pilot_ports, self.controllable_turret_ports = set(), set()
         def guns(ports, blocked=False, remote=False):
             for p in ports:
@@ -230,6 +226,12 @@ class ShipModel:
             raise ModelError("Invalid Shield pool size")
         # ScDataDumper treats a missing or negative maxItemCount as unlimited.
         self.spare_shields = set(shields[limit:]) if limit is not None and limit >= 0 else set()
+        self.spare_shield_hp = 0
+        for key in self.spare_shields:
+            item = catalogue.items.get(self.stock.get(key))
+            if item is None:
+                raise ModelError("Missing spare shield component: " + key)
+            self.spare_shield_hp += required_number(item, 'Shield', 'MaxShieldHealth')
         self.active = {}
         missing = []
         for key, (port, _) in self.ports.items():
@@ -395,7 +397,8 @@ class ShipModel:
             violations.append("Insufficient power for ballistic weapons")
         weapons = [{**self._weapon_cached(i["ClassName"], round(weapon_ratio, 8), duration), "port": k}
                    for k, i in items.items() if kind(i) == "WeaponGun"]
-        shield_hp = shield_regen = em = ir_nominal = 0.0
+        shield_hp = self.spare_shield_hp
+        shield_regen = em = ir_nominal = 0.0
         plants_em = sum(emission(i) for i in items.values() if kind(i) == "PowerPlant")
         em += plants_em * self.consumed_power(items, pips) / available if available else 0
         flight = self.ship.get("FlightCharacteristics") or {}
@@ -448,8 +451,9 @@ class ShipModel:
                 "metrics": metrics, "weapons": weapons,
                 "pilot_controllable_turrets": self.pilot_controllable_turrets,
                 "shield_configuration": {
+                    "hp_basis": "all_fitted",
                     "active_limit": (self.ship.get("PowerPools") or {}).get("Shield", {}).get("Size"),
-                    "selection": "First installed generators in export loadout order; spares stay fitted but inactive.",
+                    "selection": "First installed generators in export loadout order are active. All fitted generators add HP; spares add no regeneration or operating costs.",
                     "active": [{"port": k, "name": display_name(i), "id": i['ClassName']}
                                for k, i in items.items() if kind(i) == 'Shield'],
                     "spares": [{"port": k, "name": display_name(p), "id": p['ClassName']}

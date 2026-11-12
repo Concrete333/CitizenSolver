@@ -9,7 +9,7 @@ from citizensolver.equipment import normalize_equipment, offers_for, sync_equipm
 from citizensolver.insights import stealth_profile, handling_profile
 from citizensolver.optimizer import Search, optimize
 from citizensolver.workbench import search_workbench
-from tests.helpers import fixture
+from tests.helpers import market_fixture, fixture
 
 
 class EquipmentAndInsights(unittest.TestCase):
@@ -85,7 +85,7 @@ class EquipmentAndInsights(unittest.TestCase):
         other.update(ClassName='TEST_WeakBrakes', Name='Weak brakes')
         other['FlightCharacteristics']['Acceleration']['Raw']['Retro'] = 5
         self.catalogue.ships[other['ClassName']] = other
-        comparison = search_workbench(self.catalogue, {'scope':'class', 'goal':'handling'})
+        comparison = search_workbench(self.catalogue, {'scope':'class', 'goal':'handling'},market=market_fixture(self.catalogue))
         self.assertEqual(comparison['results'][0]['ship']['id'], 'TEST_Ship')
         self.ship['FlightCharacteristics'].pop('Acceleration')
         self.assertIsNone(ShipModel(self.catalogue, self.ship).evaluate()['metrics']['maneuverability_score'])

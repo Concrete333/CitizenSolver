@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from .engine import MODEL_VERSION, ModelError, ShipModel
 
-CONTRACT_VERSION = 2
+CONTRACT_VERSION = 3
 SUPPORTED_SERIES = {(4, 10)}
 
 
@@ -34,14 +34,20 @@ def export_checks(model, result=None):
     def paths(ports, ancestors=()):
         for port in ports:
             lineage = (*ancestors, port)
-            if port.get('Type', '').split('.')[0] == 'WeaponGun':
-                yield lineage
+            yield lineage
             yield from paths(port.get('Loadout', []), lineage)
+    all_paths = list(paths(ship['Loadout']))
+    fitted_hp = sum(model.catalogue.items[p[-1]['ClassName']]['Shield']['MaxShieldHealth']
+                    for p in all_paths if p[-1].get('Type', '').split('.')[0] == 'Shield') if result else 0
+    active_hp = sum(model.catalogue.items[p['id']]['Shield']['MaxShieldHealth']
+                    for p in result['shield_configuration']['active']) if result else 0
     expected_ports = sorted(lineage[-1]['PortId'] for lineage in paths(ship['Loadout'])
-                            if all(p.get('IsPilotSlaveable') is not False for p in lineage))
+                            if lineage[-1].get('Type', '').split('.')[0] == 'WeaponGun'
+                            and all(p.get('IsPilotSlaveable') is not False for p in lineage))
     comparisons = ({'pilot_and_controllable_ports': (expected_ports, sorted(model.pilot_ports | model.controllable_turret_ports))}
                    if result is None else {
-                       'shield_hp': (ship.get('ShieldHp'), result['metrics']['shield_hp']),
+                       'fitted_shield_hp': (fitted_hp, result['metrics']['shield_hp']),
+                       'active_shield_hp': (ship.get('ShieldHp'), active_hp),
                        'power_supply': (ship.get('Power', {}).get('GenerationSegments'), result['power']['available']),
                        'pilot_and_controllable_guns': (dict(expected_guns), dict(actual_guns)),
                    })
@@ -88,20 +94,21 @@ def calibration_cases(catalogue):
             raise ValueError(f'Same-build pilot reference failed: {name}')
     redeemer = ShipModel(catalogue, catalogue.ship('AEGS_Redeemer')).evaluate()
     if (len(redeemer['weapons']) != 4 or len(redeemer['shield_configuration']['active']) != 2
-            or not math.isclose(redeemer['metrics']['alpha'], 2770, abs_tol=1)):
+            or not math.isclose(redeemer['metrics']['alpha'], 2770, abs_tol=1)
+            or redeemer['metrics']['shield_hp'] != 63360):
         raise ValueError('Same-build Redeemer control/shield reference failed')
     return {'passed': 9, 'applicable': 9,
-            'status': 'Two Meteor fits, six pilot gun/burst cases, Redeemer gun/active-shield counts. Not in-game measurements.',
+            'status': 'Two Meteor fits, six pilot gun/burst cases, Redeemer gun/active-shield counts and fitted HP. Not in-game measurements.',
             'evidence': ['verification/meteor-erkul-12913470.md', 'verification/review-fixes-2026-11-12.md'],
             'burst_absolute_tolerance': 1, 'meteor_absolute_tolerance': .02,
             'unresolved': ['Redeemer C-788 raw sequence is 40 RPM; Erkul and export summary use 50 RPM.',
-                           'Erkul includes spare shield HP; export ShieldHp excludes it.',
+                           'Shield HP follows Erkul (all fitted); export ShieldHp excludes spares. Disagreement retained.',
                            'Ship capacitor buffs and some turret pilot permissions remain unverified.']}
 
 
 def coverage(catalogue):
     supported, unsupported, feasible = [], [], 0
-    mismatches, infeasible = [], []
+    mismatches, infeasible, shield_disagreements = [], [], []
     checked_guns = 0
     for ship in catalogue.list_ships():
         try:
@@ -114,6 +121,9 @@ def coverage(catalogue):
             if result['metrics'] != replay['metrics']:
                 raise ValueError(f"Exact replay differs: {ship['id']}")
             mismatches.extend(export_checks(model, result))
+            if not math.isclose(result['metrics']['shield_hp'], model.ship.get('ShieldHp', -1), abs_tol=.01):
+                shield_disagreements.append({'ship':ship['id'], 'export_active_hp':model.ship.get('ShieldHp'),
+                                             'modeled_fitted_hp':result['metrics']['shield_hp']})
             if not result['feasible']:
                 infeasible.append({'ship':ship['id'], 'reasons':result['violations']})
             supported.append(ship['id'])
@@ -123,6 +133,7 @@ def coverage(catalogue):
     return {'ships': len(supported) + len(unsupported), 'supported_stock': len(supported),
             'feasible_stock': feasible, 'supported_ids': supported, 'unsupported': unsupported,
             'components': len(catalogue.items), 'infeasible':infeasible,
+            'shield_hp_source_disagreements': shield_disagreements,
             'export_checks': {'checked_ships':len(supported), 'checked_gun_ships':checked_guns, 'mismatches':mismatches,
                               'counts':dict(Counter(m['field'] for m in mismatches))}}
 
@@ -138,7 +149,7 @@ def validate_snapshot(catalogue, previous=None):
     report = coverage(catalogue)
     report.update(contract_version=CONTRACT_VERSION, model_version=MODEL_VERSION, channel=channel,
                   checked_at=datetime.now(timezone.utc).isoformat(),
-                  scope='Stock export totals, gun inventory, coverage, exact replay and applicable references. Not gameplay certification.')
+                  scope='Fitted shield sum, active shield export total, power, gun inventory, coverage, exact replay and applicable references. Not gameplay certification.')
     if not report['ships'] or report['supported_stock'] / report['ships'] < .8:
         raise SnapshotValidationError('Less than 80% of listed stock ships are modelable; last working snapshot retained', report)
     if previous:

@@ -12,7 +12,7 @@ from citizensolver.market import exclusion, limits, normalize
 from citizensolver.optimizer import Search, optimize
 from citizensolver.server import handler
 from citizensolver.workbench import search_workbench
-from tests.helpers import fixture
+from tests.helpers import market_fixture, fixture
 
 
 class Workbench(unittest.TestCase):
@@ -85,7 +85,9 @@ class Workbench(unittest.TestCase):
         other.update(ClassName="TEST_Hauler",Name="Test Hauler",Cargo=100,Size=1)
         self.ship["Size"] = 9
         self.catalogue.ships[other["ClassName"]] = other
-        market = {"ships":{"test_ship":{"hangar":"Small"},"test_hauler":{"hangar":"Large"}}}
+        market = market_fixture(self.catalogue)
+        market['ships']['test_ship']['hangar'] = 'Small'
+        market['ships']['test_hauler']['hangar'] = 'Large'
         result = search_workbench(self.catalogue, {"scope":"class","goal":"cargo"}, market=market)
         self.assertEqual(result["results"][0]["ship"]["id"], "TEST_Hauler")
         limited = search_workbench(self.catalogue, {"scope":"class","goal":"cargo","hangar":"Small"}, market=market)

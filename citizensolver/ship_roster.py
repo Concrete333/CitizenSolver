@@ -1,0 +1,32 @@
+"""Exact, build-specific ship identity decisions, independent of the damage engine."""
+import json
+from pathlib import Path
+
+from .market import positive
+
+
+def reviewed_ships(version):
+    roster = json.loads(Path(__file__).with_name('ship_roster.json').read_text(encoding='utf-8'))
+    return roster['ships'] if roster['game_version'] == version else {}
+
+
+def acquisition(record):
+    """A dated route, not a historical price or a promise of current availability."""
+    if record.get('in_game_listing') is True and positive(record.get('auec')):
+        return 'Recorded in-game purchase'
+    if record.get('pledge_on_sale') is True and positive(record.get('usd')):
+        return 'Recorded pledge sale'
+    return None
+
+
+def exclusion(catalogue, ship, market, include_variants=False):
+    row = catalogue.reviewed_ships.get(ship['ClassName'], {})
+    if row.get('status') == 'hidden':
+        return 'Hidden by ship review: ' + row['reason']
+    if row.get('status') not in {'player', 'variant'}:
+        return 'Ship identity/acquisition unreviewed for this build'
+    if not acquisition(market):
+        return 'No recorded acquisition route (historical pledge price alone is insufficient)'
+    if row.get('status') == 'variant' and not include_variants and not row['stats_differ']:
+        return 'Same-stat variant of ' + row['variant_of'] + '; enable variants to include'
+    return None

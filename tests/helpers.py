@@ -57,4 +57,13 @@ def fixture(folder):
     (snapshot / "ships.json").write_text(json.dumps([ship]), encoding="utf-8")
     (snapshot / "ship-items.json").write_text(json.dumps([{"stdItem": i} for i in items]), encoding="utf-8")
     (root / "manifest.json").write_text(json.dumps({"revision": REVISION, "game_version": "synthetic", "source": "test"}), encoding="utf-8")
-    return Catalogue(root)
+    catalogue = Catalogue(root)
+    market_fixture(catalogue)
+    return catalogue
+
+
+def market_fixture(catalogue):
+    """Explicit reviewed identities and dated acquisition routes for synthetic ships."""
+    for name in catalogue.ships:
+        catalogue.reviewed_ships.setdefault(name, {'status':'player', 'evidence':'synthetic fixture'})
+    return {'ships':{name.casefold():{'auec':1000, 'in_game_listing':True} for name in catalogue.ships}}

@@ -6,7 +6,7 @@ from citizensolver.comparison import compare_loadouts, replay
 from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.equipment import annotate_equipment
 from citizensolver.workbench import search_workbench, shortlist
-from tests.helpers import fixture
+from tests.helpers import market_fixture, fixture
 
 
 class SavedComparison(unittest.TestCase):
@@ -72,23 +72,23 @@ class SavedComparison(unittest.TestCase):
         self.assertEqual(stock['shopping']['total'],0)
         self.assertTrue(stock['shopping']['complete'])
 
-    def test_available_players_are_not_a_maximum_capacity_filter(self):
+    def test_capacity_is_optional_and_not_a_required_crew_claim(self):
         self.ship.update(Crew=6,Cargo=20)
-        body={'scope':'class','goal':'damage','available_crew':1,'min_cargo':10,'guided':True}
-        result=search_workbench(self.catalogue,body)
+        body={'scope':'class','goal':'damage','min_cargo':10,'guided':True}
+        result=search_workbench(self.catalogue,body,market=market_fixture(self.catalogue))
         self.assertTrue(result['results'])
         crew=result['results'][0]['explanation']['crew']
         self.assertEqual(crew['rated_capacity'],6)
         self.assertIsNone(crew['required'])
-        self.assertEqual(crew['available'],1)
-        result=search_workbench(self.catalogue,{**body,'min_cargo':30})
+        self.assertEqual(search_workbench(self.catalogue,{**body,'max_crew':2},market=market_fixture(self.catalogue))['results'], [])
+        result=search_workbench(self.catalogue,{**body,'min_cargo':30},market=market_fixture(self.catalogue))
         self.assertIn('below your minimum',result['skipped'][0]['reason'])
 
     def test_shortlist_collapses_identical_outcomes_but_preserves_ids_for_distinct_choices(self):
-        a={'ship':{'id':'a'},'metrics':{'duration_dps':100,'signature':1000,'shield_regen':50},'market':{'auec':1000}}
+        a={'score':100,'ship':{'id':'a'},'metrics':{'duration_dps':100,'signature':1000,'shield_regen':50},'market':{'auec':1000}}
         duplicate={**copy.deepcopy(a),'ship':{'id':'cosmetic'}}
-        cheap={**copy.deepcopy(a),'ship':{'id':'cheap'},'metrics':{**a['metrics'],'duration_dps':80},'market':{'auec':400}}
-        quiet={**copy.deepcopy(a),'ship':{'id':'quiet'},'metrics':{**a['metrics'],'signature':500}}
+        cheap={**copy.deepcopy(a),'ship':{'id':'cheap'},'score':95,'metrics':{**a['metrics'],'duration_dps':95},'market':{'auec':400}}
+        quiet={**copy.deepcopy(a),'ship':{'id':'quiet'},'score':94,'metrics':{**a['metrics'],'signature':500}}
         result=shortlist([a,duplicate,cheap,quiet],3)
         self.assertEqual([r['ship']['id'] for r in result],['a','cheap','quiet'])
 

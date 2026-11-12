@@ -1,8 +1,10 @@
 """User-facing objective definitions and filtered ship searches."""
 from dataclasses import replace
 import math
-from .optimizer import Search, optimize
-from .engine import ModelError
+from .optimizer import PRIORITIES, Search, optimize
+from .engine import ModelError, required_number
+from .catalogue import walk_ports, kind
+from .ship_roster import exclusion as roster_exclusion
 from .market import limits, exclusion
 from .equipment import annotate_equipment
 
@@ -49,7 +51,7 @@ def explain(result, ship, body):
     result['explanation'] = {'reason': reason, 'activity': activity,
         'compromise': ('Cargo capacity does not establish solo operability or route profit.' if activity == 'hauling' else
                        'Nominal gun damage does not predict hits or combat outcomes; compare regeneration and power allocation.'),
-        'crew': {'available': body.get('available_crew'), 'rated_capacity': ship.get('Crew'),
+        'crew': {'rated_capacity': ship.get('Crew'),
                  'required': None, 'solo_practicality': 'unknown'},
         'acquisition': ('Changed-part costs incomplete.' if total is None else f'Reported changed-part subtotal: {total:,.0f} aUEC.'),
         'operating_assumptions': 'SCM, undamaged, pilot guns only, all hits; ' +
@@ -57,42 +59,64 @@ def explain(result, ship, body):
         'unknowns': warnings}
 
 
-def shortlist(ranked, limit):
-    """Keep distinct outcomes, then expose strong alternatives within the searched set."""
-    unique, seen = [], set()
-    for r in ranked:
-        key = tuple((k, round(v, 3) if isinstance(v, (int, float)) else v) for k, v in sorted(r['metrics'].items()))
-        if key not in seen:
-            unique.append(r)
-            seen.add(key)
-    if not unique:
+def shortlist(ranked, limit, goal='balanced', weights=None, currency='auec'):
+    """Only near-best outcomes, differentiated by chosen priorities or cost."""
+    if not ranked:
         return []
-    chosen = [unique[0]]
-    chosen[0]['alternative'] = 'Best preference match found'
-    for metric, lower, label in [('auec', True, 'Lower recorded ship price'), ('signature', True, 'Lower signature proxy'),
-                                  ('shield_regen', False, 'More shield regeneration'), ('duration_dps', False, 'More nominal pilot damage'),
-                                  ('cargo_scu', False, 'More cargo capacity')]:
-        def value(row):
-            return row.get('market', {}).get(metric) if metric == 'auec' else row['metrics'].get(metric)
-        candidates = [r for r in unique if r not in chosen and value(r) is not None]
-        if not candidates or value(chosen[0]) is None:
-            continue
-        candidate = min(candidates, key=value) if lower else max(candidates, key=value)
-        base, alternative = value(chosen[0]), value(candidate)
-        if (base - alternative if lower else alternative - base) > max(abs(base) * .1, .001):
-            candidate['alternative'] = label + ' · within this searched set'
-            chosen.append(candidate)
+    best = ranked[0]
+    floor = best['score'] - abs(best['score']) * .10
+    if goal == 'custom':
+        metrics = [PRIORITIES[k][0] for k, weight in (weights or {}).items() if weight]
+    elif goal in {'pve', 'pvp'}:
+        metrics = ['duration_dps', 'shield_hp', 'maneuverability_score']
+    elif goal == 'balanced':
+        metrics = ['duration_dps', 'signature']
+    else:
+        metrics = [next(g['metric'] for g in OBJECTIVES if g['id'] == goal)]
+    labels = {'auec':'ship price (aUEC)', 'usd':'reference ship price (USD)',
+              'duration_dps':'pilot damage', 'signature':'signature proxy',
+              'cargo_scu':'cargo', 'shield_hp':'shield HP', 'maneuverability_score':'handling'}
+    unique, seen = [], set()
+    for row in ranked:
+        key = (tuple(sorted(row['metrics'].items())), row.get('market', {}).get(currency))
+        if row['score'] >= floor and key not in seen:
+            unique.append(row)
+            seen.add(key)
+    def value(row, metric):
+        return row.get('market', {}).get(metric) if metric == currency else row['metrics'].get(metric)
+    def trade(row):
+        changes = []
+        for metric in [*metrics, currency]:
+            base, alt = value(best, metric), value(row, metric)
+            if base is not None and alt is not None and base > 0 and abs(alt - base) > base * .005:
+                pct = (alt / base - 1) * 100
+                precision = 3 if metric == 'maneuverability_score' else 1
+                changes.append(f"{abs(pct):.0f}% {'less' if pct < 0 else 'more'} {labels.get(metric, metric.replace('_', ' '))} ({base:,.{precision}f} → {alt:,.{precision}f})")
+        return '; '.join(changes)
+    chosen = [best]
+    best['alternative'] = 'Best preference match found'
+    for metric in [currency, *metrics]:
         if len(chosen) >= limit:
             break
+        base = value(best, metric)
+        candidates = [r for r in unique if r not in chosen and value(r, metric) is not None]
+        if base is None or not candidates:
+            continue
+        lower = metric in {currency, 'signature'}
+        candidate = (min if lower else max)(candidates, key=lambda r: value(r, metric))
+        improvement = base - value(candidate, metric) if lower else value(candidate, metric) - base
+        if improvement > max(abs(base) * .1, .001):
+            gap = (best['score'] - candidate['score']) / abs(best['score']) * 100 if best['score'] else 0
+            candidate['alternative'] = trade(candidate) + f'; preference score {gap:.1f}% below best'
+            chosen.append(candidate)
     return chosen[:limit]
 
 
 def search_workbench(catalogue, body, progress=lambda *args: None, market=None, component_market=None):
     market = market or {"ships": {}}
     limits(body)
-    available = body.get('available_crew')
-    if available is not None and (type(available) is not int or available < 1):
-        raise ValueError('Available crew must be a positive integer')
+    if type(body.get('include_variants', False)) is not bool:
+        raise ValueError('include_variants must be a boolean')
     cargo_min = body.get('min_cargo', 0)
     if type(cargo_min) not in (int, float) or not math.isfinite(cargo_min) or cargo_min < 0:
         raise ValueError('Minimum cargo must be finite and nonnegative')
@@ -104,6 +128,11 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
     if not isinstance(settings, dict):
         raise ValueError("Search settings must be an object")
     request = Search(**{**settings, "goal": "balanced" if goal == "cargo" else goal})
+    combat = goal != 'cargo' and (body.get('activity') == 'combat' or goal in {'damage', 'burst', 'alpha', 'pve', 'pvp', 'balanced'}
+              or goal == 'custom' and request.weights.get('firepower', 0) > 0)
+    hauling = body.get('activity') == 'hauling' or goal == 'cargo'
+    if combat:
+        request = replace(request, min_dps=max(request.min_dps, 1e-9))
     if scope != "ship" and (request.locks or request.seed_swaps):
         raise ValueError("Choose one ship before editing or locking equipment")
     if goal == "cargo" and (any((request.min_shield, request.min_dps, request.min_pitch, request.min_yaw,
@@ -121,7 +150,12 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
     considered = len(ships)
     eligible = []
     for ship in ships:
-        reason = exclusion(market["ships"].get(ship["ClassName"].casefold(), {}), body)
+        record = market["ships"].get(ship["ClassName"].casefold(), {})
+        reason = (roster_exclusion(catalogue, ship, record, body.get('include_variants', False))
+                  if scope == 'class' else None)
+        reason = reason or exclusion(record, body)
+        if not reason and hauling and (not isinstance(ship.get('Cargo'), (int, float)) or ship['Cargo'] <= 0):
+            reason = 'Hauling requires positive known cargo-grid capacity'
         if not reason and cargo_min and (ship.get('Cargo') is None or ship['Cargo'] < cargo_min):
             reason = 'Cargo capacity unknown' if ship.get('Cargo') is None else 'Cargo capacity is below your minimum'
         if reason:
@@ -139,10 +173,15 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
                 continue
             flight = ship.get("FlightCharacteristics") or {}
             rates, speeds = flight.get("AngularRates", {}), flight.get("Speeds", {})
+            try:
+                shield_hp = sum(required_number(catalogue.items.get(p.get('ClassName'), p), 'Shield', 'MaxShieldHealth')
+                                for p, _ in walk_ports(ship['Loadout']) if kind(p) == 'Shield')
+            except ModelError:
+                shield_hp = None
             results.append({"ship": {"id": ship["ClassName"], "name": ship["Name"], "role": ship.get("Role")},
                             "score": cargo, "kind": "ship", "metrics": {"cargo_scu": cargo,
                             "pitch": rates.get("Pitch"), "yaw": rates.get("Yaw"), "max_speed": speeds.get("Max"),
-                            "shield_hp": ship.get("ShieldHp")}, "data": catalogue.manifest,
+                            "shield_hp": shield_hp}, "data": catalogue.manifest,
                             "cargo_grids": ship.get("CargoGrids", []), "crew": ship.get("Crew"),
                             "assumptions": ["Exported cargo-grid capacity; not ore capacity, loose cargo or personal storage.",
                                             "Stock ship ratings; this ranking does not change equipment or model hauling profit."]})
@@ -165,7 +204,8 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
         annotate_equipment(result, catalogue, component_market or {})
         explain(result, catalogue.ships[result['ship']['id']], body)
     results.sort(key=lambda r: r["score"], reverse=True)
-    selected = shortlist(results, min(3, request.limit)) if body.get('guided') else results[:request.limit]
+    selected = shortlist(results, min(3, request.limit), goal, request.weights,
+                         'usd' if body.get('max_usd') is not None else 'auec') if body.get('guided') else results[:request.limit]
     return {"scope": scope, "goal": goal, "results": selected, "baseline": baseline,
             "request": body, "ships_considered": considered, "ships_eligible": len(ships), "skipped": skipped, "searches": reports,
             "market_downloaded_at": market.get("downloaded_at"),

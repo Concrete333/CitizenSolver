@@ -212,6 +212,8 @@ class Catalogue:
         self.items = {x['stdItem']['ClassName']: x['stdItem'] for x in raw_items if x.get('stdItem')}
         self.by_type = {k: [i for i in self.items.values() if kind(i) == k] for k in SWAPPABLE}
         self._options = {}
+        from .ship_roster import reviewed_ships
+        self.reviewed_ships = reviewed_ships(self.manifest["game_version"])
 
     def ship(self, query):
         exact = [s for key, s in self.ships.items() if key.casefold() == query.casefold()]
@@ -245,6 +247,5 @@ class Catalogue:
         return sorted([{"id": s["ClassName"], "name": s["Name"], "role": s.get("Role"),
                         "crew": s.get("Crew"), "size": s.get("Size")}
                        for s in self.ships.values() if s.get("IsSpaceship") and
-                       (not role or role.casefold() == s.get("Role", "").casefold()) and
-                       not re.search(r"(?:_temp|_test|_npc|_display)(?:_|$)", s["ClassName"], re.I)],
+                       (not role or role.casefold() == s.get("Role", "").casefold())],
                       key=lambda s: (s["name"], s["id"]))

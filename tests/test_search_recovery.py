@@ -6,7 +6,7 @@ from unittest.mock import patch
 from citizensolver.engine import ModelError, ShipModel
 from citizensolver.optimizer import Search, optimize
 from citizensolver.workbench import search_workbench
-from tests.helpers import fixture, item
+from tests.helpers import market_fixture, fixture, item
 
 
 class SearchRecovery(unittest.TestCase):
@@ -33,7 +33,7 @@ class SearchRecovery(unittest.TestCase):
         other.update(ClassName='other', Name='Other')
         self.catalogue.ships['other'] = other
         for scope in ('ship', 'class'):
-            report = search_workbench(self.catalogue, {'scope': scope, 'ship': 'TEST_Ship', 'goal': 'damage'})
+            report = search_workbench(self.catalogue, {'scope': scope, 'ship': 'TEST_Ship', 'goal': 'damage'},market=market_fixture(self.catalogue))
             self.assertTrue(report['results'])
             self.assertEqual(report['skipped'], [])
             for result in report['results']:
@@ -48,14 +48,14 @@ class SearchRecovery(unittest.TestCase):
         del radar['ResourceNetwork']['Usage']['Power']['Maximum']
         with self.assertRaisesRegex(ModelError, 'Power.Maximum'):
             ShipModel(self.catalogue, self.ship).evaluate()
-        report = search_workbench(self.catalogue, {'scope': 'class', 'goal': 'damage'})
+        report = search_workbench(self.catalogue, {'scope': 'class', 'goal': 'damage'},market=market_fixture(self.catalogue))
         self.assertEqual([r['ship']['id'] for r in report['results']], ['good'])
         self.assertIn('Power.Maximum', report['skipped'][0]['reason'])
 
     def test_programming_errors_are_not_converted_to_exclusions(self):
         with patch('citizensolver.workbench.optimize', side_effect=KeyError('programming error')):
             with self.assertRaises(KeyError):
-                search_workbench(self.catalogue, {'scope': 'class'})
+                search_workbench(self.catalogue, {'scope': 'class'},market=market_fixture(self.catalogue))
 
     def test_unsupported_stock_can_use_only_supported_replacement_and_locked_seed(self):
         for fire_type in ('charged', 'sequence'):

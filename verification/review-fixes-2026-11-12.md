@@ -1,5 +1,7 @@
 # Outside review: first implementation pass, 12 November 2026
 
+> Follow-up: the reviewer/owner corrected the shield HP target after this pass. Model 6 follows Erkul: all fitted generators add HP; only active ones operate. This historical report describes model 5. See [the correction and B1/B3 verification](review-followup-2026-11-12.md).
+
 This pass implements A1, A2 and A6 from [the outside review](../plans/review-2026-11-12.md). The full review is not complete. [MASTER-PLAN](../plans/MASTER-PLAN.md) records the remaining order and the owner's decisions.
 
 ## Baseline and reproducibility
