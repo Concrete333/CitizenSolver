@@ -8,11 +8,11 @@ An independent, local Star Citizen loadout optimizer, intended to power a free t
 
 With Python 3.11 or newer installed, double-click **Open CitizenSolver.vbs** (or **CitizenSolver.cmd** with no arguments). It prepares the local catalogue, starts a hidden local server and opens **http://127.0.0.1:8765**. No commands are needed to use the workbench. Reopening the launcher reuses the running server. The server remains available after closing a browser tab and ends when Windows restarts; startup errors are in `data/server.log`.
 
-1. Start with **Find a ship** or **Improve my ship**, then choose pilot combat, cargo capacity or general use. Enter an optional ship purchase budget and minimum cargo. Rated crew capacity is separate from required crew and solo practicality, which remain unknown.
+1. Start with **Find a ship** or **Improve my ship**, then choose pilot combat, cargo capacity or general use. The exact-ship picker shows name, role, price and a FleetYards picture when available; search by name, role or exact ID. Duplicate records remain separate, with their full IDs behind **Exact game record**. Enter an optional ship purchase budget and minimum cargo. Rated crew capacity is separate from required crew and solo practicality, which remain unknown.
 2. Recorded NPC sellers plus stock is the default equipment mode. Before shop reports arrive it searches stock only. **Unrestricted theorycrafting** remains available. Prices are dated reports, not live stock guarantees.
 3. Open refinement only when needed: editable priorities, optional ship-size, rated-capacity and hangar filters, minimum gun reach, power assumptions and search depth. Ship sizes are Small (S1–2), Medium (S3–4) and Large (S5–6); results stay in one ranked list with unchanged score scales. Full flight-controller pips are required by default; the model still does not predict power-dependent handling.
-4. Read the small shortlist: preference contributions, principal compromise, acquisition evidence, stock comparisons and important unknowns. All-hit damage favors scatterguns; shield capacity and regeneration are shown separately. Scores are preferences, not proven combat performance.
-5. Choose a fit to change equipment, locks and exact pips. **Save named copy** stores the complete result in this browser. Reopen, duplicate for experiments, undo or reset to the opened build. Export/import JSON for backups or another browser. Browser storage can be cleared by the browser; it is not cloud storage.
+4. Read the shortlist: one reason specific to each ship, three headline stats, the three armor-reference damage values and purchase price. Shared assumptions appear once above the list. Expand each card for equipment, missile figures, all stats, stock comparisons and dated price reports. Scores are preferences, not proven combat performance.
+5. Choose a fit to change equipment, locks and exact pips. **Save named copy** stores the complete result in the library below the recommendations. Reopen, duplicate for experiments, undo or reset to the opened build. Export/import JSON for backups or another browser. Browser storage can be cleared by the browser; it is not cloud storage.
 6. Select saved builds for side-by-side inspection and a common-conditions firing test. Duration and assumed hit fraction live after selection. Typed damage, distortion, ammunition and timelines are supported; shield response, armor/critical-part interaction, destruction times and detection distances remain unverified.
 
 Saved builds retain exact equipment (including unchanged stock), pips, source/model versions, preferences, constraints, locks and test conditions. An archived result opens without recalculation. **Recalculate a copy** explicitly evaluates the exact equipment/pips on the current snapshot, preserves the original and shows differences. Changed topology or incompatible parts require a new manual build; they are never silently substituted.
@@ -113,6 +113,7 @@ python -m compileall -q citizensolver tests
 node --check citizensolver/static/app.js
 node tests/test_priorities.js
 node tests/test_library.js
+node tests/test_ship_ui.js
 node --check citizensolver/static/editor.js
 node --check citizensolver/static/saved.js
 ```

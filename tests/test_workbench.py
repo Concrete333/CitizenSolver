@@ -102,6 +102,10 @@ class Workbench(unittest.TestCase):
         try:
             with urlopen(base + "/") as response:
                 self.assertIn(b'Find my fits', response.read())
+                self.assertIn("img-src 'self' https://api.fleetyards.net https://storage.fltyrd.net;",response.headers['Content-Security-Policy'])
+            with urlopen(base + '/ship-ui.js') as response:
+                self.assertIn(b'cardHTML',response.read())
+                self.assertEqual(response.headers.get_content_type(),'text/javascript')
             with urlopen(base + "/api/options") as response:
                 self.assertIn("hangars", json.load(response))
             request = Request(base + "/api/search", data=json.dumps({"scope":"ship","ship":"TEST_Ship","goal":"cargo"}).encode(),headers={"Content-Type":"application/json"})

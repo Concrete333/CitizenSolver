@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import json
 import math
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .catalogue import Catalogue, DEFAULT_DATA, get_json, write_json
 from .combat import BANDS
@@ -31,6 +32,13 @@ def normalize(rows):
                       "updated_at": p.get("updatedAt")} for p in (row.get("availability") or {}).get("soldAt", [])]
         prices = [p["price"] for p in locations if p["price"] is not None]
         dock = (row.get("metrics") or {}).get("dockSize")
+        media = row.get('media') or {}
+        picture = media.get('angledViewColored') or media.get('angledView') or {}
+        image_url = picture.get('smallUrl') or picture.get('url')
+        parsed = urlsplit(image_url or '')
+        if not (parsed.scheme == 'https' and parsed.hostname == 'api.fleetyards.net'
+                and not parsed.username and not parsed.password and (picture.get('contentType') or '').startswith('image/')):
+            image_url = None
         records[identity.casefold()] = {
             "usd": positive(row.get("pledgePrice")), "auec": min(prices) if prices else None,
             "in_game_listing": bool(prices), "locations": locations,
@@ -38,6 +46,7 @@ def normalize(rows):
             "hangar_basis": "FleetYards dock class; smaller classes grouped into Small. Landing configuration and location restrictions still apply.",
             "source": "FleetYards", "url": (row.get("links") or {}).get("self") or "https://fleetyards.net",
             "updated_at": row.get("lastUpdatedAt"), "pledge_on_sale": row.get("onSale"),
+            "image_url": image_url, "image_source": "FleetYards" if image_url else None,
         }
     return records
 

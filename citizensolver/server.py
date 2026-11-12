@@ -89,7 +89,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' https://api.fleetyards.net https://storage.fltyrd.net; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
             self.end_headers()
             try:
                 self.wfile.write(body)
@@ -132,7 +132,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 with state_lock:
                     job = state["jobs"].get(url.path.rsplit("/", 1)[-1])
                     self.reply(200 if job else 404, job or {"error": "Search not found"})
-            elif url.path in {"/", "/app.js", "/editor.js", "/priorities.js", "/library.js", "/saved.js", "/style.css"}:
+            elif url.path in {"/", "/app.js", "/ship-ui.js", "/editor.js", "/priorities.js", "/library.js", "/saved.js", "/style.css"}:
                 name = "index.html" if url.path == "/" else url.path[1:]
                 types = {"html": "text/html", "js": "text/javascript", "css": "text/css"}
                 self.send_body(200, (STATIC / name).read_bytes(), types[name.rsplit(".", 1)[-1]] + "; charset=utf-8")

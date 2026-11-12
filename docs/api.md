@@ -5,9 +5,11 @@ Run `python -m citizensolver serve --port 8765`, or use the desktop launcher. Th
 ## Reads
 
 - `GET /api/health`: model version and full snapshot provenance.
-- `GET /api/ships`: ship id, name, role, crew and size.
+- `GET /api/ships`: ship id, name, role, crew, size and build-specific `review_status`. The picker uses the status to put the reviewed player record first among identical names; exact IDs remain distinct.
 - `GET /api/ships?role=Medium%20Fighter`: exact role filter.
 - `GET /api/options`: goals, roles, ship list, hangar labels, data provenance and cached price/fit records. Numeric game `size` in `/api/ships` is **not** a hangar size.
+
+Market records may include an exact FleetYards `image_url` and `image_source`. Missing pictures stay null; pictures do not establish acquisition or gameplay identity. The browser loads these public images directly with no referrer. Image loading is permitted only from the FleetYards API and its verified `storage.fltyrd.net` redirect destination; script and other content policies remain unchanged.
 
 ## Browser searches
 

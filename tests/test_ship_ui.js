@@ -1,0 +1,50 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const ui=require('../citizensolver/static/ship-ui.js');
+const request={search:{weights:{firepower:65,shields:25,handling:10}}};
+const report={goal:'custom',request,results:[]};
+const build={ship:{id:'EXACT',name:'Test <ship>',role:'Fighter',size:2},score:.6,
+  metrics:{reference_duration_dps:123,shield_hp:1000,maneuverability_score:.5},
+  priority_scores:{firepower:60,shields:70,handling:50},
+  reference_damage:{targets:{small:{duration_dps:300},medium:{duration_dps:69},large:{duration_dps:0}}},
+  market:{rental_auec_per_day:50},budget_unknown:['AUEC'],explanation:{unknowns:['All hits','Crew unknown']}};
+const original=JSON.stringify(build);
+assert.equal(ui.headlines(report).length,3);
+assert.deepEqual(ui.headlines(report).map(s=>s[0]),['reference_duration_dps','shield_hp','maneuverability_score']);
+assert.equal(ui.headlines({goal:'shield_regen'})[0][0],'shield_regen');
+assert.deepEqual(ui.headlines({goal:'cargo'}).map(s=>s[0]),['cargo_scu','shield_hp','max_speed']);
+assert.match(ui.reason(build,0,report),/39 of its 60 preference points/);
+assert.match(ui.reason({...build,alternative:'12% less damage; 40% cheaper'},1,report),/12% less damage; 40% cheaper/);
+const html=ui.cardHTML(build,0,report,'<p>Full equipment evidence</p>');
+assert.equal((html.match(/class="metric"/g)||[]).length,3);
+for(const value of ['Small <strong>300','Medium <strong>69','Large <strong>0','Full equipment evidence','50 aUEC / day rental','Purchase price unknown','Purchase budget not verified']) assert.ok(html.includes(value),value);
+assert.ok(html.includes('Test &lt;ship&gt;'));
+assert.ok(!html.includes('All hits'));
+assert.ok(!html.includes('class="card-details" open'));
+assert.equal(JSON.stringify(build),original,'Presentation must not mutate scores, metrics or the saved build');
+report.results=[build,{...build,explanation:{unknowns:['All hits','Crew unknown','Budget cannot be checked: AUEC']}}];
+const limits=ui.limitsHTML(report);
+assert.equal((limits.match(/All hits/g)||[]).length,1);
+assert.equal((limits.match(/Crew unknown/g)||[]).length,1);
+assert.ok(!limits.includes('Budget cannot be checked:'));
+assert.ok(ui.cardHTML({...build,reference_damage:undefined},0,report,'').includes('Small <strong>—'));
+const ships=[{id:'RSI_Meteor_TEMP_LaserRepeater',name:'RSI Meteor',role:'Medium Fighter',review_status:'unknown'},
+  {id:'RSI_Meteor',name:'RSI Meteor',role:'Medium Fighter',review_status:'player'},
+  {id:'ANVL_Hornet',name:'Hornet',role:'Fighter',review_status:'player'}];
+const market={ships:{rsi_meteor:{auec:1234567}}};
+const rows=ui.pickerRows(ships,market,'medium fighter');
+assert.deepEqual(rows.map(s=>s.id),['RSI_Meteor','RSI_Meteor_TEMP_LaserRepeater']);
+assert.match(rows[0].label,/RSI Meteor.*Medium Fighter.*1,234,567 aUEC/);
+assert.ok(!rows[0].label.includes('RSI_Meteor'));
+assert.match(rows[1].label,/TEMP Laser Repeater.*Price unknown/);
+assert.equal(ui.pickerRows(ships,market,'RSI_Meteor_TEMP')[0].id,ships[0].id);
+assert.equal(ui.pickerRows(ships,market,'no such ship').length,0);
+for(const url of ['javascript:alert(1)','https://evil.example/image.jpg','http://api.fleetyards.net/x','https://user:pass@api.fleetyards.net/x']) assert.equal(ui.imageURL(url),null);
+assert.match(ui.previewHTML(ships[1],{}),/Picture unavailable/);
+assert.match(ui.previewHTML(ships[1],{image_url:'https://api.fleetyards.net/picture.webp'}),/alt="RSI Meteor".*referrerpolicy="no-referrer"/);
+const page=fs.readFileSync(path.join(__dirname,'../citizensolver/static/index.html'),'utf8');
+assert.ok(page.indexOf('class="panel library-panel"')>page.indexOf('id="results"'));
+assert.ok(page.indexOf('/ship-ui.js')<page.indexOf('/app.js'));
+console.log('Ship UI: compact cards, unchanged values, shared caveats, exact picker identities, missing/unsafe images and library order passed.');

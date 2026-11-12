@@ -247,7 +247,8 @@ class Catalogue:
 
     def list_ships(self, role=None):
         return sorted([{"id": s["ClassName"], "name": s["Name"], "role": s.get("Role"),
-                        "crew": s.get("Crew"), "size": s.get("Size")}
+                        "crew": s.get("Crew"), "size": s.get("Size"),
+                        "review_status": self.reviewed_ships.get(s['ClassName'], {}).get('status', 'unknown')}
                        for s in self.ships.values() if s.get("IsSpaceship") and
                        (not role or role.casefold() == s.get("Role", "").casefold())],
                       key=lambda s: (s["name"], s["id"]))
