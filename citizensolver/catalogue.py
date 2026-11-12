@@ -101,7 +101,7 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
     manifest = {"source": SOURCE, "revision": revision, "game_version": version,
                 "source_revision": source_revision, "sequence_record_sha256": sequence_hashes,
                 "downloaded_at": stamp['downloaded_at'], "observed_at": observed_at or stamp.get('observed_at'), "sha256": hashes}
-    from .validation import validate_snapshot, version_parts
+    from .validation import SnapshotValidationError, validate_snapshot, version_parts
     if version != 'synthetic':
         _, source_channel, change = version_parts(version)
         manifest['channel'] = source_channel
@@ -112,7 +112,11 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
             if old_channel != source_channel or change < old_change:
                 raise ValueError('Refusing a channel switch or older build; use a separate data folder')
     candidate = Catalogue(snapshot, manifest=manifest)
-    manifest['validation'] = validate_snapshot(candidate, previous)
+    try:
+        manifest['validation'] = validate_snapshot(candidate, previous)
+    except SnapshotValidationError as exc:
+        write_json(snapshot / 'manifest.json', {**manifest, 'validation':exc.report, 'activation_error':str(exc)})
+        raise
     manifest['model_version'] = manifest['validation']['model_version']
     manifest['serving_permission'] = 'Unresolved; local use only. No public dataset or imagery distribution authorized.'
     if previous:

@@ -103,13 +103,17 @@ def import_local(export_folder, game_folder, unpacked_folder, exporter_revision,
     snapshot.mkdir(parents=True, exist_ok=True)
     for name, data in encoded.items():
         (snapshot / name).write_bytes(data)
-    from .validation import validate_snapshot, version_parts
+    from .validation import SnapshotValidationError, validate_snapshot, version_parts
     previous = Catalogue(folder) if (folder / 'manifest.json').exists() else None
     if previous and previous.manifest['game_version'] != 'synthetic':
         _, old_channel, old_change = version_parts(previous.manifest['game_version'])
         if channel != old_channel or int(change) < old_change:
             raise ValueError('Use a separate data folder for another channel or an older build')
-    manifest['validation'] = validate_snapshot(Catalogue(snapshot, manifest=manifest), previous)
+    try:
+        manifest['validation'] = validate_snapshot(Catalogue(snapshot, manifest=manifest), previous)
+    except SnapshotValidationError as exc:
+        write_json(folder / 'staging' / revision / 'manifest.json', {**manifest, 'validation':exc.report, 'activation_error':str(exc)})
+        raise
     manifest['model_version'] = manifest['validation']['model_version']
     manifest['serving_permission'] = 'Unresolved; local use only. No public dataset or imagery distribution authorized.'
     if previous:

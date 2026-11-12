@@ -172,8 +172,9 @@ class Models(unittest.TestCase):
     def test_manned_guns_do_not_count_as_pilot_damage(self):
         p = copy.deepcopy(self.ship["Loadout"][0])
         p.update(PortId="turretgun", Path=["turret", "gun"])
-        self.ship["Loadout"].append(p)
-        self.ship["Weaponry"]["Turrets"] = [{"HardpointName": "turret", "IsPilotSlaveable": False}]
+        p['IsPilotSlaveable'] = True  # A child cannot override its blocked ancestor.
+        self.ship["Loadout"].append({"PortId":"turret", "HardpointName":"turret",
+            "Type":"TurretBase.MannedTurret", "IsPilotSlaveable":False, "Loadout":[p]})
         model = ShipModel(self.catalogue, self.ship)
         self.assertEqual(len(model.evaluate()["weapons"]), 1)
 

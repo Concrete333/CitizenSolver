@@ -7,10 +7,12 @@ import math
 from .catalogue import display_name, kind, walk_ports
 from .insights import finite, stealth_profile, handling_profile
 
-MODEL_VERSION = "scm-estimate-4"
+MODEL_VERSION = "scm-estimate-5"
 ASSUMPTIONS = [
-    "Experimental model; selected Meteor fits calibrated against erkul on 4.10.2-LIVE.12913470, not validated in game.",
-    "SCM, stationary, undamaged, fixed weapons, primary firing mode, all shots hit; no armor/penetration simulation.",
+    "Experimental model; same-build manual Erkul reference checks on 4.10.2-LIVE.12913470, not validated in game.",
+    "SCM, stationary, undamaged, primary firing mode, all shots hit; no armor/penetration simulation.",
+    "Unverified pilot-controllable turrets are shown separately and excluded from pilot scoring and power allocation.",
+    "Active shields follow the export pool limit and loadout order; spare generators are excluded from HP, regeneration, power, cooling and emissions. Erkul currently disagrees on spare HP.",
     "Energy capacitor capacity and recharge scale with the weapon group's allocated power divided by its total rated demand. Ship capacitor buffs and synchronized firing groups are not simulated.",
     "EM/IR are steady-state estimates, not detection distances or transient firing/boost signatures.",
     "Flight rates are exported blade ratings; power-dependent handling and atmospheric flight are not simulated.",
@@ -205,28 +207,47 @@ class ShipModel:
         self.catalogue, self.ship = catalogue, ship
         self.ports = dict((p["PortId"], (p, editable)) for p, editable in walk_ports(ship["Loadout"]))
         self.stock = {key: p["ClassName"] for key, (p, _) in self.ports.items() if p.get("ClassName")}
-        self.pilot_ports = set()
-        fixed = (ship.get("Weaponry") or {}).get("FixedWeapons", {}).get("Weapons", [])
-        # Turret ownership is from extractor control evidence, never from the component name.
-        turrets = (ship.get("Weaponry") or {}).get("Turrets", [])
-        turret_roots = {t["HardpointName"]: bool(t.get("IsPilotSlaveable")) for t in turrets}
-        fixed_classes = {w["ClassName"] for w in fixed}
-        for key, (p, _) in self.ports.items():
-            if kind(p) != "WeaponGun":
-                continue
-            owners = [turret_roots[x] for x in p.get("Path", []) if x in turret_roots]
-            if (owners and all(owners)) or (not owners and p.get("ClassName") in fixed_classes):
-                self.pilot_ports.add(key)
+        # The export's slaveable flag means bridge-controllable, not necessarily
+        # fired from the pilot seat. RemoteTurrets supplies explicit mount identities.
+        remote_roots = {t["HardpointName"] for t in ship.get("RemoteTurrets", [])}
+        # Same-build manual Erkul reference: Redeemer's front remote is labelled PILOT.
+        confirmed = ({"hardpoint_turret_remote_front"} if
+                     catalogue.manifest['game_version'] == '4.10.2-LIVE.12913470'
+                     and ship['ClassName'] == 'AEGS_Redeemer' else set())
+        remote_roots -= confirmed
+        self.pilot_ports, self.controllable_turret_ports = set(), set()
+        def guns(ports, blocked=False, remote=False):
+            for p in ports:
+                blocked_here = blocked or p.get("IsPilotSlaveable") is False
+                remote_here = remote or p.get("HardpointName") in remote_roots
+                if kind(p) == "WeaponGun" and not blocked_here:
+                    (self.controllable_turret_ports if remote_here else self.pilot_ports).add(p['PortId'])
+                guns(p.get("Loadout", []), blocked_here, remote_here)
+        guns(ship["Loadout"])
+        shields = [k for k, (p, _) in self.ports.items() if kind(p) == "Shield"]
+        limit = (ship.get("PowerPools") or {}).get("Shield", {}).get("Size")
+        if limit is not None and type(limit) is not int:
+            raise ModelError("Invalid Shield pool size")
+        # ScDataDumper treats a missing or negative maxItemCount as unlimited.
+        self.spare_shields = set(shields[limit:]) if limit is not None and limit >= 0 else set()
         self.active = {}
         missing = []
         for key, (port, _) in self.ports.items():
             k = kind(port)
+            if key in self.spare_shields or (k == "WeaponGun" and key not in self.pilot_ports):
+                continue
             if k in {"WeaponGun", "Shield", "PowerPlant", "Cooler", "Radar", "FlightController", "LifeSupportGenerator"}:
                 item = catalogue.items.get(port.get("ClassName"))
                 if item is None:
                     missing.append(port.get("ClassName", key))
-                elif k != "WeaponGun" or key in self.pilot_ports:
+                else:
                     self.active[key] = item
+        self.pilot_controllable_turrets = [
+            {"port":k, "name":display_name(p), "export_burst_dps":p.get("DpsTotal"),
+             "guns":[g for g in sorted(self.controllable_turret_ports)
+                     if k == g or g.startswith(k + '.loadout.')], "pilot_control":"unverified"}
+            for k, (p, _) in self.ports.items()
+            if p.get('ClassName') and p.get('HardpointName') in remote_roots and p.get('IsPilotSlaveable') is True]
         if missing:
             raise ModelError("Missing component records: " + ", ".join(missing))
         if not any(kind(x) == "PowerPlant" for x in self.active.values()):
@@ -425,6 +446,14 @@ class ShipModel:
                 "status": "experimental", "feasible": not violations, "violations": violations,
                 "scenario": {"mode": "SCM", "duration_seconds": duration, "power_profile": profile, "crew": "pilot only"},
                 "metrics": metrics, "weapons": weapons,
+                "pilot_controllable_turrets": self.pilot_controllable_turrets,
+                "shield_configuration": {
+                    "active_limit": (self.ship.get("PowerPools") or {}).get("Shield", {}).get("Size"),
+                    "selection": "First installed generators in export loadout order; spares stay fitted but inactive.",
+                    "active": [{"port": k, "name": display_name(i), "id": i['ClassName']}
+                               for k, i in items.items() if kind(i) == 'Shield'],
+                    "spares": [{"port": k, "name": display_name(p), "id": p['ClassName']}
+                               for k, (p, _) in self.ports.items() if k in self.spare_shields]},
                 "flight": {"rated": rates, "boosted_rated": boosted, "speeds_m_s": speed},
                 "cross_section": self.ship.get("CrossSection"),
                 "stealth": {**stealth, "own_radars": radars}, "maneuverability": handling,

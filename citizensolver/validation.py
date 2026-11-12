@@ -1,4 +1,5 @@
 """The shared model/data activation contract. Software checks are not game measurements."""
+from collections import Counter
 import json
 import math
 import re
@@ -6,8 +7,51 @@ from datetime import datetime, timezone
 
 from .engine import MODEL_VERSION, ModelError, ShipModel
 
-CONTRACT_VERSION = 1
+CONTRACT_VERSION = 2
 SUPPORTED_SERIES = {(4, 10)}
+
+
+class SnapshotValidationError(ValueError):
+    def __init__(self, message, report):
+        super().__init__(message)
+        self.report = report
+
+
+def exported_guns(ship):
+    """Independent aggregate evidence; do not derive expectations with the model walker."""
+    weapons = list(ship.get('Weaponry', {}).get('FixedWeapons', {}).get('Weapons', []))
+    for group in ('RemoteTurrets', 'MannedTurrets', 'PdcTurrets', 'AutonomousTurrets'):
+        for turret in ship.get(group, []):
+            if turret.get('IsPilotSlaveable') is True:
+                weapons.extend(turret.get('Weapons', []))
+    return Counter(w['ClassName'] for w in weapons)
+
+
+def export_checks(model, result=None):
+    ship = model.ship
+    expected_guns = exported_guns(ship)
+    actual_guns = Counter(model.stock[p] for p in model.pilot_ports | model.controllable_turret_ports)
+    def paths(ports, ancestors=()):
+        for port in ports:
+            lineage = (*ancestors, port)
+            if port.get('Type', '').split('.')[0] == 'WeaponGun':
+                yield lineage
+            yield from paths(port.get('Loadout', []), lineage)
+    expected_ports = sorted(lineage[-1]['PortId'] for lineage in paths(ship['Loadout'])
+                            if all(p.get('IsPilotSlaveable') is not False for p in lineage))
+    comparisons = ({'pilot_and_controllable_ports': (expected_ports, sorted(model.pilot_ports | model.controllable_turret_ports))}
+                   if result is None else {
+                       'shield_hp': (ship.get('ShieldHp'), result['metrics']['shield_hp']),
+                       'power_supply': (ship.get('Power', {}).get('GenerationSegments'), result['power']['available']),
+                       'pilot_and_controllable_guns': (dict(expected_guns), dict(actual_guns)),
+                   })
+    mismatches = []
+    for field, (expected, actual) in comparisons.items():
+        equal = (math.isclose(expected, actual, abs_tol=.01, rel_tol=0)
+                 if type(expected) in (int, float) else expected == actual)
+        if not equal:
+            mismatches.append({'ship':ship['ClassName'], 'field':field, 'expected':expected, 'actual':actual})
+    return mismatches
 
 
 def version_parts(version):
@@ -33,27 +77,54 @@ def calibration_cases(catalogue):
         for key, value in zip(('alpha','burst_dps','sustained_dps'), expected):
             if not math.isclose(result['metrics'][key], value, abs_tol=.02):
                 raise ValueError(f'Same-build Meteor reference failed: {key}')
-    return {'passed': 2, 'applicable': 2, 'status': 'Two manual-reference Meteor fits; not in-game measurements',
-            'evidence': 'verification/meteor-erkul-12913470.md', 'absolute_tolerance': .02}
+    # Rounded UI burst readings, separately from exporter PilotDps and sustained
+    # figures that include ship capacitor buffs our model does not yet implement.
+    references = [('CRUS_Star_Runner', 2, 1091), ('DRAK_Cutlass_Black', 4, 2798),
+                  ('ORIG_400i', 2, 1636), ('RSI_Scorpius', 4, 2183),
+                  ('DRAK_Corsair', 8, 7831), ('AEGS_Avenger_Titan', 3, 2360)]
+    for name, count, burst in references:
+        result = ShipModel(catalogue, catalogue.ship(name)).evaluate()
+        if len(result['weapons']) != count or not math.isclose(result['metrics']['burst_dps'], burst, abs_tol=1):
+            raise ValueError(f'Same-build pilot reference failed: {name}')
+    redeemer = ShipModel(catalogue, catalogue.ship('AEGS_Redeemer')).evaluate()
+    if (len(redeemer['weapons']) != 4 or len(redeemer['shield_configuration']['active']) != 2
+            or not math.isclose(redeemer['metrics']['alpha'], 2770, abs_tol=1)):
+        raise ValueError('Same-build Redeemer control/shield reference failed')
+    return {'passed': 9, 'applicable': 9,
+            'status': 'Two Meteor fits, six pilot gun/burst cases, Redeemer gun/active-shield counts. Not in-game measurements.',
+            'evidence': ['verification/meteor-erkul-12913470.md', 'verification/review-fixes-2026-11-12.md'],
+            'burst_absolute_tolerance': 1, 'meteor_absolute_tolerance': .02,
+            'unresolved': ['Redeemer C-788 raw sequence is 40 RPM; Erkul and export summary use 50 RPM.',
+                           'Erkul includes spare shield HP; export ShieldHp excludes it.',
+                           'Ship capacitor buffs and some turret pilot permissions remain unverified.']}
 
 
 def coverage(catalogue):
     supported, unsupported, feasible = [], [], 0
+    mismatches, infeasible = [], []
+    checked_guns = 0
     for ship in catalogue.list_ships():
         try:
             model = ShipModel(catalogue, catalogue.ship(ship['id']))
+            mismatches.extend(export_checks(model))
+            checked_guns += 1
             result = model.evaluate()
             json.dumps(result, allow_nan=False)
             replay = model.evaluate(pips=result['power']['allocation'])
             if result['metrics'] != replay['metrics']:
                 raise ValueError(f"Exact replay differs: {ship['id']}")
+            mismatches.extend(export_checks(model, result))
+            if not result['feasible']:
+                infeasible.append({'ship':ship['id'], 'reasons':result['violations']})
             supported.append(ship['id'])
             feasible += result['feasible']
         except ModelError as exc:
             unsupported.append({'ship':ship['id'], 'reason':str(exc)})
     return {'ships': len(supported) + len(unsupported), 'supported_stock': len(supported),
             'feasible_stock': feasible, 'supported_ids': supported, 'unsupported': unsupported,
-            'components': len(catalogue.items)}
+            'components': len(catalogue.items), 'infeasible':infeasible,
+            'export_checks': {'checked_ships':len(supported), 'checked_gun_ships':checked_guns, 'mismatches':mismatches,
+                              'counts':dict(Counter(m['field'] for m in mismatches))}}
 
 
 def validate_snapshot(catalogue, previous=None):
@@ -65,16 +136,30 @@ def validate_snapshot(catalogue, previous=None):
     else:
         channel = 'TEST'
     report = coverage(catalogue)
+    report.update(contract_version=CONTRACT_VERSION, model_version=MODEL_VERSION, channel=channel,
+                  checked_at=datetime.now(timezone.utc).isoformat(),
+                  scope='Stock export totals, gun inventory, coverage, exact replay and applicable references. Not gameplay certification.')
     if not report['ships'] or report['supported_stock'] / report['ships'] < .8:
-        raise ValueError('Less than 80% of listed stock ships are modelable; last working snapshot retained')
+        raise SnapshotValidationError('Less than 80% of listed stock ships are modelable; last working snapshot retained', report)
     if previous:
         before = coverage(previous)
+        saved = previous.manifest.get('validation', {})
+        if saved.get('contract_version') == CONTRACT_VERSION and 'export_checks' in saved:
+            before['export_checks']['counts'] = saved['export_checks']['counts']
         lost = set(before['supported_ids']) - set(report['supported_ids'])
         report['lost_supported_ids'] = sorted(lost)
         report['added_ship_ids'] = sorted(set(catalogue.ships) - set(previous.ships))
         if lost or report['components'] < before['components'] * .95:
-            raise ValueError(f'Coverage regression ({len(lost)} previously supported ships or >5% fewer components); last working snapshot retained')
-    report.update(contract_version=CONTRACT_VERSION, model_version=MODEL_VERSION, channel=channel,
-                  checked_at=datetime.now(timezone.utc).isoformat(), calibration=calibration_cases(catalogue),
-                  scope='Schema, identities, required fields, stock coverage, exact replay and applicable reference cases. Not gameplay certification.')
+            raise SnapshotValidationError(f'Coverage regression ({len(lost)} previously supported ships or >5% fewer components); last working snapshot retained', report)
+    else:
+        before = {'export_checks': {'counts': {}}}
+    report['export_checks']['previous_counts'] = before['export_checks']['counts']
+    growth = {field: count for field, count in report['export_checks']['counts'].items()
+              if count > before['export_checks']['counts'].get(field, 0)}
+    if growth:
+        raise SnapshotValidationError(f'Export-total mismatches increased: {growth}; last working snapshot retained', report)
+    try:
+        report['calibration'] = calibration_cases(catalogue)
+    except ValueError as exc:
+        raise SnapshotValidationError(str(exc), report) from exc
     return report

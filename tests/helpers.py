@@ -45,7 +45,8 @@ def fixture(folder):
               "CompatibleTypes": [{"Type": i["Type"].split('.')[0]}], "Path": [f"slot{n}"]}
              for n, i in enumerate(fitted)]
     ship = {"ClassName": "TEST_Ship", "Name": "Test Ship", "Role": "Medium Fighter", "IsSpaceship": True,
-            "Crew": 1, "Loadout": ports, "PowerPools": {"WeaponGun": {"Size": 4}},
+            "Crew": 1, "Loadout": ports, "PowerPools": {"WeaponGun": {"Size": 4}, "Shield": {"Size": 2}},
+            "ShieldHp": 1000, "Power": {"GenerationSegments": 12},
             "Weaponry": {"FixedWeapons": {"Weapons": [{"ClassName": "laser"}]}},
             "Armor": {"SignalMultipliers": {"Electromagnetic": 1, "Infrared": 1}},
             "CrossSection": {"X": 500, "Y": 200, "Z": 1000}}
