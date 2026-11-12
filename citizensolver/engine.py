@@ -6,11 +6,12 @@ import math
 
 from .catalogue import display_name, kind, walk_ports
 from .insights import finite, stealth_profile, handling_profile
+from .combat import weapon_references, aggregate_references, missile_inventory
 
-MODEL_VERSION = "scm-estimate-6"
+MODEL_VERSION = "scm-estimate-7"
 ASSUMPTIONS = [
     "Experimental model; same-build manual Erkul reference checks on 4.10.2-LIVE.12913470, not validated in game.",
-    "SCM, stationary, undamaged, primary firing mode, all shots hit; no armor/penetration simulation.",
+    "SCM, stationary, primary firing mode, all shots hit. Raw DPS is separate from healthy-armor reference damage; no shield traversal or armor wear simulation.",
     "Unverified pilot-controllable turrets are shown separately and excluded from pilot scoring and power allocation.",
     "All fitted shields add HP, following Erkul. Only active generators (export pool limit and loadout order) add regeneration, power, cooling and emissions. Export ShieldHp excludes spare HP.",
     "Energy capacitor capacity and recharge scale with the weapon group's allocated power divided by its total rated demand. Ship capacitor buffs and synchronized firing groups are not simulated.",
@@ -268,11 +269,15 @@ class ShipModel:
                 choices.append(candidate)
             if choices and (len(choices) > 1 or choices[0] != self.stock[key]):
                 self.variables.append((key, tuple(choices)))
+        self.missiles = missile_inventory(catalogue, ship)
         self._weapon_cached = lru_cache(maxsize=8192)(self._weapon)
         self._validate_cached = lru_cache(maxsize=None)(lambda name: validate_component(catalogue.items[name]))
 
     def _weapon(self, class_name, ratio, duration):
-        return weapon_stats(self.catalogue.items[class_name], ratio, duration)
+        item = self.catalogue.items[class_name]
+        stats = weapon_stats(item, ratio, duration)
+        stats["reference_damage"] = weapon_references(item, stats, self.catalogue.reference_targets)
+        return stats
 
     def selection(self, swaps):
         selected = dict(self.active)
@@ -438,6 +443,8 @@ class ShipModel:
                        cargo_scu=self.ship.get("Cargo"),
                        hull_hp=self.ship.get("Health"), armor_hp=armor.get("Health"),
                        handling=(rates["Pitch"] + rates["Yaw"]) / 2 if rates.get("Pitch") is not None and rates.get("Yaw") is not None else None)
+        reference_damage, reference_metrics = aggregate_references(weapons, self.catalogue.reference_targets)
+        metrics.update(reference_metrics)
         stealth = stealth_profile(self.ship, em, ir)
         handling = handling_profile(self.ship, rates, boosted, speed)
         metrics.update(signature=stealth["ranking_signal"], maneuverability_score=handling["score"])
@@ -448,7 +455,7 @@ class ShipModel:
                 "model_version": MODEL_VERSION, "data": self.catalogue.manifest,
                 "status": "experimental", "feasible": not violations, "violations": violations,
                 "scenario": {"mode": "SCM", "duration_seconds": duration, "power_profile": profile, "crew": "pilot only"},
-                "metrics": metrics, "weapons": weapons,
+                "metrics": metrics, "weapons": weapons, "reference_damage": reference_damage, "missiles": self.missiles,
                 "pilot_controllable_turrets": self.pilot_controllable_turrets,
                 "shield_configuration": {
                     "hp_basis": "all_fitted",

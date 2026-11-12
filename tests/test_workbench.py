@@ -32,6 +32,7 @@ class Workbench(unittest.TestCase):
         loud = copy.deepcopy(self.catalogue.items["laser"])
         loud.update(ClassName="loud", Name="Loud gun", Emission={"Em": {"Maximum": 50000}, "Ir": 1000})
         loud["Weapon"]["Modes"][0]["AlphaEnergy"] = 10000
+        loud["Ammunition"]["ImpactDamage"]["Energy"] = 10000
         self.catalogue.items["loud"] = loud
         self.catalogue.by_type["WeaponGun"].append(loud)
         damage = optimize(self.catalogue, self.ship, Search(goal="custom", weights={"firepower": 100}, limit=1))

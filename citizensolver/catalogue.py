@@ -214,6 +214,8 @@ class Catalogue:
         self._options = {}
         from .ship_roster import reviewed_ships
         self.reviewed_ships = reviewed_ships(self.manifest["game_version"])
+        from .combat import reference_targets
+        self.reference_targets = reference_targets(self.ships, self.reviewed_ships)
 
     def ship(self, query):
         exact = [s for key, s in self.ships.items() if key.casefold() == query.casefold()]

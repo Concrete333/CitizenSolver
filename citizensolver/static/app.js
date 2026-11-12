@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number = (value, decimals = 0) => value == null ? '—' : Number(value).toLocaleString(undefined, {maximumFractionDigits: decimals});
 const definitions = {
-  firepower: ['Firepower', 'Gun damage over the engagement'],
+  firepower: ['Firepower', 'Equal mean damage vs small / medium / large armor'],
   shields: ['Shielding', 'Total shield capacity'],
   stealth: ['Stealth', 'EM, IR and hull cross-section'],
   handling: ['Maneuverability', 'Turning, braking and acceleration'],
@@ -95,7 +95,7 @@ function readRequest() {
     max_auec:$('budget-currency').value==='auec' ? numeric('budget') : null,
     require_ingame:$('ingame').checked, hangar:$('hangar').value || null,
     search:{equipment_mode:$('equipment-mode').value === 'shop' && !options.equipment.downloaded_at ? 'stock' : $('equipment-mode').value,
-      full_flight_power:$('full-flight').checked, weights:{...weights}, duration:$('goal').value === 'cargo' ? 120 : numeric('duration'), damage_floor:Number($('retention').value)/100,
+      full_flight_power:$('full-flight').checked, allow_scatterguns:$('allow-scatterguns').checked, weights:{...weights}, duration:$('goal').value === 'cargo' ? 120 : numeric('duration'), damage_floor:Number($('retention').value)/100,
       min_shield:$('goal').value === 'cargo' ? 0 : numeric('min-shield') || 0,
       min_range:$('goal').value === 'cargo' ? 0 : numeric('min-range') || 0,
       beam:quick ? 3 : 6, passes:quick ? 1 : 2, max_evaluations:quick ? 3000 : 15000, limit:3}};
@@ -136,7 +136,7 @@ function download(value, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 const displayMetrics = [
-  ['duration_dps','Engagement damage','DPS'], ['shield_hp','Shield capacity','HP'],
+  ['reference_duration_dps','Mean reference damage','DPS'], ['shield_hp','Shield capacity','HP'],
   ['shield_regen','Shield regeneration','HP/s'], ['cargo_scu','Cargo grid','SCU'],
 ];
 function metricHTML(metrics, [key,label,unit,lower], baseline) {
@@ -160,6 +160,18 @@ function weaponReachHTML(weapons, minimum) {
   const spread = weapons.some(w => w.pellets_per_shot > 1);
   return `<section class="fit-details weapon-reach" aria-label="Damage and weapon reach"><strong>Damage & weapon reach</strong><p>${minimum ? `Every gun must reach at least ${number(minimum)} m.` : 'Any range allowed in this search.'} DPS below is the total for each weapon group, assuming all shots hit.</p><div class="table-wrap"><table><thead><tr><th>Weapons</th><th>Listed reach</th><th>Burst DPS</th><th>Repeating DPS</th><th>Pellets / shot</th></tr></thead><tbody>${rows}</tbody></table></div><p>${spread ? '<strong>Scattergun trade-off:</strong> full damage requires every pellet to hit. Spread can reduce damage well before the listed reach. ' : ''}Listed reach is a range limit, not a full-damage guarantee. Target size, spread and hit probability are not modeled.</p></section>`;
 }
+function referenceDamageHTML(build) {
+  const ref = build.reference_damage, targets = ref?.targets || {};
+  const bands = ['small','medium','large'];
+  const cards = bands.map(band => `<div class="metric"><label>Vs ${band} reference</label><strong>${number(targets[band]?.duration_dps,1)}<span class="unit">DPS</span></strong></div>`).join('');
+  const details = bands.map(band => {const row=targets[band], t=row?.target; return `<p><strong>${band[0].toUpperCase()+band.slice(1)}:</strong> ${t ? `${escapeHTML(t.name)} (S${t.size}); physical / energy deflection ${number(t.deflection.Physical,2)} / ${number(t.deflection.Energy,2)}; hull multipliers ${number(t.damage_multipliers.Physical,2)} / ${number(t.damage_multipliers.Energy,2)}.` : 'Reference unavailable.'} ${escapeHTML((row?.unknowns || []).join('; '))}</p>`;}).join('');
+  return `<section class="fit-details reference-damage" aria-label="Damage against reference armor"><strong>Healthy-armor reference damage</strong><div class="metric-grid">${cards}</div><p>Firepower ranks the equal average of these three estimates. Shields down; all pellets hit. This is not damage through shields or a prediction of combat outcomes.</p><details><summary>Reference targets & limits</summary>${details}<p>${escapeHTML(ref?.scope || ref?.unavailable || 'Not recorded in this archived result.')}</p><p>Actual base ships nearest the median armor thresholds in data size bands 1–2, 3–4 and 5–6. These bands and reference choices are comparison assumptions.</p><p><a href="https://robertsspaceindustries.com/comm-link/Patch-Notes/21070-Star-Citizen-Alpha-47" target="_blank" rel="noopener">CIG armor threshold notes</a> · <a href="https://erkul.games/calculator" target="_blank" rel="noopener">Erkul per-pellet penetration interpretation</a></p></details></section>`;
+}
+function missileHTML(missiles) {
+  if (!missiles) return '<p class="hint">Missile figures were not recorded in this archived result.</p>';
+  const rows = missiles.groups.map(r=>`<tr><td>${r.count} × ${escapeHTML(r.name)}</td><td>${number(r.single_round_damage,1)}</td><td>${r.export_damage_per_round == null ? 'Unknown' : number(r.count*r.export_damage_per_round,1)}</td></tr>`).join('');
+  return `<section class="fit-details missiles" aria-label="Missiles separate from gun DPS"><strong>Missiles, torpedoes & bombs · ${missiles.count} carried</strong><p>Nominal carried payload: ${number(missiles.carried_damage,1)} damage. Separate from gun DPS and firepower ranking.</p>${rows ? `<div class="table-wrap"><table><thead><tr><th>Stock ordnance</th><th>One-missile salvo / one-bomb drop damage</th><th>Carried payload damage</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}<p>${escapeHTML(missiles.scope)}</p></section>`;
+}
 function fittedSystemsHTML(build) {
   const shields = build.shield_configuration, turrets = build.pilot_controllable_turrets || [];
   const shieldRows = rows => rows.map(s=>`${escapeHTML(s.name)} (${escapeHTML(s.port)})`).join(', ') || 'None';
@@ -175,11 +187,12 @@ function resultHTML(r, index, report) {
   const loadout = (r.loadout || []).map(i => `<tr><td>${escapeHTML((i.path || [i.hardpoint]).map(p=>p.replace(/^hardpoint_/,'').replaceAll('_',' ')).join(' › '))}</td><td class="${i.changed?'changed':''}">${escapeHTML(i.name)}${i.changed?' · changed':''}</td><td>${escapeHTML(i.type)} · S${i.size ?? '?'}</td><td>${pips[i.port] ?? (i.type==='WeaponGun'?'Shared':'—')}</td></tr>`).join('');
   const price = market.usd ? '$'+number(market.usd)+' reference' : 'USD price unknown';
   const auec = market.auec ? number(market.auec)+' aUEC' : 'No recorded in-game listing';
-  const extraStats = [['burst_dps','Burst damage','DPS'],['sustained_dps','Repeating damage¹','DPS'],['alpha','One salvo','damage'],['shield_regen','Shield regeneration','HP/s'],['scm_speed','SCM speed','m/s'],['roll','Roll','°/s'],['hull_hp','Total part HP','HP'],['armor_hp','Armor rating','HP']];
+  const extraStats = [['duration_dps','Raw engagement damage','DPS'],['burst_dps','Burst damage','DPS'],['sustained_dps','Repeating damage¹','DPS'],['alpha','One gun volley, raw','damage'],['shield_regen','Shield regeneration','HP/s'],['scm_speed','SCM speed','m/s'],['roll','Roll','°/s'],['hull_hp','Total part HP','HP'],['armor_hp','Armor rating','HP']];
   return `<article class="panel fit-card"><div class="fit-top"><div><p class="eyebrow">FIT ${String(index+1).padStart(2,'0')} / ${index===0?'HIGHEST RANKED FOUND':'ALTERNATIVE'}</p><h3>${escapeHTML(r.ship.name)}</h3><div class="role">${escapeHTML(r.ship.role)} · ${cargoOnly?'Cargo comparison':'Optimized equipment · pilot guns'}</div></div>${scoreText?`<div class="fit-score"><strong>${scoreText}</strong><span>${scoreLabel}</span></div>`:''}</div>
     <div class="price-strip"><span>${price}</span><span>${auec}</span><span>${market.hangar ? escapeHTML(market.hangar)+' hangar class' : 'Hangar fit unknown'}</span></div>
     <div class="recommendation"><strong>${escapeHTML(r.alternative || 'Preference match')}</strong><p>${escapeHTML(r.explanation?.reason)}</p><p>Principal compromise: ${escapeHTML(r.explanation?.compromise)}</p><p>${escapeHTML(r.explanation?.acquisition)} Rated crew capacity: ${number(r.explanation?.crew.rated_capacity)}. Required crew / solo practicality: unknown.</p><p>${escapeHTML(r.explanation?.operating_assumptions)}</p>${r.stock_comparison?.unavailable_reason ? `<p>Stock comparison unavailable: ${escapeHTML(r.stock_comparison.unavailable_reason)}</p>` : ''}</div>
     <div class="metric-grid">${displayMetrics.map(d => metricHTML(m,d,baseline)).join('')}</div>
+    ${referenceDamageHTML(r)}${missileHTML(r.missiles)}
     <details class="fit-details"><summary>Important limits on this recommendation</summary>${(r.explanation?.unknowns || []).map(s=>`<p>${escapeHTML(s)}</p>`).join('')}</details>
     ${cargoOnly ? '' : weaponReachHTML(r.weapons, report.request.search.min_range) + fittedSystemsHTML(r)}
     ${cargoOnly?'':`<details class="fit-details"><summary>Equipment & power allocation · ${Object.keys(r.swaps).length} changed ports</summary><p>Power: ${r.power.used} / ${r.power.available} pips · Cooling: ${number(r.cooling.demand,1)} / ${number(r.cooling.available,1)} modeled units. Priority percentages above are preferences, not these equipment pips.</p><div class="table-wrap"><table><thead><tr><th>Mount / port</th><th>Component</th><th>Type</th><th>Pips</th></tr></thead><tbody>${loadout}</tbody></table></div><div class="pip-list"><span class="pip-chip">Shared weapons: ${pips.weapons ?? 0} pips</span></div><p>Only supported powered components are listed. Other mounts stay stock. Choose this fit to see recorded sellers and report dates; listings are not live stock guarantees.</p></details><details class="fit-details"><summary>More stats & ranking breakdown</summary><div class="metric-grid">${extraStats.map(d=>metricHTML(m,d,baseline)).join('')}</div><p>¹ Repeating DPS before ballistic ammunition runs out. Engagement DPS accounts for the selected ${r.scenario.duration_seconds}-second duration. All damage assumes hits; distortion is reported separately in the saved build.</p>${r.priority_scores?`<div class="table-wrap"><table><thead><tr><th>Priority</th><th>Your weight</th><th>Stat score / 100</th><th>Points earned</th></tr></thead><tbody>${Object.entries(r.priority_scores).map(([k,v])=>`<tr><td>${definitions[k][0]}</td><td>${report.request.search.weights[k]}%</td><td>${number(v,1)}</td><td>${number(v*report.request.search.weights[k]/100,1)}</td></tr>`).join('')}</tbody></table></div>`:''}</details>`}

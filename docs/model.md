@@ -1,4 +1,4 @@
-# Calculation model: scm-estimate-5
+# Calculation model: scm-estimate-7
 
 This model is an explicit engineering approximation. Selected Meteor fits were calibrated against erkul on the same 4.10.2-LIVE.12913470 build; see the [comparison](../verification/meteor-erkul-12913470.md). This does not establish accuracy across ships or in the live game. The optimizer can only be as accurate as this model and its source snapshot.
 
@@ -10,7 +10,7 @@ Gun ownership follows the actual loadout ancestry: an `IsPilotSlaveable: false` 
 
 ## Damage
 
-The primary mode's typed alpha damage already includes the extractor's projectile multipliers. Hull alpha sums physical, energy and thermal damage. Distortion is tracked separately and never counted as hull DPS. This does not model shield absorption, armor, penetration, fuses, damage falloff, component destruction or time to kill.
+The primary mode's typed alpha damage already includes the extractor's projectile multipliers. Hull alpha sums physical, energy and thermal damage. Distortion is tracked separately and never counted as hull DPS. These raw metrics do not model defenses. The separate reference metrics below apply healthy-armor gating; shield absorption, armor wear, fuses, range falloff and component destruction remain unsupported.
 
 `burst_dps = hull_alpha * rounds_per_minute / 60`
 
@@ -25,6 +25,24 @@ The heat model uses threshold temperature divided by heat per shot, falling back
 Finite engagement damage counts complete cycles plus the partial final firing window and caps ballistic shots at ammunition capacity. It uses continuous time windows, not discrete first-shot timing. Sustained DPS therefore need not equal finite-duration DPS, especially in a short engagement. Ballistic `ammo_trigger_seconds` means active trigger time to empty, excluding cooling pauses.
 
 Weapons are cycled independently. The importer does not expose all ship-level capacitor assignment curves/buffs, so this is not a shared-capacitor scheduler. This is a material limitation for energy-heavy builds, and is included in every report's assumptions.
+
+## Healthy-armor reference damage (A3)
+
+Firepower uses the **equal arithmetic average** of small, medium and large reference hull damage. All three finite-duration DPS values appear on result cards and selected builds. Raw alpha, burst, repeating and finite-duration DPS remain unchanged for calibration and common-condition potential comparisons.
+
+At catalogue load, `combat.reference_targets` chooses one actual reviewed base player ship per exported size band: 1–2, 3–4, 5–6. Within each band it minimizes the summed distance from median physical/energy deflection, normalized by each median (minimum denominator 1); exact class ID breaks ties. Unknown identities and variants are excluded from this reference cohort. Bands, selection policy and equal weighting are product choices, not game rules. The reference IDs, thresholds, multipliers and cohort sizes are saved in every result and the validation manifest. A missing reference remains unknown.
+
+The benchmark assumes shields down, full armor and ordinary hull impacts, with every projectile landing. For a single structural damage track, compare `Ammunition.ImpactDamage` per pellet against that track's `Armor.Deflection`. Below the threshold contributes zero. Above it contributes the gun's full typed alpha times `Armor.DamageMultipliers`; the threshold is a gate, not subtracted damage. The unchanged firing/ammunition cycle then scales the effective alpha. `ResistanceMultipliers` concerns armor durability and is not substituted for hull multipliers. No armor depletion or threshold decay is simulated.
+
+CIG's 4.7 notes establish projectile gating; Erkul's same-build penetration UI explicitly uses per-pellet alpha and distinguishes hull damage reduction from armor self resistance. This is a limited calculator-aligned estimate, not gameplay certification. Mixed structural tracks, explosive projectiles, unknown pellet counts, disagreement between impact × pellets and firing alpha, and exact threshold equality remain unknown. Firepower-weighted searches exclude unknown estimates. Distortion remains separate from structural damage. See [research and verification](../verification/armor-weapons-2026-11-12.md).
+
+`reference_duration_dps` is the average of the three reference duration DPS values. Custom firepower, PvE/PvP, balanced scoring, damage retention, minimum DPS and Pareto comparisons use it. The explicit alpha/burst/repeating goals use the corresponding reference averages. A high raw DPS cannot substitute for an unknown reference value.
+
+## Spread and ordnance (A4/A5)
+
+Spread units, full versus half angle and pellet distribution remain unverified. No hit-rate curve or arbitrary numerical scattergun penalty is applied. Automatic equipment searches exclude scatterguns unless `allow_scatterguns` is enabled under Refine for a close-range, all-pellets-hit assumption. Explicit equipment locks are honored; manual evaluation and saved replay remain possible. An unlocked stock scattergun is replaced if possible; stock-only searches with scatterguns need the opt-in. This meets the default recommendation criterion, but the requested numerical dispersion model remains open.
+
+Stock missiles, torpedoes and bombs have separate per-type counts, one-round salvo/drop damage and total carried payload. No simultaneous launch limit is assumed. Unknown/cluster single-round effects remain unknown. The exporter misleadingly names the total carried ordnance damage `TotalMissiles`; it includes bombs. Fleet validation independently sums installed ordnance and compares both counts and carried damage to the export. Ordnance never contributes to gun DPS, the firepower score or pilot-gun combat eligibility.
 
 ## Power and cooling
 
@@ -64,9 +82,9 @@ Let `T = (pitch/(pitch+60) + yaw/(yaw+60))/2`. Handling utility is `0.70*T + 0.2
 
 | Goal | Score |
 | --- | --- |
-| damage | Cycle sustained hull DPS, before ammunition depletion |
-| burst | Hull burst DPS |
-| alpha | Hull damage in one full salvo |
+| damage | Equal-mean reference cycle DPS, before ammunition depletion |
+| burst | Equal-mean reference burst DPS |
+| alpha | Equal-mean reference damage in one gun volley |
 | stealth | Negative axis-average strongest signature |
 | balanced | Finite-duration hull DPS / (1 + ranking signature / 10,000) |
 | pve | 0.70 × duration DPS / 1,000 + 0.25 × shield HP / 10,000 + 0.05 × handling utility |
@@ -77,11 +95,11 @@ Let `T = (pitch/(pitch+60) + yaw/(yaw+60))/2`. Handling utility is `0.70*T + 0.2
 | custom | Weighted sum of bounded stat utilities, described below |
 | cargo (workbench) | Exported cargo-grid SCU; no equipment search |
 
-These are explicit preference scores, not physical units. PvE gives handling less weight and uses finite-duration DPS to include ammo endurance. It is not a universal definition of PvE quality. The same normalization is used across ships so the score does not change merely because the comparison group changes.
+These are explicit preference scores, not physical units. PvE gives handling less weight and uses equal-mean reference finite-duration DPS to include ammo endurance. It is not a universal definition of PvE quality. The same normalization is used across ships so the score does not change merely because the comparison group changes.
 
-For stealth and balanced, `damage_floor` retains at least that fraction of the highest finite-duration DPS among feasible candidates found that meet the hard constraints. Default 0.9. This is relative to this search, not a proven theoretical maximum. In cross-ship comparisons the floor applies separately to each ship.
+For stealth and balanced, `damage_floor` retains at least that fraction of the highest equal-mean reference finite-duration DPS among feasible candidates found that meet the hard constraints. Default 0.9. This is relative to this search, not a proven theoretical maximum. In cross-ship comparisons the floor applies separately to each ship.
 
-`min_range` and `min_velocity` require every installed pilot gun to meet the threshold. They do not estimate hit probability. The browser exposes Minimum gun reach beside the goal and lists grouped gun DPS, nominal reach and pellets per shot. A multi-pellet fit explicitly warns that spread can reduce damage before the range limit. No distance-dependent damage curve or target-size/spread model is implied; a blank range constraint leaves short-range guns eligible. Best-compatible mode includes potentially unobtainable collector and special items. Shop-listed mode restricts upgrades to exact-UUID NPC purchase reports while retaining ship stock; these reports can be stale and are not live inventory.
+`min_range` and `min_velocity` require every installed pilot gun to meet the threshold. They do not estimate hit probability. The browser exposes Minimum gun reach beside the goal and lists grouped gun DPS, nominal reach and pellets per shot. A multi-pellet fit explicitly warns that spread can reduce damage before the range limit. No distance-dependent damage curve or target-size/spread model is implied; a blank range constraint leaves short-range single-projectile guns eligible. Scatterguns require the separate close-range opt-in. Best-compatible mode includes potentially unobtainable collector and special items. Shop-listed mode restricts upgrades to exact-UUID NPC purchase reports while retaining ship stock; these reports can be stale and are not live inventory.
 
 ### Browser priority budget
 
@@ -91,7 +109,7 @@ For an increasing stat except handling, utility is `value / (value + scale)`. Fo
 
 | Priority | Stat | Half-score scale |
 | --- | --- | --- |
-| Firepower | Finite-engagement pilot hull DPS | 1,500 DPS |
+| Firepower | Equal-mean reference finite-engagement pilot hull DPS | 1,500 DPS |
 | Shielding | Shield HP | 10,000 HP |
 | Stealth | Axis-average strongest EM/IR/CS signature | 10,000 |
 | Maneuverability | Turning, braking and acceleration | Component scales above |
@@ -110,7 +128,7 @@ The beam search first groups interchangeable slots, then allows independent slot
 
 This is a bounded heuristic. It may miss a better combination, and failure to find a feasible build is not proof that none exists. The report includes evaluation count, completed passes, evaluation-limit status, rejected component reasons and `globally_optimal: false`.
 
-`nondominated_in_searched_candidates` compares finite-duration hull damage, EM, IR and shield HP against the eligible candidates found. It does not certify the complete game's Pareto frontier.
+`nondominated_in_searched_candidates` compares equal-mean reference finite-duration hull damage, EM, IR and shield HP against the eligible candidates found. It does not certify the complete game's Pareto frontier.
 
 ## Before presenting the public tool as validated
 
@@ -118,7 +136,7 @@ Match exact game builds and verify several stock and changed fits against in-gam
 
 ## Guided selection and saved comparisons
 
-Guided entry separates available people from rated capacity; neither the source crew rating nor pilot-gun damage establishes required crew or solo practicality. Minimum cargo is a supported hard constraint. Stock comparisons can be absent with an explicit reason. Shortlists collapse identical modeled outcomes and seek materially different recorded-price, signature, regeneration, damage or cargo alternatives within the searched candidates. They may contain fewer than three results.
+Guided entry offers an optional maximum rated-capacity filter; neither the source crew rating nor pilot-gun damage establishes required crew or solo practicality. Minimum cargo is a supported hard constraint. Stock comparisons can be absent with an explicit reason. Shortlists collapse identical modeled outcomes and seek materially different alternatives within 10% of the best score, improving a selected priority or recorded price by more than 10%, with numerical trades. They may contain fewer than three results.
 
 Guided searches reserve full flight-controller pips before allocating the remaining power. Advanced users can disable this operating assumption. This does not supply a measured power/flight curve. Shield regeneration is displayed alongside capacity; a capacity-weighted preference still does not score recovery. All-hit scattergun damage remains nominal and is flagged beside recommendations. Hull and armor sums stay in advanced inspection.
 

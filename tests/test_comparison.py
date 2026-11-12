@@ -85,9 +85,9 @@ class SavedComparison(unittest.TestCase):
         self.assertIn('below your minimum',result['skipped'][0]['reason'])
 
     def test_shortlist_collapses_identical_outcomes_but_preserves_ids_for_distinct_choices(self):
-        a={'score':100,'ship':{'id':'a'},'metrics':{'duration_dps':100,'signature':1000,'shield_regen':50},'market':{'auec':1000}}
+        a={'score':100,'ship':{'id':'a'},'metrics':{'reference_duration_dps':100,'signature':1000,'shield_regen':50},'market':{'auec':1000}}
         duplicate={**copy.deepcopy(a),'ship':{'id':'cosmetic'}}
-        cheap={**copy.deepcopy(a),'ship':{'id':'cheap'},'score':95,'metrics':{**a['metrics'],'duration_dps':95},'market':{'auec':400}}
+        cheap={**copy.deepcopy(a),'ship':{'id':'cheap'},'score':95,'metrics':{**a['metrics'],'reference_duration_dps':95},'market':{'auec':400}}
         quiet={**copy.deepcopy(a),'ship':{'id':'quiet'},'score':94,'metrics':{**a['metrics'],'signature':500}}
         result=shortlist([a,duplicate,cheap,quiet],3)
         self.assertEqual([r['ship']['id'] for r in result],['a','cheap','quiet'])

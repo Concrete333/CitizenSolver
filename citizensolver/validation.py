@@ -6,8 +6,9 @@ import re
 from datetime import datetime, timezone
 
 from .engine import MODEL_VERSION, ModelError, ShipModel
+from .combat import nonnegative as nonnegative_actual
 
-CONTRACT_VERSION = 3
+CONTRACT_VERSION = 4
 SUPPORTED_SERIES = {(4, 10)}
 
 
@@ -49,11 +50,15 @@ def export_checks(model, result=None):
                        'fitted_shield_hp': (fitted_hp, result['metrics']['shield_hp']),
                        'active_shield_hp': (ship.get('ShieldHp'), active_hp),
                        'power_supply': (ship.get('Power', {}).get('GenerationSegments'), result['power']['available']),
+                       'missile_count': (ship.get('Weaponry', {}).get('Missiles', {}).get('Count', 0), result['missiles']['count']),
+                       'missile_carried_damage': (ship.get('Weaponry', {}).get('TotalMissiles', 0), result['missiles']['carried_damage']),
                        'pilot_and_controllable_guns': (dict(expected_guns), dict(actual_guns)),
                    })
     mismatches = []
     for field, (expected, actual) in comparisons.items():
-        equal = (math.isclose(expected, actual, abs_tol=.01, rel_tol=0)
+        # The exporter rounds full carried ordnance damage to one decimal.
+        tolerance = .0500001 if field == 'missile_carried_damage' else .01
+        equal = (nonnegative_actual(actual) and math.isclose(expected, actual, abs_tol=tolerance, rel_tol=0)
                  if type(expected) in (int, float) else expected == actual)
         if not equal:
             mismatches.append({'ship':ship['ClassName'], 'field':field, 'expected':expected, 'actual':actual})
@@ -110,6 +115,7 @@ def coverage(catalogue):
     supported, unsupported, feasible = [], [], 0
     mismatches, infeasible, shield_disagreements = [], [], []
     checked_guns = 0
+    unknown_reference_damage = []
     for ship in catalogue.list_ships():
         try:
             model = ShipModel(catalogue, catalogue.ship(ship['id']))
@@ -126,6 +132,8 @@ def coverage(catalogue):
                                              'modeled_fitted_hp':result['metrics']['shield_hp']})
             if not result['feasible']:
                 infeasible.append({'ship':ship['id'], 'reasons':result['violations']})
+            if result['metrics']['reference_duration_dps'] is None:
+                unknown_reference_damage.append({'ship':ship['id'], 'targets':result['reference_damage']['targets']})
             supported.append(ship['id'])
             feasible += result['feasible']
         except ModelError as exc:
@@ -133,6 +141,7 @@ def coverage(catalogue):
     return {'ships': len(supported) + len(unsupported), 'supported_stock': len(supported),
             'feasible_stock': feasible, 'supported_ids': supported, 'unsupported': unsupported,
             'components': len(catalogue.items), 'infeasible':infeasible,
+            'reference_targets': catalogue.reference_targets, 'unknown_reference_damage': unknown_reference_damage,
             'shield_hp_source_disagreements': shield_disagreements,
             'export_checks': {'checked_ships':len(supported), 'checked_gun_ships':checked_guns, 'mismatches':mismatches,
                               'counts':dict(Counter(m['field'] for m in mismatches))}}
@@ -149,7 +158,7 @@ def validate_snapshot(catalogue, previous=None):
     report = coverage(catalogue)
     report.update(contract_version=CONTRACT_VERSION, model_version=MODEL_VERSION, channel=channel,
                   checked_at=datetime.now(timezone.utc).isoformat(),
-                  scope='Fitted shield sum, active shield export total, power, gun inventory, coverage, exact replay and applicable references. Not gameplay certification.')
+                  scope='Fitted shield sum, active shield export total, power, gun and missile inventory, reference damage coverage, exact replay and applicable references. Not gameplay certification.')
     if not report['ships'] or report['supported_stock'] / report['ships'] < .8:
         raise SnapshotValidationError('Less than 80% of listed stock ships are modelable; last working snapshot retained', report)
     if previous:

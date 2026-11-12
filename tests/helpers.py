@@ -15,9 +15,9 @@ def item(name, typ, size=1, power=1, minimum=1, em=100, **extras):
 
 def gun(name="laser", alpha=100, distortion=0, energy=True, ammo=100, size=1):
     g = item(name, "WeaponGun", size, power=2 if energy else .1, minimum=0 if energy else .1)
-    g["Ammunition"] = {"Capacity": ammo if not energy else 0, "Speed": 1000, "Range": 2000}
+    g["Ammunition"] = {"Capacity": ammo if not energy else 0, "Speed": 1000, "Range": 2000, "ImpactDamage": {"Physical": 0 if energy else alpha, "Energy": alpha if energy else 0, "Thermal": 0, "Distortion": distortion}}
     g["Weapon"] = {"EffectiveRange": 2000,
-                   "Modes": [{"FireType": "single", "RoundsPerMinute": 60, "AmmoPerShot": 1,
+                   "Modes": [{"FireType": "single", "RoundsPerMinute": 60, "AmmoPerShot": 1, "PelletsPerShot": 1,
                               "AlphaEnergy": alpha if energy else 0,
                               "AlphaPhysical": 0 if energy else alpha, "AlphaDistortion": distortion}]}
     if energy:
@@ -59,6 +59,13 @@ def fixture(folder):
     (root / "manifest.json").write_text(json.dumps({"revision": REVISION, "game_version": "synthetic", "source": "test"}), encoding="utf-8")
     catalogue = Catalogue(root)
     market_fixture(catalogue)
+    # Explicit independent reference cohort, without adding browseable fixture ships.
+    from citizensolver.combat import reference_targets
+    refs = {band: {"ClassName": band, "Size": size, "IsSpaceship": True,
+            "Armor": {"Deflection": dict.fromkeys(("Physical", "Energy", "Thermal"), 1),
+                      "DamageMultipliers": dict.fromkeys(("Physical", "Energy", "Thermal"), 1)}}
+            for band, size in (("small", 2), ("medium", 3), ("large", 5))}
+    catalogue.reference_targets = reference_targets(refs, dict.fromkeys(refs, {"status": "player"}))
     return catalogue
 
 

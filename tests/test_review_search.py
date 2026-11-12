@@ -61,14 +61,14 @@ class ReviewSearch(unittest.TestCase):
 
     def test_alternatives_are_close_and_only_use_selected_stats_or_cost(self):
         def row(name,score,damage,price,signature=1000):
-            return {'ship':{'id':name},'score':score,'metrics':{'duration_dps':damage,'signature':signature},'market':{'auec':price}}
+            return {'ship':{'id':name},'score':score,'metrics':{'reference_duration_dps':damage,'signature':signature},'market':{'auec':price}}
         best=row('best',100,100,1000)
         quiet=row('unweighted',99,99,1000,1)
         cheap=row('cheap',95,95,400)
         distant=row('far',10,10,1)
         result=shortlist([best,quiet,cheap,distant],3,'custom',{'firepower':100})
         self.assertEqual([r['ship']['id'] for r in result],['best','cheap'])
-        self.assertIn('5% less pilot damage',result[1]['alternative'])
+        self.assertIn('5% less reference hull damage',result[1]['alternative'])
         self.assertIn('60% less ship price',result[1]['alternative'])
         # Signed scores: -105 is within 10% of -100; -111 is outside.
         result=shortlist([row('best',-100,100,1000),row('near',-105,100,400),row('far',-111,100,1)],3,'stealth')

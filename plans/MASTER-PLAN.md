@@ -13,7 +13,7 @@
 - FleetYards local market cache, exact class matching, provenance and UI refresh.
 - Visible minimum gun reach and per-weapon-group damage/range/pellet breakdown, including scattergun assumptions.
 - Local-client import with build provenance and raw sequence timing; same-build Meteor damage/signature calibration against erkul.
-- Best-compatible / shop-listed equipment modes, exact-UUID UEX NPC reports and in-UI refresh with patch/date provenance. Ship stock is always eligible.
+- Best-compatible / shop-listed equipment modes, exact-UUID UEX NPC reports and in-UI refresh with patch/date provenance. Ship stock is eligible for acquisition; automatic scattergun searches require the close-range opt-in.
 - After-selection stealth and handling explanations: EM/IR plus effective per-axis cross-section, own radar ratings, turning, forward acceleration and braking. Explicit target-independent ranking proxies; no detection-distance claim.
 - Optional selected-build component editor, per-port locks and optimization of unlocked equipment. Automatic power profiles remain separate from equipment locks.
 
@@ -41,7 +41,7 @@ B1/B3 are implemented. The exact-build reviewed roster replaces ship-name exclus
 
 Owner decisions (12 November): A3 firepower ranking will use the equal average across small, medium and large reference targets, with all three shown. B2: remove “Players available”; keep rated capacity informational with the optional maximum-capacity filter. Implemented, including the saved request and card text. B5 stays one ranked list with an optional size filter, still to implement. In-game tests are unavailable: use web evidence for A3/A4. CIG confirms projectile thresholds; Erkul explicitly uses per-pellet alpha. A4 spread units/full versus half angle and the actual spread distribution remain unverified; publish no guessed hit-rate curve.
 
-Next, follow the review order: A3/A4/A5, then B4/B5 and C. Large-hull score saturation still affects the near-best alternatives; B3 does not solve B5. The reviewed acquisition roster needs a new review on other builds, and unresolved special editions need route evidence. A3 scoring is decided but not implemented in this first pass. D waits until the numbers are trusted. No target questions in the first step, no time-to-kill and no detection distances.
+A3/A5 and the A4 default-search correction are implemented in model 7 / contract 4. See [research, real reproductions, verification and remaining unknowns](../verification/armor-weapons-2026-11-12.md). Firepower uses the equal mean of three data-selected healthy-armor references. All three appear on cards; missiles/torpedoes/bombs have separate one-round and carried-payload figures. Scatterguns require the optional close-range assumption for automatic replacements. A4 numeric dispersion remains open: no verified angle convention/distribution was found, so no hit-rate curve is published. Next in the review order: B4/B5, then C. Large-hull score saturation still affects the near-best alternatives; B3 does not solve B5. The reviewed acquisition roster needs a new review on other builds, and unresolved special editions need route evidence. A3 covers pure impact damage with shields down; explosive/mixed damage, equality boundaries, weak points, shields and armor wear remain unresolved. A5 multi-missile launch limits/control permissions and cluster effects remain unresolved. D waits until the numbers are trusted. No target questions in the first step, no time-to-kill and no detection distances.
 
 ## Next
 

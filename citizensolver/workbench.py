@@ -2,18 +2,19 @@
 from dataclasses import replace
 import math
 from .optimizer import PRIORITIES, Search, optimize
-from .engine import ModelError, required_number
+from .engine import ModelError, required_number, ShipModel
+from .combat import missile_inventory
 from .catalogue import walk_ports, kind
 from .ship_roster import exclusion as roster_exclusion
 from .market import limits, exclusion
 from .equipment import annotate_equipment
 
 OBJECTIVES = [
-    {"id": "custom", "name": "My priorities", "category": "Priorities", "detail": "Split 100% across the stats you care about. Higher priority gives a stat more influence on the ranking, not a promised percentage improvement.", "metric": "duration_dps", "unit": "DPS"},
-    {"id": "balanced", "name": "Damage + stealth", "category": "Combat", "detail": "Keep most of your firepower while reducing signatures, including hull cross-section.", "metric": "duration_dps", "unit": "DPS"},
-    {"id": "damage", "name": "Sustained damage", "category": "Combat", "detail": "Maximize repeating gun damage before ballistic ammo runs out.", "metric": "sustained_dps", "unit": "DPS"},
-    {"id": "burst", "name": "Burst damage", "category": "Combat", "detail": "Maximize damage while all guns are firing.", "metric": "burst_dps", "unit": "DPS"},
-    {"id": "alpha", "name": "First-strike damage", "category": "Combat", "detail": "Maximize the damage of one complete salvo.", "metric": "alpha", "unit": "damage"},
+    {"id": "custom", "name": "My priorities", "category": "Priorities", "detail": "Split 100% across the stats you care about. Higher priority gives a stat more influence on the ranking, not a promised percentage improvement.", "metric": "reference_duration_dps", "unit": "DPS"},
+    {"id": "balanced", "name": "Damage + stealth", "category": "Combat", "detail": "Keep most of your firepower while reducing signatures, including hull cross-section.", "metric": "reference_duration_dps", "unit": "DPS"},
+    {"id": "damage", "name": "Sustained damage", "category": "Combat", "detail": "Maximize repeating gun damage before ballistic ammo runs out.", "metric": "reference_sustained_dps", "unit": "DPS"},
+    {"id": "burst", "name": "Burst damage", "category": "Combat", "detail": "Maximize damage while all guns are firing.", "metric": "reference_burst_dps", "unit": "DPS"},
+    {"id": "alpha", "name": "First-strike damage", "category": "Combat", "detail": "Maximize the damage of one complete salvo.", "metric": "reference_alpha", "unit": "damage"},
     {"id": "stealth", "name": "Lowest signatures", "category": "Combat", "detail": "Minimize the axis-average strongest EM, IR or cross-section signal while retaining your chosen damage. This is not detection distance.", "metric": "signature", "unit": "signal"},
     {"id": "shields", "name": "Shield capacity", "category": "Defense", "detail": "Maximize shield HP with a power- and cooling-feasible loadout.", "metric": "shield_hp", "unit": "HP"},
     {"id": "shield_regen", "name": "Shield regeneration", "category": "Defense", "detail": "Maximize modeled shield regeneration per second.", "metric": "shield_regen", "unit": "HP/s"},
@@ -21,7 +22,7 @@ OBJECTIVES = [
     {"id": "speed", "name": "Straight-line speed", "category": "Flight", "detail": "Maximize the exported maximum speed rating. This is not quantum travel speed or loaded atmospheric performance.", "metric": "max_speed", "unit": "m/s"},
     {"id": "scm_speed", "name": "Combat speed", "category": "Flight", "detail": "Maximize the unboosted SCM speed rating.", "metric": "scm_speed", "unit": "m/s"},
     {"id": "cargo", "name": "Cargo capacity", "category": "Utility", "detail": "Compare cargo-grid SCU between ships. Ore bags and personal storage are separate; this does not change the cargo grid.", "metric": "cargo_scu", "unit": "SCU"},
-    {"id": "pve", "name": "PvE combat", "category": "Activity presets", "detail": "Favor damage over the engagement and shield capacity, with a small handling preference.", "metric": "duration_dps", "unit": "DPS", "weights": "Damage 70% · shields 25% · handling 5% (normalized stats)"},
+    {"id": "pve", "name": "PvE combat", "category": "Activity presets", "detail": "Favor damage over the engagement and shield capacity, with a small handling preference.", "metric": "reference_duration_dps", "unit": "DPS", "weights": "Damage 70% · shields 25% · handling 5% (normalized stats)"},
     {"id": "pvp", "name": "PvP combat", "category": "Activity presets", "detail": "Handling comes first, followed by engagement damage and shields. An initial preference model, not a prediction of duel outcomes.", "metric": "handling", "unit": "°/s", "weights": "Handling 75% · damage 20% · shields 5% (bounded utility scores)"},
 ]
 ROADMAP = [
@@ -46,7 +47,7 @@ def explain(result, ship, body):
         warnings += ['Damage assumes every projectile/pellet hits; scatterguns benefit from this assumption.',
                      'Shield capacity and regeneration are separate trade-offs; recovery during incoming fire is unverified.',
                      'Handling is a source rating, not a power-dependent flight prediction. Hull/armor health is not effective survivability.',
-                     'Only pilot-controlled guns contribute; crewed turrets, missiles and torpedoes are excluded.']
+                     'Only verified pilot guns contribute to firepower. Missile single-shot damage and carried payload are shown separately.']
     total = result.get('shopping', {}).get('total')
     result['explanation'] = {'reason': reason, 'activity': activity,
         'compromise': ('Cargo capacity does not establish solo operability or route profit.' if activity == 'hauling' else
@@ -68,13 +69,13 @@ def shortlist(ranked, limit, goal='balanced', weights=None, currency='auec'):
     if goal == 'custom':
         metrics = [PRIORITIES[k][0] for k, weight in (weights or {}).items() if weight]
     elif goal in {'pve', 'pvp'}:
-        metrics = ['duration_dps', 'shield_hp', 'maneuverability_score']
+        metrics = ['reference_duration_dps', 'shield_hp', 'maneuverability_score']
     elif goal == 'balanced':
-        metrics = ['duration_dps', 'signature']
+        metrics = ['reference_duration_dps', 'signature']
     else:
         metrics = [next(g['metric'] for g in OBJECTIVES if g['id'] == goal)]
     labels = {'auec':'ship price (aUEC)', 'usd':'reference ship price (USD)',
-              'duration_dps':'pilot damage', 'signature':'signature proxy',
+              'reference_duration_dps':'reference hull damage', 'signature':'signature proxy',
               'cargo_scu':'cargo', 'shield_hp':'shield HP', 'maneuverability_score':'handling'}
     unique, seen = [], set()
     for row in ranked:
@@ -178,8 +179,15 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
                                 for p, _ in walk_ports(ship['Loadout']) if kind(p) == 'Shield')
             except ModelError:
                 shield_hp = None
-            results.append({"ship": {"id": ship["ClassName"], "name": ship["Name"], "role": ship.get("Role")},
-                            "score": cargo, "kind": "ship", "metrics": {"cargo_scu": cargo,
+            try:
+                combat_result = ShipModel(catalogue, ship).evaluate(duration=request.duration)
+                reference_metrics = {k: v for k, v in combat_result["metrics"].items() if k.startswith("reference_")}
+                combat_fields = {k: combat_result[k] for k in ("reference_damage", "missiles")}
+            except ModelError as exc:
+                reference_metrics = {}
+                combat_fields = {"reference_damage": {"unavailable": str(exc)}, "missiles": missile_inventory(catalogue, ship)}
+            results.append({**combat_fields, "ship": {"id": ship["ClassName"], "name": ship["Name"], "role": ship.get("Role")},
+                            "score": cargo, "kind": "ship", "metrics": {**reference_metrics, "cargo_scu": cargo,
                             "pitch": rates.get("Pitch"), "yaw": rates.get("Yaw"), "max_speed": speeds.get("Max"),
                             "shield_hp": shield_hp}, "data": catalogue.manifest,
                             "cargo_grids": ship.get("CargoGrids", []), "crew": ship.get("Crew"),

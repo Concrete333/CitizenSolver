@@ -24,7 +24,7 @@ class Interfaces(unittest.TestCase):
 
     def cli(self, *args):
         out = io.StringIO()
-        with redirect_stdout(out), redirect_stderr(out):
+        with redirect_stdout(out), redirect_stderr(out), patch('citizensolver.combat.reference_targets', return_value=self.catalogue.reference_targets):
             code = main(["--data", self.temp.name, *args])
         return code, out.getvalue()
 

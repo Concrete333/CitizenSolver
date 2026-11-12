@@ -10,7 +10,7 @@ from .catalogue import display_name
 from .equipment import offers_for
 
 GOALS = ("damage", "burst", "alpha", "stealth", "balanced", "pve", "pvp", "shields", "shield_regen", "handling", "speed", "scm_speed", "custom")
-PRIORITIES = {"firepower": ("duration_dps", 1500), "shields": ("shield_hp", 10000),
+PRIORITIES = {"firepower": ("reference_duration_dps", 1500), "shields": ("shield_hp", 10000),
               "stealth": ("signature", 10000), "handling": ("maneuverability_score", 1),
               "speed": ("max_speed", 1000), "hull": ("hull_hp", 20000),
               "armor": ("armor_hp", 10000), "cargo": ("cargo_scu", 100)}
@@ -38,8 +38,11 @@ class Search:
     locks: dict = field(default_factory=dict)
     seed_swaps: dict = field(default_factory=dict)
     full_flight_power: bool = False
+    allow_scatterguns: bool = False
 
     def __post_init__(self):
+        if type(self.allow_scatterguns) is not bool:
+            raise ValueError("allow_scatterguns must be a boolean")
         if type(self.full_flight_power) is not bool:
             raise ValueError("full_flight_power must be a boolean")
         if self.equipment_mode not in {"best", "shop", "stock"}:
@@ -66,17 +69,17 @@ class Search:
 
 
 def score(metrics, goal, weights=None):
-    dps = metrics["duration_dps"]
+    dps = metrics.get("reference_duration_dps") or 0
     signature = metrics.get("signature")
     signature = signature if signature is not None else math.inf
     if goal == "custom":
         return sum(weight / 100 * utility(metrics, key) for key, weight in weights.items() if weight)
     if goal == "damage":
-        return metrics["sustained_dps"]
+        return metrics.get("reference_sustained_dps") or 0
     if goal == "burst":
-        return metrics["burst_dps"]
+        return metrics.get("reference_burst_dps") or 0
     if goal == "alpha":
-        return metrics["alpha"]
+        return metrics.get("reference_alpha") or 0
     if goal == "stealth":
         return -signature
     if goal == "shields":
@@ -120,7 +123,7 @@ def known_priorities(metrics, weights):
 
 
 def meets(metrics, request):
-    return (metrics["shield_hp"] >= request.min_shield and metrics["duration_dps"] >= request.min_dps
+    return (metrics["shield_hp"] >= request.min_shield and (not request.min_dps or metrics.get("reference_duration_dps") is not None and metrics["reference_duration_dps"] >= request.min_dps)
             and (metrics["pitch"] or 0) >= request.min_pitch and (metrics["yaw"] or 0) >= request.min_yaw
             and (not request.min_range or metrics['minimum_weapon_range'] is not None and metrics["minimum_weapon_range"] >= request.min_range)
             and (not request.min_velocity or metrics['minimum_projectile_speed'] is not None and metrics["minimum_projectile_speed"] >= request.min_velocity)
@@ -131,7 +134,7 @@ def meets(metrics, request):
 def dominates(a, b):
     """Trade-offs among finite-duration damage, EM, IR and shield HP."""
     def vector(m):
-        return (m["duration_dps"], -(m['em'] if m['em'] is not None else math.inf), -(m["ir"] if m["ir"] is not None else math.inf), m["shield_hp"])
+        return (m.get("reference_duration_dps") or 0, -(m['em'] if m['em'] is not None else math.inf), -(m["ir"] if m["ir"] is not None else math.inf), m["shield_hp"])
     va, vb = vector(a), vector(b)
     return all(x >= y for x, y in zip(va, vb)) and any(x > y for x, y in zip(va, vb))
 
@@ -145,13 +148,16 @@ def optimize(catalogue, ship, request=None, component_market=None):
         raise ValueError("Refresh component shops before choosing shop-listed upgrades")
     seed = {**request.seed_swaps, **request.locks}
     model.selection(seed)  # Reject incompatible, unknown or unmodeled locks before searching.
+    def scattergun(name):
+        modes = (catalogue.items[name].get("Weapon") or {}).get("Modes") or [{}]
+        return (modes[0].get("PelletsPerShot") or 1) > 1
     def allowed(port, name):
         return (request.equipment_mode == "best" or name == model.stock.get(port)
                 or request.equipment_mode == 'shop' and bool(offers_for(catalogue.items[name], component_market)))
     for port, name in seed.items():
         if not allowed(port, name):
             raise ValueError(f"No recorded NPC seller for {display_name(catalogue.items[name])}; use best-compatible mode to keep it")
-    variables = [(port, tuple(name for name in choices if allowed(port, name)))
+    variables = [(port, tuple(name for name in choices if allowed(port, name) and (request.allow_scatterguns or not scattergun(name))))
                  for port, choices in model.variables if port not in request.locks]
     if request.goal in {"damage", "burst", "alpha", "pve", "pvp", "balanced"} and not model.pilot_ports:
         raise ModelError("No verified pilot-controlled guns for this combat objective")
@@ -170,6 +176,14 @@ def optimize(catalogue, ship, request=None, component_market=None):
             if port in seed or not choices_by_port.get(port):
                 raise
             seed[port] = choices_by_port[port][0]
+    # Replace unlocked scattergun stock/seeds for automatic searches only.
+    # Manual evaluation/replay and explicit locks remain available.
+    if not request.allow_scatterguns:
+        for port, item in model.selection(seed).items():
+            if scattergun(item["ClassName"]) and port not in request.locks:
+                choices = choices_by_port.get(port, ())
+                if choices:
+                    seed[port] = choices[0]
     archive = {}
     errors = dict(model.excluded)
     exhausted = False
@@ -177,6 +191,9 @@ def optimize(catalogue, ship, request=None, component_market=None):
     def evaluate(swaps):
         nonlocal exhausted
         states = []
+        if not request.allow_scatterguns and any(scattergun(i["ClassName"]) and p not in request.locks
+                                                for p, i in model.selection(swaps).items()):
+            return states
         swaps = {k: v for k, v in swaps.items() if v != model.stock.get(k)}
         signature = tuple(sorted(swaps.items()))
         for profile in ("damage", "balanced", "stealth"):
@@ -249,10 +266,13 @@ def optimize(catalogue, ship, request=None, component_market=None):
     if required:
         feasible = [s for s in feasible if s["metrics"].get(required) is not None
                     and (request.goal != "handling" or s["metrics"].get("yaw") is not None)]
-    best_damage = max((s["metrics"]["duration_dps"] for s in feasible), default=0)
+    needs_firepower = request.goal in {"damage", "burst", "alpha", "pve", "pvp", "balanced", "stealth"}
+    if needs_firepower:
+        feasible = [s for s in feasible if s["metrics"].get("reference_duration_dps") is not None]
+    best_damage = max((s["metrics"].get("reference_duration_dps") or 0 for s in feasible), default=0)
     if request.goal in {"stealth", "balanced"}:
-        feasible = [s for s in feasible if s["metrics"]["duration_dps"] >= request.damage_floor * best_damage - 1e-8]
-    ranked = sorted(feasible, key=lambda s: (score(s["metrics"], request.goal, request.weights), s["metrics"]["duration_dps"]), reverse=True)
+        feasible = [s for s in feasible if s["metrics"]["reference_duration_dps"] >= request.damage_floor * best_damage - 1e-8]
+    ranked = sorted(feasible, key=lambda s: (score(s["metrics"], request.goal, request.weights), (s["metrics"].get("reference_duration_dps") or 0)), reverse=True)
     selected = []
     seen_results = set()
     seen_metrics = set()
@@ -278,10 +298,11 @@ def optimize(catalogue, ship, request=None, component_market=None):
                        "globally_optimal": False, "evaluations": len(archive),
                        "completed_passes": completed_passes, "evaluation_limit_reached": exhausted,
                        "seconds": time.monotonic() - started,
-                       "best_feasible_duration_dps_found": best_damage,
+                       "best_feasible_reference_duration_dps_found": best_damage,
+                       "scattergun_policy": "Allowed: all pellets assumed to hit" if request.allow_scatterguns else "Excluded from automatic replacements; explicit locks are honored",
                        "excluded_components": errors,
                        "scope": "Installed pilot guns, shields, power plants, coolers, radar and flight blades. Mount topology and other equipment stay stock."},
-            "message": "Candidates found" if selected else "No modeled feasible build satisfies these constraints"}
+            "message": "Candidates found" if selected else "No modeled feasible build satisfies the constraints, scattergun policy and required reference damage"}
 
 
 def compare(catalogue, role="Medium Fighter", request=None, ship_ids=None):

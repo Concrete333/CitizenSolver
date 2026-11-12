@@ -186,8 +186,8 @@ class Models(unittest.TestCase):
 
     def test_damage_floor_and_hard_constraints(self):
         result = optimize(self.catalogue, self.ship, Search(goal="stealth", damage_floor=.9))
-        floor = result["search"]["best_feasible_duration_dps_found"] * .9
-        self.assertTrue(all(r["metrics"]["duration_dps"] >= floor - 1e-8 for r in result["results"]))
+        floor = result["search"]["best_feasible_reference_duration_dps_found"] * .9
+        self.assertTrue(all(r["metrics"]["reference_duration_dps"] >= floor - 1e-8 for r in result["results"]))
         impossible = optimize(self.catalogue, self.ship, Search(min_shield=100000))
         self.assertEqual(impossible["results"], [])
         too_far = optimize(self.catalogue, self.ship, Search(min_range=3000))
@@ -206,7 +206,8 @@ class Models(unittest.TestCase):
         cannon["Ammunition"]["Capacity"] = 2000
         cannon["Weapon"]["EffectiveRange"] = 500
         cannon["Weapon"]["Modes"][0].update(AlphaPhysical=1000, PelletsPerShot=8)
-        close = optimize(self.catalogue, self.ship, Search(goal="damage", min_range=500, limit=1))
+        cannon["Ammunition"]["ImpactDamage"]["Physical"] = 125
+        close = optimize(self.catalogue, self.ship, Search(goal="damage", min_range=500, limit=1, allow_scatterguns=True))
         ranged = optimize(self.catalogue, self.ship, Search(goal="damage", min_range=1500, limit=1))
         self.assertEqual(close["results"][0]["weapons"][0]["id"], "cannon")
         self.assertEqual(close["results"][0]["weapons"][0]["pellets_per_shot"], 8)

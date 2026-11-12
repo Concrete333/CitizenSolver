@@ -14,12 +14,13 @@ from .optimizer import GOALS, Search, compare, optimize
 def search_arguments(parser):
     parser.add_argument("--goal", choices=GOALS, default="balanced")
     parser.add_argument("--duration", type=float, default=120, help="Engagement duration in seconds")
+    parser.add_argument("--allow-scatterguns", action="store_true", help="Opt into close-range, all-pellets-hit searches")
     parser.add_argument("--beam", type=int, default=6)
     parser.add_argument("--passes", type=int, default=2)
     parser.add_argument("--limit", type=int, default=5)
-    parser.add_argument("--damage-floor", type=float, default=.9, help="For stealth/balanced: fraction of best finite-duration DPS found")
+    parser.add_argument("--damage-floor", type=float, default=.9, help="For stealth/balanced: fraction of best equal-mean reference hull DPS found")
     parser.add_argument("--min-shield", type=float, default=0)
-    parser.add_argument("--min-dps", type=float, default=0, help="Minimum finite-duration DPS")
+    parser.add_argument("--min-dps", type=float, default=0, help="Minimum equal-mean reference hull DPS")
     parser.add_argument("--min-pitch", type=float, default=0)
     parser.add_argument("--min-yaw", type=float, default=0)
     parser.add_argument("--min-range", type=float, default=0, help="Minimum rated range of every gun in meters")
@@ -96,6 +97,14 @@ def summarize(result):
         m = r["metrics"]
         lines.append(f"\n{index}. {r['ship']['name']} — {r['scenario']['power_profile']} power")
         lines.append(f"   Alpha {m['alpha']:,.0f} | burst {m['burst_dps']:,.0f} | sustained {m['sustained_dps']:,.0f} | {r['scenario']['duration_seconds']:g}s DPS {m['duration_dps']:,.0f}")
+        fmt = lambda v: f"{v:,.1f}" if v is not None else "unknown"
+        lines.append("   Healthy-armor reference DPS: " + " | ".join(
+            f"{band} {fmt(m.get(f'reference_{band}_duration_dps'))}" for band in ("small", "medium", "large"))
+            + " | equal mean " + fmt(m.get("reference_duration_dps")))
+        ordnance = r["missiles"]
+        lines.append(f"   Stock ordnance: {ordnance['count']} rounds | carried damage {fmt(ordnance['carried_damage'])} (not one simultaneous salvo)")
+        for row in ordnance["groups"]:
+            lines.append(f"   {row['count']} x {row['name']}: one-round salvo/drop {fmt(row['single_round_damage'])} damage before defenses")
         em = f"{m['em']:,.0f}" if m['em'] is not None else 'unknown'
         ir = f"{m['ir']:,.0f}" if m['ir'] is not None else 'unknown'
         lines.append(f"   EM {em} | IR {ir} | shields {m['shield_hp']:,.0f} | rated pitch/yaw {m['pitch']}/{m['yaw']}")
