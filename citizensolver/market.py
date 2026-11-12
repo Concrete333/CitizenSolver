@@ -1,10 +1,14 @@
-"""Locally cached public FleetYards reference prices and landing size classes."""
+"""Dated UEX purchase/rental quotes and FleetYards pledge/dock references."""
+from collections import defaultdict
 from datetime import datetime, timezone
 import json
 import math
 from pathlib import Path
 
-from .catalogue import DEFAULT_DATA, get_json, write_json
+from .catalogue import Catalogue, DEFAULT_DATA, get_json, write_json
+from .combat import BANDS
+
+UEX_API = 'https://api.uexcorp.uk/2.0/'
 
 HANGARS = ("Small", "Medium", "Large", "Extra Large")
 # Dock classes smaller than Small also fit a Small hangar. These are source
@@ -38,7 +42,55 @@ def normalize(rows):
     return records
 
 
+def uex_prices(catalogue, vehicles, purchases, rentals):
+    """Exact UUIDs or reviewed IDs only; never inherit a base ship's quote."""
+    by_id = {v['id']: v for v in vehicles}
+    if len(by_id) != len(vehicles):
+        raise ValueError('Duplicate UEX vehicle IDs; previous cache retained')
+    by_uuid = defaultdict(list)
+    for vehicle in vehicles:
+        if vehicle.get('uuid'):
+            by_uuid[vehicle['uuid'].casefold()].append(vehicle)
+    claimed = {r['uex_vehicle_id'] for r in catalogue.reviewed_ships.values() if 'uex_vehicle_id' in r}
+    offers = {'purchase': defaultdict(list), 'rental': defaultdict(list)}
+    for mode, rows, field in [('purchase', purchases, 'price_buy'), ('rental', rentals, 'price_rent')]:
+        for row in rows:
+            if (row.get('id_vehicle') not in by_id or not positive(row.get(field))
+                    or row.get('terminal_is_player_owned') != 0 or not row.get('terminal_name')):
+                continue
+            offers[mode][row['id_vehicle']].append({
+                'name': row['terminal_name'], 'price': row[field], 'source': 'UEX',
+                'system': row.get('star_system_name'), 'game_version': row.get('game_version'),
+                'updated_at': row.get('date_modified'), 'source_id': row.get('id'),
+                'terminal_id': row.get('id_terminal'), **({'period_days': 1} if mode == 'rental' else {})})
+    records, unresolved = {}, []
+    for ship in catalogue.ships.values():
+        if not ship.get('IsSpaceship'):
+            continue
+        reviewed = catalogue.reviewed_ships.get(ship['ClassName'], {})
+        if 'uex_vehicle_id' in reviewed:
+            vehicle = by_id.get(reviewed['uex_vehicle_id'])
+            if vehicle and vehicle.get('name_full') != reviewed['uex_vehicle_name']:
+                vehicle = None
+            basis = 'Reviewed UEX ID and exact expected name'
+        else:
+            candidates = by_uuid.get((ship.get('UUID') or '').casefold(), [])
+            vehicle = candidates[0] if len(candidates) == 1 and candidates[0]['id'] not in claimed else None
+            basis = 'Unique exact game UUID'
+        if vehicle is None:
+            unresolved.append(ship['ClassName'])
+            continue
+        buy = sorted(offers['purchase'][vehicle['id']], key=lambda r: (r['price'], r['name']))
+        rent = sorted(offers['rental'][vehicle['id']], key=lambda r: (r['price'], r['name']))
+        records[ship['ClassName'].casefold()] = {
+            'uex_identity': {'id': vehicle['id'], 'name': vehicle['name_full'], 'uuid': vehicle.get('uuid'), 'basis': basis},
+            'auec': buy[0]['price'] if buy else None, 'locations': buy,
+            'rental_auec_per_day': rent[0]['price'] if rent else None, 'rental_locations': rent}
+    return records, unresolved
+
+
 def sync_market(folder=DEFAULT_DATA):
+    catalogue = Catalogue(folder)
     rows, page = [], 1
     while True:
         response = get_json(f"https://api.fleetyards.net/v1/models?perPage=240&page={page}")
@@ -51,8 +103,29 @@ def sync_market(folder=DEFAULT_DATA):
     records = normalize(rows)
     if not records:
         raise ValueError("Empty market response; previous cache retained")
-    result = {"source": "https://api.fleetyards.net/v1/models", "downloaded_at": datetime.now(timezone.utc).isoformat(),
-              "ships": records}
+    def read(route):
+        response = get_json(UEX_API + route)
+        if response.get('status') != 'ok' or not isinstance(response.get('data'), list) or not response['data']:
+            raise ValueError('UEX vehicle/price records could not be read; previous cache retained')
+        return response['data']
+    uex, unresolved = uex_prices(catalogue, read('vehicles'), read('vehicles_purchases_prices'), read('vehicles_rentals_prices'))
+    for key in records.keys() | uex.keys():
+        record = records.setdefault(key, {})
+        record['price_source'] = 'FleetYards' if positive(record.get('auec')) else None
+        if key not in uex:
+            continue
+        quote = dict(uex[key])
+        buy, locations = quote.pop('auec'), quote.pop('locations')
+        record.update(quote)
+        if buy is not None:
+            record.update(fleetyards_auec=record.get('auec'), fleetyards_locations=record.get('locations', []),
+                          auec=buy, locations=locations, in_game_listing=True, price_source='UEX')
+    result = {'schema_version': 2, 'source': 'UEX + FleetYards',
+              'downloaded_at': datetime.now(timezone.utc).isoformat(),
+              'identity_game_version': catalogue.manifest['game_version'],
+              'identity_revision': catalogue.manifest['revision'], 'ships': records,
+              'uex_unresolved_ship_ids': unresolved,
+              'note': 'UEX purchase quotes take precedence. FleetYards purchase listings remain a labeled fallback where UEX has no matched quote. Rental quotes are per day and do not satisfy purchase budgets. Community reports may be older than the active build.'}
     write_json(Path(folder) / "market.json", result)
     return result
 
@@ -71,13 +144,24 @@ def limits(body):
         raise ValueError("Unknown hangar size")
     if type(body.get("require_ingame", False)) is not bool:
         raise ValueError("In-game availability must be true or false")
+    if type(body.get('include_unknown_prices', False)) is not bool:
+        raise ValueError('include_unknown_prices must be a boolean')
+    if body.get('ship_size') not in (None, '', *BANDS):
+        raise ValueError('Unknown ship size band')
+
+
+def missing_budget_prices(record, body):
+    return [currency.upper() for currency in ('usd', 'auec')
+            if body.get('max_' + currency) is not None and not positive(record.get(currency))]
 
 
 def exclusion(record, body):
     for currency in ("usd", "auec"):
         ceiling = body.get("max_" + currency)
         if ceiling is not None:
-            if record.get(currency) is None:
+            if not positive(record.get(currency)):
+                if body.get('include_unknown_prices'):
+                    continue
                 return f"No recorded {currency.upper()} price"
             if record[currency] > ceiling:
                 return f"Over the {currency.upper()} budget"

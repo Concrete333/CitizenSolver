@@ -20,6 +20,8 @@ Run `python -m citizensolver serve --port 8765`, or use the desktop launcher. Th
   "goal": "custom",
   "max_usd": 300,
   "max_auec": 5000000,
+  "ship_size": "small",
+  "include_unknown_prices": false,
   "require_ingame": true,
   "hangar": "Small",
   "search": {
@@ -29,11 +31,13 @@ Run `python -m citizensolver serve --port 8765`, or use the desktop launcher. Th
 }
 ```
 
-Use `scope: "ship"` and `ship: "RSI_Meteor"` for a single hull. `max_crew` filters maximum rated capacity. `available_crew` records players available without treating capacity as minimum required crew. `min_cargo` is a hard minimum grid-SCU constraint; `guided: true` returns up to three distinct explained choices. `hangar` is the largest permitted class: Small, Medium, Large or Extra Large. Budgets are inclusive and conjunctive. Missing required evidence excludes a ship, even in single-ship mode. Results include exclusions and market provenance.
+Use `scope: "ship"` and `ship: "RSI_Meteor"` for a single hull. `max_crew` is an optional maximum rated-capacity filter, not a required crew count. `min_cargo` is a hard minimum grid-SCU constraint; `guided: true` returns up to three distinct explained choices in descending score order. `ship_size` optionally filters `small` (S1–2), `medium` (S3–4) or `large` (S5–6); null/omitted means all sizes. Scores and armor references do not change with the filter. `hangar` is the largest permitted inferred class: Small, Medium, Large or Extra Large, separate from ship size.
+
+Purchase budgets are inclusive and conjunctive. Missing prices exclude by default, even in single-ship mode. `include_unknown_prices: true` admits otherwise eligible ships with missing budget-currency prices, but never bypasses known ceilings, B1 acquisition routes or `require_ingame` (a purchase listing). Results include `budget_unknown` currency labels and report-level `price_coverage` counts for budget-price exclusions and returned unverified-budget results, alongside detailed exclusions and market provenance. `market.rental_auec_per_day` and `rental_locations` are informational daily rental quotes, separate from purchase `auec` and `locations`.
 
 Custom weights total 100; omitted dimensions have zero weight. Keys: `firepower`, `shields`, `stealth`, `handling`, `speed`, `hull`, `armor`, `cargo`. A positive priority with an unknown stat excludes that build. `goal: "cargo"` is a separate stock cargo-grid comparison, not an equipment optimization; it rejects combat constraints instead of ignoring them.
 
-`POST /api/market/refresh` with `{}` starts a job that fetches the public FleetYards model pages and atomically replaces `data/market.json`. `POST /api/equipment/refresh` similarly loads UEX NPC component listings into `data/equipment-market.json`. Failed downloads leave the old cache intact. `POST /api/updates/refresh` also starts a job, staging and validating public candidates before activation. Automatic maintenance uses these same caches; saved builds are stored in the browser, not the server.
+`POST /api/market/refresh` with `{}` starts a job that fetches public FleetYards model pages plus UEX vehicles, purchase and rental reports, joins exact/reviewed identities against the active catalogue and atomically replaces `data/market.json`. UEX purchases take precedence; FleetYards retains pledge/dock references and a labeled purchase fallback. `POST /api/equipment/refresh` similarly loads UEX NPC component listings into `data/equipment-market.json`. Failed downloads leave the old cache intact. `POST /api/updates/refresh` also starts a job, staging and validating public candidates before activation. Automatic maintenance uses these same caches; saved builds are stored in the browser, not the server.
 
 Search settings accept `equipment_mode: "best"` (default) or `"shop"`. The additional `stock` mode permits only fitted components (the UI uses it until seller reports arrive). `full_flight_power: true` reserves maximum flight-controller pips before other allocations. Shop mode requires a downloaded component cache and permits stock equipment plus exact-UUID NPC-listed upgrades. `seed_swaps` supplies the starting fit; `locks` maps ports to components that the search must retain. Both use exact ids and are validated for compatibility. They apply only to one selected ship, never to a class search. Component locks do not lock power allocation. Unlisted locked upgrades are rejected in shop mode.
 

@@ -3,7 +3,6 @@ let chosenBuild, chosenRequest, componentOptions, lockedPorts = new Set();
 let chosenScenario = {}, buildHistory = [], openedBuild, chosenEntry;
 function editState() {return BuildLibrary.clone({build:chosenBuild, request:chosenRequest, locks:[...lockedPorts], scenario:chosenScenario});}
 function restoreEdit(state) {chosenBuild=state.build; chosenRequest=state.request; lockedPorts=new Set(state.locks); chosenScenario=state.scenario;}
-const reportDate = value => {const date=new Date(typeof value === 'number' ? value*1000 : value); return value && Number.isFinite(date.getTime()) ? date.toLocaleDateString() : 'date unknown';};
 function purchaseHTML(row) {
   const purchase = row.purchase || {};
   const status = purchase.status === 'stock' ? 'Included with this ship' : purchase.status === 'listed' ? 'Recorded NPC sellers' : 'No recorded NPC seller';

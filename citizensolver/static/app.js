@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number = (value, decimals = 0) => value == null ? '—' : Number(value).toLocaleString(undefined, {maximumFractionDigits: decimals});
+const reportDate = value => {const date=new Date(typeof value === 'number' ? value*1000 : value); return value && Number.isFinite(date.getTime()) ? date.toLocaleDateString() : 'date unknown';};
 const definitions = {
   firepower: ['Firepower', 'Equal mean damage vs small / medium / large armor'],
   shields: ['Shielding', 'Total shield capacity'],
@@ -84,14 +85,16 @@ function shipFacts() {
   const ship = options.ships.find(s => s.id === $('ship').value);
   if (!ship) {$('ship-facts').textContent = 'No matching ship. Try another name.'; return;}
   const m = options.market.ships[ship.id.toLowerCase()] || {};
-  $('ship-facts').textContent = `${ship.role || 'Role unknown'} · ${m.hangar ? m.hangar + ' hangar class' : 'Hangar fit unknown'} · ${m.usd ? '$' + number(m.usd) + ' reference' : 'USD price unknown'} · ${m.auec ? number(m.auec) + ' aUEC' : 'No recorded shop price'}`;
+  $('ship-facts').textContent = `${ship.role || 'Role unknown'} · ${ship.size ? 'S'+ship.size : 'Size unknown'} · ${m.hangar ? m.hangar + ' hangar class' : 'Hangar fit unknown'} · ${m.usd ? '$' + number(m.usd) + ' reference' : 'USD price unknown'} · ${m.auec ? number(m.auec) + ' aUEC purchase · ' + (m.price_source || m.source || 'source unknown') : 'Purchase price unknown'} · ${m.rental_auec_per_day ? number(m.rental_auec_per_day) + ' aUEC / day rental' : 'Rental price unknown'}`;
 }
 function readRequest() {
   const numeric = id => $(id).value === '' ? null : Number($(id).value);
   const quick = $('depth').value === 'quick';
   return {revision:options.data.revision, guided:true, activity:$('activity').value, min_cargo:numeric('min-cargo') || 0,
     scope:scope(), ship:$('ship').value, role:$('role').value, goal:$('goal').value,
-    max_crew:numeric('crew'), include_variants:$('include-variants').checked, max_usd:$('budget-currency').value==='usd' ? numeric('budget') : null,
+    max_crew:numeric('crew'), ship_size:scope()==='class' ? $('ship-size').value || null : null,
+    include_unknown_prices:$('include-unknown-prices').checked,
+    include_variants:$('include-variants').checked, max_usd:$('budget-currency').value==='usd' ? numeric('budget') : null,
     max_auec:$('budget-currency').value==='auec' ? numeric('budget') : null,
     require_ingame:$('ingame').checked, hangar:$('hangar').value || null,
     search:{equipment_mode:$('equipment-mode').value === 'shop' && !options.equipment.downloaded_at ? 'stock' : $('equipment-mode').value,
@@ -178,6 +181,10 @@ function fittedSystemsHTML(build) {
   return `${shields ? `<details class="fit-details"><summary>Active shields & spares</summary><p>Active: ${shieldRows(shields.active)}.</p><p>Spare: ${shieldRows(shields.spares)}.</p><p>${escapeHTML(shields.selection)} ${shields.hp_basis === 'all_fitted' ? 'HP follows Erkul and includes all fitted generators. Export ShieldHp includes active generators only; that source disagreement is retained.' : 'Shield HP uses the calculation saved with this build; see its model assumptions.'}</p></details>` : ''}
     ${turrets.length ? `<details class="fit-details"><summary>Pilot-controllable turrets · control unverified</summary>${turrets.map(t=>`<p>${escapeHTML(t.name)} (${escapeHTML(t.port)}) · ${t.guns.length} guns · ${number(t.export_burst_dps,1)} export nominal burst DPS.</p>`).join('')}<p>The export establishes bridge control, not firing from the pilot seat. These stock turrets are excluded from pilot scores and power allocation; their export totals have no capacitor or timing calibration.</p></details>` : ''}`;
 }
+function shipMarketHTML(market, downloaded) {
+  const rows = (offers, mode) => offers.map(p=>`<tr><td>${mode}</td><td>${escapeHTML(p.name)}</td><td>${number(p.price)}${mode==='Rental'?' / day':''}</td><td>${escapeHTML(p.source || market.price_source || market.source || 'unknown')} · patch ${escapeHTML(p.game_version || 'unknown')} · ${escapeHTML(reportDate(p.updated_at))}</td></tr>`).join('');
+  return `<details class="fit-details ship-prices"><summary>Ship purchase & rental reports</summary><p>Purchase budget checks use the lowest recorded purchase price. Rentals are informational; rental equipment restrictions are not modeled. Unknown prices are not free. Reports may be older than this build and do not guarantee live stock.</p><div class="table-wrap"><table><thead><tr><th>Use</th><th>Seller</th><th>aUEC</th><th>Source · patch · report date</th></tr></thead><tbody>${rows(market.locations || [],'Purchase')}${rows(market.rental_locations || [],'Rental')}</tbody></table></div><p>${market.auec ? '' : 'Purchase price unknown. '}${market.rental_auec_per_day ? '' : 'Rental price unknown. '}Pledge reference and dock class: FleetYards, updated ${escapeHTML(reportDate(market.updated_at))}. Cache downloaded ${escapeHTML(reportDate(downloaded))}.</p>${market.uex_identity ? `<p>UEX: ${escapeHTML(market.uex_identity.name)} · ${escapeHTML(market.uex_identity.basis)}.</p>` : ''}</details>`;
+}
 function resultHTML(r, index, report) {
   const m = r.metrics, market = r.market || {}, cargoOnly = r.kind === 'ship';
   const scoreText = report.goal === 'custom' ? `${number(r.score*100,1)}` : report.goal === 'cargo' ? number(m.cargo_scu) : '';
@@ -186,24 +193,27 @@ function resultHTML(r, index, report) {
   const pips = r.power?.allocation || {};
   const loadout = (r.loadout || []).map(i => `<tr><td>${escapeHTML((i.path || [i.hardpoint]).map(p=>p.replace(/^hardpoint_/,'').replaceAll('_',' ')).join(' › '))}</td><td class="${i.changed?'changed':''}">${escapeHTML(i.name)}${i.changed?' · changed':''}</td><td>${escapeHTML(i.type)} · S${i.size ?? '?'}</td><td>${pips[i.port] ?? (i.type==='WeaponGun'?'Shared':'—')}</td></tr>`).join('');
   const price = market.usd ? '$'+number(market.usd)+' reference' : 'USD price unknown';
-  const auec = market.auec ? number(market.auec)+' aUEC' : 'No recorded in-game listing';
+  const auec = market.auec ? number(market.auec)+' aUEC purchase · '+escapeHTML(market.price_source || market.source || 'source unknown') : 'Purchase price unknown';
   const extraStats = [['duration_dps','Raw engagement damage','DPS'],['burst_dps','Burst damage','DPS'],['sustained_dps','Repeating damage¹','DPS'],['alpha','One gun volley, raw','damage'],['shield_regen','Shield regeneration','HP/s'],['scm_speed','SCM speed','m/s'],['roll','Roll','°/s'],['hull_hp','Total part HP','HP'],['armor_hp','Armor rating','HP']];
   return `<article class="panel fit-card"><div class="fit-top"><div><p class="eyebrow">FIT ${String(index+1).padStart(2,'0')} / ${index===0?'HIGHEST RANKED FOUND':'ALTERNATIVE'}</p><h3>${escapeHTML(r.ship.name)}</h3><div class="role">${escapeHTML(r.ship.role)} · ${cargoOnly?'Cargo comparison':'Optimized equipment · pilot guns'}</div></div>${scoreText?`<div class="fit-score"><strong>${scoreText}</strong><span>${scoreLabel}</span></div>`:''}</div>
-    <div class="price-strip"><span>${price}</span><span>${auec}</span><span>${market.hangar ? escapeHTML(market.hangar)+' hangar class' : 'Hangar fit unknown'}</span></div>
+    <div class="price-strip"><span>${r.ship.size ? 'S'+number(r.ship.size) : 'Size unknown'}</span><span>${price}</span><span>${auec}</span><span>${market.rental_auec_per_day ? number(market.rental_auec_per_day)+' aUEC / day rental' : 'Rental price unknown'}</span><span>${market.hangar ? escapeHTML(market.hangar)+' hangar class' : 'Hangar fit unknown'}</span></div>
+    ${r.budget_unknown?.length ? `<p class="note">Purchase budget not verified: ${escapeHTML(r.budget_unknown.join(' / '))} price unknown. Included by your optional filter.</p>` : ''}
+    ${shipMarketHTML(market,report.market_downloaded_at)}
     <div class="recommendation"><strong>${escapeHTML(r.alternative || 'Preference match')}</strong><p>${escapeHTML(r.explanation?.reason)}</p><p>Principal compromise: ${escapeHTML(r.explanation?.compromise)}</p><p>${escapeHTML(r.explanation?.acquisition)} Rated crew capacity: ${number(r.explanation?.crew.rated_capacity)}. Required crew / solo practicality: unknown.</p><p>${escapeHTML(r.explanation?.operating_assumptions)}</p>${r.stock_comparison?.unavailable_reason ? `<p>Stock comparison unavailable: ${escapeHTML(r.stock_comparison.unavailable_reason)}</p>` : ''}</div>
     <div class="metric-grid">${displayMetrics.map(d => metricHTML(m,d,baseline)).join('')}</div>
     ${referenceDamageHTML(r)}${missileHTML(r.missiles)}
     <details class="fit-details"><summary>Important limits on this recommendation</summary>${(r.explanation?.unknowns || []).map(s=>`<p>${escapeHTML(s)}</p>`).join('')}</details>
     ${cargoOnly ? '' : weaponReachHTML(r.weapons, report.request.search.min_range) + fittedSystemsHTML(r)}
     ${cargoOnly?'':`<details class="fit-details"><summary>Equipment & power allocation · ${Object.keys(r.swaps).length} changed ports</summary><p>Power: ${r.power.used} / ${r.power.available} pips · Cooling: ${number(r.cooling.demand,1)} / ${number(r.cooling.available,1)} modeled units. Priority percentages above are preferences, not these equipment pips.</p><div class="table-wrap"><table><thead><tr><th>Mount / port</th><th>Component</th><th>Type</th><th>Pips</th></tr></thead><tbody>${loadout}</tbody></table></div><div class="pip-list"><span class="pip-chip">Shared weapons: ${pips.weapons ?? 0} pips</span></div><p>Only supported powered components are listed. Other mounts stay stock. Choose this fit to see recorded sellers and report dates; listings are not live stock guarantees.</p></details><details class="fit-details"><summary>More stats & ranking breakdown</summary><div class="metric-grid">${extraStats.map(d=>metricHTML(m,d,baseline)).join('')}</div><p>¹ Repeating DPS before ballistic ammunition runs out. Engagement DPS accounts for the selected ${r.scenario.duration_seconds}-second duration. All damage assumes hits; distortion is reported separately in the saved build.</p>${r.priority_scores?`<div class="table-wrap"><table><thead><tr><th>Priority</th><th>Your weight</th><th>Stat score / 100</th><th>Points earned</th></tr></thead><tbody>${Object.entries(r.priority_scores).map(([k,v])=>`<tr><td>${definitions[k][0]}</td><td>${report.request.search.weights[k]}%</td><td>${number(v,1)}</td><td>${number(v*report.request.search.weights[k]/100,1)}</td></tr>`).join('')}</tbody></table></div>`:''}</details>`}
-    <details class="fit-details"><summary>Assumptions & source details</summary>${(r.assumptions || []).map(s=>`<p>${escapeHTML(s)}</p>`).join('')}<p>Hull and armor ratings do not predict damage to destruction. Hangar fit: ${escapeHTML(market.hangar_basis || 'Not known')} USD prices are reference values, not a current purchase offer. In-game prices are cached shop listings; check them in game before buying.</p><p>FleetYards record updated: ${escapeHTML(market.updated_at || 'unknown')}. Cache downloaded: ${escapeHTML(report.market_downloaded_at || 'not downloaded')}.</p>${(market.locations||[]).map(p=>`<p>${escapeHTML(p.name)} · ${number(p.price)} aUEC · ${escapeHTML(p.updated_at || 'date unknown')}</p>`).join('')}</details>
+    <details class="fit-details"><summary>Assumptions & source details</summary>${(r.assumptions || []).map(s=>`<p>${escapeHTML(s)}</p>`).join('')}<p>Hull and armor ratings do not predict damage to destruction. Hangar fit: ${escapeHTML(market.hangar_basis || 'Not known')} USD prices are reference values, not a current purchase offer. In-game prices are cached shop listings.</p></details>
     <div class="fit-actions"><span>${cargoOnly?'Exported cargo capacity':'Best found in a bounded search · experimental'}</span>${cargoOnly?'':`<button type="button" class="quiet" data-choose="${index}">Choose & explore this fit ↗</button>`}<button type="button" class="quiet" data-save="${index}">↓ Save ${cargoOnly?'ship':'build'}</button></div></article>`;
 }
 function showResults(report) {
   $('selected-fit').hidden = true;
   lastResult = report; $('export').hidden = false;
   const names = Object.entries(report.request.search.weights).filter(([,v])=>v).map(([k,v])=>`${definitions[k][0]} ${v}%`).join(' · ');
-  setStatus(`${report.results.length} fits · ${report.ships_eligible} eligible / ${report.ships_considered} considered${report.goal==='custom'?' · '+names:''}`);
+  const coverage = report.price_coverage;
+  setStatus(`${report.results.length} fits · ${report.ships_eligible} eligible / ${report.ships_considered} considered${report.goal==='custom'?' · '+names:''}${coverage ? ` · ${coverage.excluded_for_missing_budget_price} excluded for unknown purchase price · ${coverage.returned_with_unknown_budget_price} shown with budget unverified` : ''}`);
   $('results').innerHTML = report.results.length ? report.results.map((r,i)=>resultHTML(r,i,report)).join('') : '<div class="panel empty-state"><h3>No fit meets these limits.</h3><p>Try a wider budget, another class, or fewer constraints. See the exclusions below for specific reasons.</p></div>';
   $('exclusions').hidden = !report.skipped.length;
   $('exclusions').querySelector('summary').textContent = `${report.skipped.length} ships excluded · see why`;
@@ -213,9 +223,9 @@ async function loadOptions(initial = false) {
   options = await api('/api/options');
   $('equipment-cache').textContent = options.equipment.downloaded_at ? `${options.equipment.count} components with recorded sellers · downloaded ${options.equipment.downloaded_at.slice(0,10)}. Individual reports may be older.` : 'No shop reports yet: recorded-seller mode currently searches stock only. Refresh reports or choose unrestricted theorycrafting.';
   $('game-version').textContent = options.data.game_version;
-  const matched = options.ships.filter(s=>options.market.ships[s.id.toLowerCase()]).length;
-  $('coverage').textContent = `${options.ships.length} ships · ${matched} matched price / size records`;
-  $('source-info').textContent = `Game data: ${options.data.source} · Prices / dock classes: FleetYards · Market cache: ${options.market.downloaded_at?.slice(0,10) || 'not downloaded'}`;
+  const markets = options.ships.map(s=>options.market.ships[s.id.toLowerCase()] || {});
+  $('coverage').textContent = `${options.ships.length} ships · ${markets.filter(m=>m.auec>0).length} purchase prices · ${markets.filter(m=>m.rental_auec_per_day>0).length} rental prices`;
+  $('source-info').textContent = `Game data: ${options.data.source} · Purchases / daily rentals: UEX · Pledge / dock and labeled purchase fallback: FleetYards · Market cache: ${options.market.downloaded_at?.slice(0,10) || 'not downloaded'}`;
   if (initial) {
     $('goal').replaceChildren(...options.objectives.filter(o=>!['pve','pvp'].includes(o.id)).map(o=>new Option(o.name,o.id)));
     $('role').append(...options.roles.map(r=>new Option(r,r)));

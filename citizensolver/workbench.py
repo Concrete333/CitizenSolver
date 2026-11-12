@@ -6,7 +6,7 @@ from .engine import ModelError, required_number, ShipModel
 from .combat import missile_inventory
 from .catalogue import walk_ports, kind
 from .ship_roster import exclusion as roster_exclusion
-from .market import limits, exclusion
+from .market import BANDS, limits, exclusion, missing_budget_prices
 from .equipment import annotate_equipment
 
 OBJECTIVES = [
@@ -110,7 +110,7 @@ def shortlist(ranked, limit, goal='balanced', weights=None, currency='auec'):
             gap = (best['score'] - candidate['score']) / abs(best['score']) * 100 if best['score'] else 0
             candidate['alternative'] = trade(candidate) + f'; preference score {gap:.1f}% below best'
             chosen.append(candidate)
-    return chosen[:limit]
+    return sorted(chosen, key=lambda r: r['score'], reverse=True)[:limit]
 
 
 def search_workbench(catalogue, body, progress=lambda *args: None, market=None, component_market=None):
@@ -148,13 +148,22 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
         ships = [catalogue.ships[s["id"]] for s in catalogue.list_ships(body.get("role") or None)
                  if crew is None or isinstance(s["crew"], (int, float)) and s["crew"] <= crew]
     results, skipped, reports = [], [], []
+    price_exclusions = 0
     considered = len(ships)
     eligible = []
     for ship in ships:
         record = market["ships"].get(ship["ClassName"].casefold(), {})
-        reason = (roster_exclusion(catalogue, ship, record, body.get('include_variants', False))
+        size_band = body.get('ship_size')
+        if size_band and ship.get('Size') not in BANDS[size_band]:
+            reason = 'Ship size unknown' if ship.get('Size') is None else 'Outside selected ship size band'
+        else:
+            reason = None
+        reason = reason or (roster_exclusion(catalogue, ship, record, body.get('include_variants', False))
                   if scope == 'class' else None)
-        reason = reason or exclusion(record, body)
+        if not reason:
+            reason = exclusion(record, body)
+            if reason and reason.startswith('No recorded ') and reason.endswith(' price'):
+                price_exclusions += 1
         if not reason and hauling and (not isinstance(ship.get('Cargo'), (int, float)) or ship['Cargo'] <= 0):
             reason = 'Hauling requires positive known cargo-grid capacity'
         if not reason and cargo_min and (ship.get('Cargo') is None or ship['Cargo'] < cargo_min):
@@ -209,12 +218,18 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
     progress(len(ships), len(ships), "Finished")
     for result in results:
         result["market"] = market["ships"].get(result["ship"]["id"].casefold(), {})
+        result['ship']['size'] = catalogue.ships[result['ship']['id']].get('Size')
+        result['budget_unknown'] = missing_budget_prices(result['market'], body)
         annotate_equipment(result, catalogue, component_market or {})
         explain(result, catalogue.ships[result['ship']['id']], body)
+        if result['budget_unknown']:
+            result['explanation']['unknowns'].append('Budget cannot be checked: no recorded ' + ' / '.join(result['budget_unknown']) + ' purchase price.')
     results.sort(key=lambda r: r["score"], reverse=True)
     selected = shortlist(results, min(3, request.limit), goal, request.weights,
                          'usd' if body.get('max_usd') is not None else 'auec') if body.get('guided') else results[:request.limit]
     return {"scope": scope, "goal": goal, "results": selected, "baseline": baseline,
             "request": body, "ships_considered": considered, "ships_eligible": len(ships), "skipped": skipped, "searches": reports,
             "market_downloaded_at": market.get("downloaded_at"),
+            "price_coverage": {"excluded_for_missing_budget_price": price_exclusions,
+                               "returned_with_unknown_budget_price": sum(bool(r['budget_unknown']) for r in selected)},
             "data": catalogue.manifest, "globally_optimal": False if goal != "cargo" else None}

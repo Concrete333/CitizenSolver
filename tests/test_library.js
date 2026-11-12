@@ -5,7 +5,7 @@ const memory=new Map();
 const storage={getItem:key=>memory.get(key) ?? null,setItem:(key,value)=>memory.set(key,value)};
 const result={ship:{id:'EXACT_VARIANT'},data:{revision:'old',game_version:'4.10.2-LIVE.1'},model_version:'v1',
   equipment:{p0:'laser',p1:'fixed'},power:{allocation:{weapons:1}},metrics:{duration_dps:20},scenario:{duration_seconds:120}};
-const request={search:{locks:{p0:'laser'},weights:{firepower:100}},min_cargo:6,available_crew:1};
+const request={search:{locks:{p0:'laser'},weights:{firepower:100}},min_cargo:6,max_crew:2,ship_size:'small',include_unknown_prices:true};
 const entry=lib.create('My ship',result,request,{p0:'laser'},{duration:60,hit_fraction:.5},'first');
 lib.save(storage,entry); result.metrics.duration_dps=999;
 assert.equal(lib.read(storage)[0].result.metrics.duration_dps,20);
