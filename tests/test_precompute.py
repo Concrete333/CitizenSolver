@@ -1,4 +1,5 @@
 import copy
+import gzip
 import json
 from pathlib import Path
 import shutil
@@ -66,7 +67,7 @@ class Precompute(unittest.TestCase):
         original = identity(self.catalogue, self.market, self.equipment)
         with patch('citizensolver.precompute.MODEL_VERSION', 'new-model'):
             self.assertNotEqual(identity(self.catalogue, self.market, self.equipment), original)
-        for value, key in [(self.market,'downloaded_at'), (self.equipment,'downloaded_at'), (self.catalogue.manifest,'revision')]:
+        for value, key in [(self.catalogue.manifest,'revision')]:
             previous = value.get(key)
             value[key] = 'changed'
             self.assertFalse(descriptor(self.catalogue, self.market, self.equipment, self.root)['ready'])
@@ -80,6 +81,71 @@ class Precompute(unittest.TestCase):
         self.assertEqual(options['model_version'], MODEL_VERSION)
         self.assertTrue((site / options['precomputed']['url'].lstrip('/')).exists())
         self.assertTrue((site / 'ranking.js').exists())
+
+    def test_price_refresh_reuses_fits_and_updates_prices_and_routes(self):
+        self.catalogue.items['quiet']['UUID'] = 'quiet-uuid'
+        self.equipment['items']['quiet-uuid'] = {'offers': [{'price': 20, 'shop': 'Test shop'}]}
+        index, _ = self.compile()
+        files = {p.name: p.read_bytes() for p in (self.root/'precomputed'/index['generation']).glob('*.json') if p.name != 'index.json'}
+        self.market['downloaded_at'] = self.equipment['downloaded_at'] = '2026-11-14'
+        self.market['ships']['test_ship']['auec'] = 2500
+        self.equipment['items']['quiet-uuid']['offers'][0]['price'] = 40
+        self.assertEqual(identity(self.catalogue, self.market, self.equipment), index['generation'])
+        with patch('citizensolver.precompute.optimize', side_effect=AssertionError('Prices must not solve')):
+            refreshed, _ = self.compile()
+        self.assertEqual(refreshed['market']['ships']['test_ship']['auec'], 2500)
+        self.assertEqual(refreshed['component_prices']['quiet'][0]['price'], 40)
+        self.assertNotEqual(refreshed['market_version'], index['market_version'])
+        for name, content in files.items():
+            self.assertEqual((self.root/'precomputed'/index['generation']/name).read_bytes(), content)
+
+    def test_seller_change_keeps_previous_ready_and_prunes_only_after_completion(self):
+        self.catalogue.items['quiet']['UUID'] = 'quiet-uuid'
+        index, _ = self.compile()
+        self.equipment['items']['quiet-uuid'] = {'offers': [{'price': 20, 'shop': 'Test shop'}]}
+        wanted = identity(self.catalogue, self.market, self.equipment)
+        self.assertNotEqual(wanted, index['generation'])
+        ready = descriptor(self.catalogue, self.market, self.equipment, self.root)
+        self.assertTrue(ready['ready'])
+        self.assertTrue(ready['updating'])
+        self.assertEqual(ready['generation'], index['generation'])
+        with patch('citizensolver.precompute.build_ship', side_effect=OSError('interrupted')), self.assertRaises(OSError):
+            self.compile()
+        self.assertTrue(descriptor(self.catalogue,self.market,self.equipment,self.root)['ready'])
+        second, _ = self.compile()
+        abandoned = self.root/'precomputed'/('f'*64)
+        abandoned.mkdir(); (abandoned/'partial.json').write_text('{}')
+        self.equipment['items'].clear()
+        self.catalogue.reviewed_ships['TEST_Ship']['evidence'] = 'Updated review'
+        third, _ = self.compile()
+        remaining = {p.name for p in (self.root/'precomputed').iterdir() if p.is_dir()}
+        self.assertEqual(remaining, {second['generation'], third['generation']})
+
+    def test_startup_maintenance_refreshes_stale_reports_without_solving(self):
+        index, _ = self.compile()
+        market, equipment = copy.deepcopy(self.market), copy.deepcopy(self.equipment)
+        market['downloaded_at'] = equipment['downloaded_at'] = '2026-11-15'
+        market['ships']['test_ship']['auec'] = 1900
+        finished, published = Event(), []
+        def prepare(*args, **kwargs):
+            try:
+                published.append(compile_catalogue(*args, **kwargs))
+            finally:
+                finished.set()
+        with patch('citizensolver.server.check_updates', return_value={'message':'Offline check'}), \
+             patch('citizensolver.server.Catalogue', return_value=self.catalogue), \
+             patch('citizensolver.server.stale', return_value=True), \
+             patch('citizensolver.server.sync_market', return_value=market), \
+             patch('citizensolver.server.sync_equipment', return_value=equipment), \
+             patch('citizensolver.server.compile_catalogue', side_effect=prepare), \
+             patch('citizensolver.precompute.optimize', side_effect=AssertionError('Startup must reuse fits')):
+            preview = handler(self.catalogue, self.market, self.root, automatic_updates=True)
+            try:
+                self.assertTrue(finished.wait(5))
+            finally:
+                preview.stop_maintenance.set()
+        self.assertEqual(published[0]['generation'], index['generation'])
+        self.assertEqual(published[0]['market']['ships']['test_ship']['auec'], 1900)
 
     def test_static_routes_need_no_solver_and_reject_paths_outside_catalogue(self):
         index, _ = self.compile()
@@ -95,6 +161,15 @@ class Precompute(unittest.TestCase):
                 with self.assertRaises(HTTPError) as failed:
                     urlopen(base + '/precomputed/../manifest.json', timeout=5)
                 self.assertEqual(failed.exception.code, 404)
+                url = base + f"/precomputed/{index['generation']}/index.json"
+                with urlopen(Request(url, headers={'Accept-Encoding':'gzip'}), timeout=5) as response:
+                    self.assertEqual(response.headers['Content-Encoding'], 'gzip')
+                    self.assertEqual(json.loads(gzip.decompress(response.read()))['generation'], index['generation'])
+                    etag = response.headers['ETag']
+                    self.assertEqual(response.headers['Cache-Control'], 'no-cache')
+                with self.assertRaises(HTTPError) as cached:
+                    urlopen(Request(url, headers={'Accept-Encoding':'gzip','If-None-Match':etag}), timeout=5)
+                self.assertEqual(cached.exception.code, 304)
             release = Event()
             with patch('citizensolver.server.search_workbench', side_effect=lambda *a, **kw: release.wait(5)):
                 try:
@@ -127,7 +202,7 @@ class Precompute(unittest.TestCase):
         index, details = self.compile()
         base = {'scope':'class','goal':'custom','guided':True,'search':{'full_flight_power':True,'equipment_mode':'stock','weights':{'firepower':65,'shields':25,'handling':10},'limit':3}}
         requests = [{**base, 'goal':g['id']} for g in OBJECTIVES]
-        requests += [{**base, **f} for f in ({'max_auec':500}, {'max_auec':1500}, {'max_auec':1500,'include_unknown_prices':True}, {'ship_size':'medium'}, {'max_crew':1}, {'activity':'hauling','min_cargo':10}, {'hangar':'Small'}, {'require_ingame':True}, {'role':'medium fighter'}, {'role':'fighter'})]
+        requests += [{**base, **f} for f in ({'max_auec':500}, {'max_auec':1500}, {'max_auec':1500,'include_unknown_prices':True}, {'ship_size':'medium'}, {'max_crew':1}, {'activity':'hauling','min_cargo':10}, {'hangar':'Small'}, {'require_ingame':True}, {'role':'medium fighter'}, {'role':'fighter'}, {'role_first':True,'activity':'combat'}, {'role_first':True,'activity':'mining','goal':'catalogue'})]
         requests += [{**base,'scope':'ship','ship':'TEST_Ship','search':{**base['search'],**s}} for s in ({'min_range':3000},{'min_shield':999999},{'max_em':0},{'weights':{'cargo':100}},{'weights':{'hull':50,'armor':50}},{'equipment_mode':'best'})]
         cases = [{'body':body, 'expected':projection(reference_rank(self.catalogue,index,details,body,self.equipment))} for body in requests]
         result = subprocess.run(['node', str(Path(__file__).with_name('ranking_parity.js'))], input=json.dumps({'index':index,'details':details,'cases':cases}), text=True, encoding='utf-8', capture_output=True, timeout=30)

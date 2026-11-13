@@ -3,6 +3,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 import json
+import re
 from pathlib import Path
 import shutil
 import time
@@ -10,11 +11,11 @@ from tempfile import NamedTemporaryFile
 
 from .catalogue import DEFAULT_DATA
 from .engine import MODEL_VERSION, ModelError
-from .equipment import annotate_equipment
+from .equipment import annotate_equipment, offers_for
 from .market import HANGARS, BANDS
 from .optimizer import PRIORITIES, Search, optimize
 from .ship_roster import exclusion as roster_exclusion
-from .workbench import OBJECTIVES, ROADMAP, search_workbench
+from .workbench import OBJECTIVES, ROADMAP, ACTIVITIES, has_quantum_drive, search_workbench
 
 SCHEMA = 1
 RECIPES = [
@@ -22,6 +23,9 @@ RECIPES = [
     {'goal': 'custom', 'weights': {'firepower': 50, 'stealth': 50}},
     {'goal': 'custom', 'weights': {'handling': 75, 'firepower': 20, 'shields': 5}},
     {'goal': 'custom', 'weights': {'cargo': 40, 'shields': 20, 'speed': 20, 'handling': 20}},
+    {'goal': 'custom', 'weights': {'cargo': 65, 'shields': 15, 'speed': 15, 'handling': 5}},
+    {'goal': 'damage', 'min_range': 2500},
+    {'goal': 'stealth'}, {'goal': 'balanced'},
     *({'goal': goal} for goal in ('damage', 'burst', 'alpha', 'shields', 'shield_regen', 'handling', 'speed', 'scm_speed')),
 ]
 CONDITIONS = {'duration': 120, 'full_flight_power': True, 'allow_scatterguns': False,
@@ -34,7 +38,9 @@ def digest(value):
 
 def identity(catalogue, market, equipment, recipes=RECIPES):
     return digest({'schema': SCHEMA, 'revision': catalogue.manifest['revision'], 'model': MODEL_VERSION,
-                   'roster': catalogue.reviewed_ships, 'market': market, 'equipment': equipment,
+                   'roster': catalogue.reviewed_ships,
+                   'listed_components': sorted(k for k, item in catalogue.items.items() if offers_for(item, equipment)),
+                   'shops_available': bool(equipment.get('downloaded_at')),
                    'recipes': recipes, 'conditions': CONDITIONS, 'priorities': PRIORITIES})
 
 
@@ -55,18 +61,71 @@ def compact_write(path, value):
         temporary.unlink(missing_ok=True)
 
 
+def refresh_index(index, catalogue, market, equipment, directory):
+    """Prices are an overlay. Immutable ship files never need a solve or rewrite."""
+    version = digest([market, equipment, ACTIVITIES, OBJECTIVES, 'market-overlay-2'])
+    if index.get('market_version') == version:
+        return index
+    for entry in index['ships']:
+        ship = catalogue.ships[entry['ship']['id']]
+        record = market.get('ships', {}).get(ship['ClassName'].casefold(), {})
+        entry['roster_exclusions'] = [roster_exclusion(catalogue, ship, record, v) for v in (False, True)]
+        entry['quantum_drive'] = has_quantum_drive(ship)
+        if 'facts' not in entry:
+            report = search_workbench(catalogue, {'scope': 'ship', 'ship': ship['ClassName'], 'goal': 'catalogue'}, market=market)
+            entry['facts'] = report['results'][0] if report['results'] else None
+            if entry['facts']:
+                entry['facts'].pop('data', None)
+        # Upgrade an existing bank once, without recalculating any fit.
+        if any('changed_items' not in r for r in entry['candidates']):
+            detail = json.loads((directory / entry['file']).read_text(encoding='utf-8'))
+            for row in entry['candidates']:
+                row['changed_items'] = sorted({r['id'] for r in detail['builds'][row['id']].get('loadout', []) if r['changed']})
+        entry['combat_unavailable'] = ('No verified pilot guns with positive modeled damage' if entry['candidates'] and
+            all((r['metrics'].get('duration_dps') or 0) <= 0 for r in entry['candidates']) else None)
+    index.update(market=market, market_version=version, objectives=OBJECTIVES, activities=ACTIVITIES,
+                 equipment_downloaded_at=equipment.get('downloaded_at'),
+                 component_prices={k: offers_for(item, equipment) for k, item in catalogue.items.items() if offers_for(item, equipment)},
+                 equipment_source={k: v for k, v in equipment.items() if k != 'items'})
+    compact_write(directory / 'index.json', index)
+    return index
+
+
 def descriptor(catalogue, market, equipment, folder=DEFAULT_DATA):
-    generation = identity(catalogue, market, equipment)
-    ready = (Path(folder) / 'precomputed' / generation / 'index.json').is_file()
-    return {'generation': generation, 'ready': ready,
-            'url': f'/precomputed/{generation}/index.json' if ready else None,
+    wanted = identity(catalogue, market, equipment)
+    root = Path(folder) / 'precomputed'
+    paths = sorted(root.glob('*/index.json'), key=lambda p: (p.parent.name == wanted, p.stat().st_mtime), reverse=True)
+    for path in paths:
+        index = json.loads(path.read_text(encoding='utf-8'))
+        # Never silently rank an old snapshot/model using current metadata.
+        if index['data']['revision'] != catalogue.manifest['revision'] or index['model_version'] != MODEL_VERSION:
+            continue
+        index = refresh_index(index, catalogue, market, equipment, path.parent)
+        generation = index['generation']
+        return {'generation': generation, 'ready': True, 'updating': generation != wanted,
+                'version': index['market_version'], 'url': f'/precomputed/{generation}/index.json?v={index["market_version"]}',
+                'conditions': index['conditions'], 'scope': index['scope']}
+    return {'generation': wanted, 'ready': False, 'url': None,
             'conditions': CONDITIONS, 'scope': 'Finite saved candidates; same scores, no global optimum.'}
+
+
+def prune_generations(folder, current):
+    """Only completed publication permits cleanup; retain one prior complete bank."""
+    root = (Path(folder) / 'precomputed').resolve()
+    directories = [p for p in root.iterdir() if p.is_dir() and not p.is_symlink()
+                   and re.fullmatch('[0-9a-f]{64}', p.name) and p.resolve().parent == root]
+    previous = sorted((p for p in directories if p.name != current and (p / 'index.json').is_file()),
+                      key=lambda p: (p / 'index.json').stat().st_mtime, reverse=True)
+    keep = {current, *(p.name for p in previous[:1])}
+    for path in directories:
+        if path.name not in keep:
+            shutil.rmtree(path)
 
 
 def options_payload(catalogue, market, equipment, precomputed, *, local_api=True, updates=None):
     ships = catalogue.list_ships()
     return {'ships': ships, 'roles': sorted({s['role'] for s in ships if s['role']}),
-            'objectives': OBJECTIVES, 'roadmap': ROADMAP, 'hangars': HANGARS,
+            'objectives': OBJECTIVES, 'activities': ACTIVITIES, 'roadmap': ROADMAP, 'hangars': HANGARS,
             'data': catalogue.manifest, 'model_version': MODEL_VERSION, 'market': market,
             'equipment': {'downloaded_at': equipment.get('downloaded_at'), 'count': len(equipment.get('items', {}))},
             'precomputed': precomputed, 'local_api': local_api, 'updates': updates or {}}
@@ -86,6 +145,7 @@ def build_ship(catalogue, ship, market, equipment, recipes=RECIPES):
             annotate_equipment(result, catalogue, equipment)
             builds[key] = result
             rows[key] = {'id': key, 'metrics': result['metrics'], 'modes': [],
+                         'changed_items': sorted({r['id'] for r in result.get('loadout', []) if r['changed']}),
                          'scatterguns': any(w['pellets_per_shot'] > 1 for w in result['weapons']),
                          'metric_key': digest({k: round(v, 6) if v is not None else None for k, v in result['metrics'].items()})}
         if mode not in rows[key]['modes']:
@@ -133,7 +193,23 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
     destination = Path(folder) / 'precomputed' / generation
     index_path = destination / 'index.json'
     if index_path.exists():
-        return json.loads(index_path.read_text(encoding='utf-8'))
+        index = refresh_index(json.loads(index_path.read_text(encoding='utf-8')), catalogue, market, equipment, destination)
+        prune_generations(folder, generation)
+        return index
+    # Make the previous complete bank usable while this generation is prepared.
+    descriptor(catalogue, market, equipment, folder)
+    reusable = None
+    for previous in destination.parent.glob('*/index.json'):
+        old = json.loads(previous.read_text(encoding='utf-8'))
+        if (old['data']['revision'] != catalogue.manifest['revision'] or old['model_version'] != MODEL_VERSION
+                or old['conditions'] != CONDITIONS or not all(r in recipes for r in old['recipes'])):
+            continue
+        legacy = digest({'schema': SCHEMA, 'revision': catalogue.manifest['revision'], 'model': MODEL_VERSION,
+                         'roster': catalogue.reviewed_ships, 'market': market, 'equipment': equipment,
+                         'recipes': old['recipes'], 'conditions': CONDITIONS, 'priorities': PRIORITIES})
+        if old['generation'] in {legacy, identity(catalogue, market, equipment, old['recipes'])}:
+            reusable = (previous.parent, old)
+            break
     entries = []
     ships = catalogue.list_ships()
     for i, row in enumerate(ships):
@@ -149,8 +225,21 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
             if detail.get('generation') != generation or detail.get('ship') != row['id']:
                 raise ValueError('Precomputed ship identity differs; incomplete generation not activated')
         else:
-            detail = {'generation': generation, 'ship': row['id'],
-                      **build_ship(catalogue, ship, market, equipment, recipes)}
+            missing = [r for r in recipes if not reusable or r not in reusable[1]['recipes']]
+            detail = build_ship(catalogue, ship, market, equipment, missing)
+            if reusable:
+                old = json.loads((reusable[0] / filename).read_text(encoding='utf-8'))
+                detail['builds'] = {**old['builds'], **detail['builds']}
+                rows = {r['id']: r for r in old['candidates']}
+                for candidate in detail['candidates']:
+                    if candidate['id'] in rows:
+                        candidate['modes'] = list(dict.fromkeys(rows[candidate['id']]['modes'] + candidate['modes']))
+                    rows[candidate['id']] = candidate
+                detail['candidates'] = list(rows.values())
+                for mode in ('stock', 'shop', 'best'):
+                    if any(mode in r['modes'] for r in detail['candidates']):
+                        detail['errors'].pop(mode, None)
+            detail.update(generation=generation, ship=row['id'])
             compact_write(path, detail)
         record = market.get('ships', {}).get(row['id'].casefold(), {})
         entries.append({'ship': {**row, 'cargo': ship.get('Cargo')}, 'file': filename,
@@ -162,7 +251,8 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
              'priorities': PRIORITIES, 'objectives': OBJECTIVES, 'hangars': HANGARS, 'size_bands': BANDS,
              'market': market, 'equipment_downloaded_at': equipment.get('downloaded_at'), 'ships': entries,
              'scope': 'Ranked among finite precomputed builds; constraints may require a custom local search.'}
-    compact_write(index_path, index)
+    index = refresh_index(index, catalogue, market, equipment, destination)
+    prune_generations(folder, generation)
     progress(len(ships), len(ships), 'Build catalogue ready')
     return index
 
@@ -182,5 +272,7 @@ def export_site(catalogue, market, equipment, index, folder, destination):
     for name in ['index.json', *(s['file'] for s in index['ships'])]:
         shutil.copyfile(source / name, target / name)
     compact_write(destination / 'options.json', options_payload(catalogue, market, equipment,
-        {'generation': generation, 'ready': True, 'url': f'/precomputed/{generation}/index.json', 'conditions': CONDITIONS},
+        {'generation': generation, 'ready': True, 'version': index['market_version'],
+         'url': f'/precomputed/{generation}/index.json', 'conditions': CONDITIONS},
         local_api=False, updates={'message': 'Local static preview. Custom editing and live refresh require the local workbench.'}))
+    prune_generations(destination, generation)

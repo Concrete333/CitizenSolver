@@ -101,7 +101,7 @@ class Workbench(unittest.TestCase):
         base = f"http://127.0.0.1:{server.server_port}"
         try:
             with urlopen(base + "/") as response:
-                self.assertIn(b'Find my fits', response.read())
+                self.assertIn(b'Show ships', response.read())
                 self.assertIn("img-src 'self' https://api.fleetyards.net https://storage.fltyrd.net;",response.headers['Content-Security-Policy'])
             with urlopen(base + '/ship-ui.js') as response:
                 self.assertIn(b'cardHTML',response.read())

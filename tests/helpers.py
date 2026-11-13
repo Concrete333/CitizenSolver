@@ -44,6 +44,7 @@ def fixture(folder):
               "Type": i["Type"], "Editable": True, "MinSize": 1, "MaxSize": 1,
               "CompatibleTypes": [{"Type": i["Type"].split('.')[0]}], "Path": [f"slot{n}"]}
              for n, i in enumerate(fitted)]
+    ports.append({'ClassName': 'quantum', 'Type': 'QuantumDrive.UNDEFINED', 'PortId': 'quantum', 'Editable': False})
     ship = {"ClassName": "TEST_Ship", "Name": "Test Ship", "Role": "Medium Fighter", "IsSpaceship": True,
             "Crew": 1, "Loadout": ports, "PowerPools": {"WeaponGun": {"Size": 4}, "Shield": {"Size": 2}},
             "ShieldHp": 1000, "Power": {"GenerationSegments": 12},

@@ -260,7 +260,23 @@ def optimize(catalogue, ship, request=None, component_market=None):
         if exhausted:
             break
         completed_passes += 1
-    feasible = [s for s in archive.values() if s["feasible"] and meets(s["metrics"], request)]
+    selected, best_damage = select_results(archive.values(), request, lambda state: model.evaluate(
+        state["swaps"], profile=state["profile"], duration=request.duration, full_flight_power=request.full_flight_power))
+    return {"request": asdict(request), "baseline": baseline, "baseline_unavailable": baseline_unavailable, "results": selected,
+            "search": {"algorithm": "deterministic beam, grouped then individual slots; three power profiles",
+                       "globally_optimal": False, "evaluations": len(archive),
+                       "completed_passes": completed_passes, "evaluation_limit_reached": exhausted,
+                       "seconds": time.monotonic() - started,
+                       "best_feasible_reference_duration_dps_found": best_damage,
+                       "scattergun_policy": "Allowed: all pellets assumed to hit" if request.allow_scatterguns else "Excluded from automatic replacements; explicit locks are honored",
+                       "excluded_components": errors,
+                       "scope": "Installed pilot guns, shields, power plants, coolers, radar and flight blades. Verified mount configuration is retained; other equipment stays stock."},
+            "message": "Candidates found" if selected else "No modeled feasible build satisfies the constraints, scattergun policy and required reference damage"}
+
+
+def select_results(states, request, evaluate):
+    """Shared final candidate selection for live searches and bank parity checks."""
+    feasible = [s for s in states if s["feasible"] and meets(s["metrics"], request)]
     if request.goal == "custom":
         feasible = [s for s in feasible if known_priorities(s["metrics"], request.weights)]
     required = {"handling": "maneuverability_score", "pvp": "maneuverability_score", "speed": "max_speed", "scm_speed": "scm_speed", "stealth": "signature", "balanced": "signature"}.get(request.goal)
@@ -278,9 +294,9 @@ def optimize(catalogue, ship, request=None, component_market=None):
     seen_results = set()
     seen_metrics = set()
     for state in ranked:
-        result = model.evaluate(state["swaps"], profile=state["profile"], duration=request.duration, full_flight_power=request.full_flight_power)
+        result = evaluate(state)
         # Profiles producing identical equipment and pips are the same build.
-        identity = (state["key"][0], tuple(sorted(result["power"]["allocation"].items())))
+        identity = (tuple(sorted(result["equipment"].items())), tuple(sorted(result["power"]["allocation"].items())))
         # Stat-identical alternatives obscure the trade-offs; keep one exact fit.
         metric_identity = tuple((k, round(v, 6) if v is not None else None) for k, v in sorted(result["metrics"].items()))
         if identity in seen_results or metric_identity in seen_metrics:
@@ -294,16 +310,7 @@ def optimize(catalogue, ship, request=None, component_market=None):
         selected.append(result)
         if len(selected) == request.limit:
             break
-    return {"request": asdict(request), "baseline": baseline, "baseline_unavailable": baseline_unavailable, "results": selected,
-            "search": {"algorithm": "deterministic beam, grouped then individual slots; three power profiles",
-                       "globally_optimal": False, "evaluations": len(archive),
-                       "completed_passes": completed_passes, "evaluation_limit_reached": exhausted,
-                       "seconds": time.monotonic() - started,
-                       "best_feasible_reference_duration_dps_found": best_damage,
-                       "scattergun_policy": "Allowed: all pellets assumed to hit" if request.allow_scatterguns else "Excluded from automatic replacements; explicit locks are honored",
-                       "excluded_components": errors,
-                       "scope": "Installed pilot guns, shields, power plants, coolers, radar and flight blades. Verified mount configuration is retained; other equipment stays stock."},
-            "message": "Candidates found" if selected else "No modeled feasible build satisfies the constraints, scattergun policy and required reference damage"}
+    return selected, best_damage
 
 
 def compare(catalogue, role="Medium Fighter", request=None, ship_ids=None):

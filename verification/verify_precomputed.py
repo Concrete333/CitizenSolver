@@ -19,7 +19,7 @@ from citizensolver.workbench import OBJECTIVES
 from tests.precomputed_oracle import reference_rank, projection
 
 
-def main():
+def main(receipt_name='precompute-verified-2026-11-13.json'):
     started = time.monotonic()
     c, market, equipment = Catalogue(), read_market(), read_equipment()
     directory = Path(DEFAULT_DATA) / 'precomputed' / identity(c, market, equipment)
@@ -75,10 +75,13 @@ def main():
         'index_bytes':(directory/'index.json').stat().st_size,
         'detail_bytes':sum((directory/e['file']).stat().st_size for e in index['ships']),
         'seconds':time.monotonic()-started}
-    Path(__file__).with_name('precompute-verified-2026-11-13.json').write_text(json.dumps(receipt,indent=2),encoding='utf-8')
+    Path(__file__).with_name(receipt_name).write_text(json.dumps(receipt,indent=2),encoding='utf-8')
     print(json.dumps({**receipt,'parity':{'cases':parity['cases'],'median_ms':statistics.median(parity['ranking_ms']),
                                        'max_ms':max(parity['ranking_ms'])}},indent=2),flush=True)
 
 
 if __name__ == '__main__':
-    main()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--receipt', default='precompute-verified-2026-11-13.json')
+    main(parser.parse_args().receipt)

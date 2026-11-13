@@ -18,16 +18,15 @@ const presets = {
   pvp: {weights: {handling:75, firepower:20, shields:5}, text:'Handling dominates this starting point. Adjust for your flying style.'},
   cargo: {weights: {cargo:65, shields:15, speed:15, handling:5}, text:'Capacity first, then survivability and travel speed. Route profit is not modeled.'},
 };
-let options, lastResult, busy = false, weights = makeWeights(presets.pve.weights);
+let options, lastResult, busy = false, guidedView = true, weights = makeWeights(presets.pve.weights);
+const compareShips = [];
 function makeWeights(values) { return Object.fromEntries(Object.keys(definitions).map(k => [k, values[k] || 0])); }
 function scope() {return document.querySelector('input[name="scope"]:checked').value;}
 function setStatus(text, kind = '') {$('search-status').textContent = text; $('search-status').className = 'status ' + kind;}
 function markDirty() {if (lastResult && !busy) setStatus('Settings changed. Find my fits again to update the results below.', 'dirty');}
 async function api(path, body) {
   const response = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
-  const value = await response.json();
-  if (!response.ok) throw new Error(value.error || 'Request failed');
-  return value;
+  return ShipUI.responseJSON(response);
 }
 function renderPriorityControls() {
   $('priorities').innerHTML = Object.entries(definitions).map(([key, [name, hint]]) => `<div class="priority"><label for="weight-${key}"><span class="stat-name">${name}</span><output id="value-${key}" for="weight-${key}"></output></label><input id="weight-${key}" data-weight="${key}" type="range" min="0" max="100" step="1" aria-label="${name} priority"><small>${hint}</small></div>`).join('');
@@ -64,7 +63,18 @@ function updateGoal() {
 }
 function updateScope() {
   $('ship-fields').hidden = scope() !== 'ship'; $('class-fields').hidden = scope() !== 'class';
+  const guided=guidedView && scope()==='class';
+  $('guided-start').hidden=!guided;
+  $('upgrade-controls').hidden=guided;
+  $('browse-filters').hidden=scope()==='ship';
+  document.querySelector('.priority-panel').hidden=guided;
+  $('setup-heading').textContent=guided?'Find your next ship':scope()==='ship'?'Improve your ship':'Advanced search';
+  $('results-heading').textContent=guided?'Ships with stock equipment':'Builds to compare';
+  $('guided-view').setAttribute('aria-pressed',String(guided));
+  $('advanced-view').setAttribute('aria-pressed',String(!guided));
+  for(const id of ['solve','solve-priorities']) $(id).innerHTML=busy?'Searching… <span>◌</span>':guided?'Show ships <span>↗</span>':'Find fits <span>↗</span>';
   updateGoal();
+  applyCapabilities();
 }
 function shipOptions() {
   const selected = $('ship').value;
@@ -90,7 +100,11 @@ function shipFacts() {
 function readRequest() {
   const numeric = id => $(id).value === '' ? null : Number($(id).value);
   const quick = $('depth').value !== 'deep';
-  return {revision:options.data.revision, guided:true, activity:$('activity').value, min_cargo:numeric('min-cargo') || 0,
+  if(guidedView && scope()==='class') return ShipUI.guidedRequest(options,$('activity').value,{
+    max_crew:numeric('crew'),ship_size:$('ship-size').value || null,
+    max_auec:$('budget-currency').value==='auec'?numeric('budget'):null,
+    max_usd:$('budget-currency').value==='usd'?numeric('budget'):null});
+  return {revision:options.data.revision, guided:false, activity:'custom', min_cargo:numeric('min-cargo') || 0,
     scope:scope(), ship:$('ship').value, role:$('role').value, goal:$('goal').value,
     max_crew:numeric('crew'), ship_size:scope()==='class' ? $('ship-size').value || null : null,
     include_unknown_prices:$('include-unknown-prices').checked,
@@ -101,7 +115,7 @@ function readRequest() {
       full_flight_power:$('full-flight').checked, allow_scatterguns:$('allow-scatterguns').checked, weights:{...weights}, duration:$('goal').value === 'cargo' ? 120 : numeric('duration'), damage_floor:Number($('retention').value)/100,
       min_shield:$('goal').value === 'cargo' ? 0 : numeric('min-shield') || 0,
       min_range:$('goal').value === 'cargo' ? 0 : numeric('min-range') || 0,
-      beam:quick ? 3 : 6, passes:quick ? 1 : 2, max_evaluations:quick ? 3000 : 15000, limit:3}};
+      beam:quick ? 3 : 6, passes:quick ? 1 : 2, max_evaluations:quick ? 3000 : 15000, limit:5}};
 }
 function setBusy(value) {
   busy = value;
@@ -113,7 +127,7 @@ function setBusy(value) {
   if (!value && typeof buildHistory !== 'undefined') {
     const undo=document.querySelector('[data-editor-action="undo"]'); if(undo) undo.disabled=!buildHistory.length;
   }
-  updateGoal();
+  updateScope();
   applyCapabilities();
 }
 function applyCapabilities() {
@@ -121,17 +135,30 @@ function applyCapabilities() {
   const local=options.local_api!==false;
   for(const id of ['refresh-market','refresh-equipment','check-updates','prepare-builds']) $(id).hidden=!local;
   for(const option of $('depth').options) option.disabled=!local && option.value!=='precomputed';
-  if(!local) $('depth').value='precomputed';
+  if(!local) {
+    $('depth').value='precomputed'; $('duration').value='120'; $('min-range').value=''; $('min-shield').value='0';
+    $('full-flight').checked=true; $('allow-scatterguns').checked=false;
+  }
+  for(const id of ['duration','min-range','min-shield','allow-scatterguns','full-flight']) {
+    const input=$(id), label=document.querySelector(`label[for="${id}"]`) || input.closest('label');
+    const hidden=!local;
+    if(label) label.hidden=hidden;
+    input.hidden=hidden;
+    const hint=input.nextElementSibling?.classList.contains('hint')?input.nextElementSibling:label?.nextElementSibling?.classList.contains('hint')?label.nextElementSibling:null;
+    if(hint) hint.hidden=hidden;
+  }
+  if(!local) $('damage-retention').hidden=true;
 }
 let buildIndex, shipDetails=new Map();
 async function loadBuildIndex() {
   const source=options.precomputed;
   if(!source?.ready) throw Error('Build catalogue is not ready. Prepare saved builds, or select a custom local search under Refine.');
-  if(buildIndex?.generation===source.generation) return buildIndex;
+  if(buildIndex?.generation===source.generation && buildIndex.market_version===source.version) return buildIndex;
   const index=await api(source.url);
   if(index.schema!==1 || index.generation!==source.generation || index.data.revision!==options.data.revision || index.model_version!==options.model_version)
     throw Error('Build catalogue differs from the active snapshot or model. Reload before ranking.');
-  buildIndex=index; shipDetails=new Map(); return index;
+  if(buildIndex?.generation!==index.generation) shipDetails=new Map();
+  buildIndex=index; return index;
 }
 async function loadShipDetail(index,entry) {
   if(!shipDetails.has(entry.ship.id)) {
@@ -145,7 +172,7 @@ async function rankBuilds(request) {
   const index=await loadBuildIndex(), started=performance.now();
   const report=BuildRanking.rank(index,request);
   report.precomputed.ranking_ms=performance.now()-started;
-  const details=Object.fromEntries(await Promise.all([...new Set(report.results.map(r=>r.ship.id))].map(async id=>{
+  const details=Object.fromEntries(await Promise.all([...new Set(report.results.filter(r=>r.id!=='facts').map(r=>r.ship.id))].map(async id=>{
     const entry=index.ships.find(e=>e.ship.id===id); return [id,await loadShipDetail(index,entry)];
   })));
   return BuildRanking.hydrate(index,report,details);
@@ -157,11 +184,16 @@ async function runJob(path, body) {
 }
 async function followJob(id, path) {
   // Polling is confined to the UI; the server performs one search per job.
+  let available=false;
   for (;;) {
     const state = await api('/api/jobs/' + id);
     if (state.status === 'error') {sessionStorage.removeItem('citizensolver-job'); throw new Error(state.error);}
     if (state.status === 'complete') {sessionStorage.removeItem('citizensolver-job'); return state.result;}
     const p = state.progress;
+    if(path!=='/api/search' && p.total && !available) {
+      await loadOptions(); available=options.precomputed?.ready;
+      if(available) setBusy(false);
+    }
     if (p.total) {$('progress').max = p.total; $('progress').value = p.done;}
     else $('progress').removeAttribute('value');
     setStatus(path!=='/api/search' && p.total ? `Preparing saved builds · ${p.ship} · ${p.done} of ${p.total} ships complete` : path.includes('refresh') ? 'Refreshing source reports…' : `Searching ${p.ship} · ${p.done} of ${p.total || '…'} ships complete`);
@@ -232,21 +264,23 @@ function showResults(report) {
   lastResult = report; $('export').hidden = false;
   const names = Object.entries(report.request.search.weights).filter(([,v])=>v).map(([k,v])=>`${definitions[k][0]} ${v}%`).join(' · ');
   const coverage = report.price_coverage;
-  setStatus(`${report.results.length} fits · ${report.ships_eligible} eligible / ${report.ships_considered} considered${report.goal==='custom'?' · '+names:''}${coverage ? ` · ${coverage.excluded_for_missing_budget_price} excluded for unknown purchase price · ${coverage.returned_with_unknown_budget_price} shown with budget unverified` : ''}`);
+  setStatus(report.request.role_first ? `${report.results.length} ships · ${report.goal==='catalogue'?'Purchase-price order; activity performance is not modeled.':'Stock equipment, ranked with your activity preferences.'}${report.results.length<3?' Fewer than three close matches meet these filters.':''}` : `${report.results.length} fits · ${report.ships_eligible} eligible / ${report.ships_considered} considered${report.goal==='custom'?' · '+names:''}${coverage ? ` · ${coverage.excluded_for_missing_budget_price} excluded for unknown purchase price · ${coverage.returned_with_unknown_budget_price} shown with budget unverified` : ''}`);
   $('result-limits').hidden = !report.results.length;
   $('result-limits').innerHTML = ShipUI.limitsHTML(report);
-  if(report.precomputed) {
+  if(report.precomputed && !report.request.role_first) {
     $('result-limits').hidden=false;
     $('result-limits').insertAdjacentHTML('afterbegin',`<p><strong>Ranked from saved builds in your browser</strong> · ${number(report.precomputed.ranking_ms,1)} ms to rank. ${escapeHTML(report.precomputed.scope)} Custom equipment and firing conditions require the local workbench.</p>`);
   }
-  $('results').innerHTML = report.results.length ? report.results.map((r,i)=>resultHTML(r,i,report)).join('') : `<div class="panel empty-state"><h3>${report.precomputed?'No saved fit meets these limits.':'No fit meets these limits.'}</h3><p>Try a wider budget, another class, or fewer constraints. ${report.precomputed?'A custom local search may find builds outside this catalogue. ':''}See the exclusions below for specific reasons.</p></div>`;
+  $('results').innerHTML = report.results.length ? report.results.map((r,i)=>resultHTML(r,i,report)).join('') : `<div class="panel empty-state"><h3>${report.request.role_first?'No ships match these filters.':report.precomputed?'No saved fit meets these limits.':'No fit meets these limits.'}</h3><p>Try a wider budget, another size, or fewer limits. ${report.precomputed && !report.request.role_first && options.local_api!==false?'A custom local search may find builds outside this catalogue. ':''}See the exclusions below for specific reasons.</p></div>`;
   $('exclusions').hidden = !report.skipped.length;
   $('exclusions').querySelector('summary').textContent = `${report.skipped.length} ships excluded · see why`;
-  $('exclusions').querySelector('div').innerHTML = report.skipped.map(s=>`<p><strong>${escapeHTML(s.name || s.ship)}</strong> — ${escapeHTML(s.reason)}</p>`).join('');
+  const labels=new Map(ShipUI.pickerRows(options.ships,options.market).map(s=>[s.id,s.label]));
+  $('exclusions').querySelector('div').innerHTML = report.skipped.map(s=>`<p><strong>${escapeHTML(labels.get(s.ship) || s.name || s.ship)}</strong> — ${escapeHTML(s.reason)}</p>`).join('');
+  $('results').querySelectorAll('img').forEach(img=>img.addEventListener('error',()=>{img.hidden=true;img.nextElementSibling.textContent='Picture unavailable for this exact ship.';},{once:true}));
 }
 async function loadOptions(initial = false) {
   options = await api('/options.json');
-  $('build-catalogue').textContent=options.precomputed?.ready ? 'Saved builds ready. Rank and filter in your browser; scores use the same model.' : 'Saved builds are not ready for these data and price reports. Prepare them once, or use a custom local search.';
+  $('build-catalogue').textContent=options.precomputed?.ready ? options.precomputed.updating?'The previous complete bank remains available while new builds are prepared. Prices and seller checks are current.':'Saved builds ready. Rank and filter in your browser; scores use the same model.' : 'Saved builds are not ready for this snapshot/model. Prepare them once, or use a custom local search.';
   applyCapabilities();
   $('equipment-cache').textContent = options.equipment.downloaded_at ? `${options.equipment.count} components with recorded sellers · downloaded ${options.equipment.downloaded_at.slice(0,10)}. Individual reports may be older.` : 'No shop reports yet: recorded-seller mode currently searches stock only. Refresh reports or choose unrestricted theorycrafting.';
   $('game-version').textContent = options.data.game_version;
@@ -254,7 +288,9 @@ async function loadOptions(initial = false) {
   $('coverage').textContent = `${options.ships.length} ships · ${markets.filter(m=>m.auec>0).length} purchase prices · ${markets.filter(m=>m.rental_auec_per_day>0).length} rental prices`;
   $('source-info').textContent = `Game data: ${options.data.source} · Purchases / daily rentals: UEX · Pledge / dock and labeled purchase fallback: FleetYards · Market cache: ${options.market.downloaded_at?.slice(0,10) || 'not downloaded'}`;
   if (initial) {
-    $('goal').replaceChildren(...options.objectives.filter(o=>!['pve','pvp'].includes(o.id)).map(o=>new Option(o.name,o.id)));
+    $('activity').replaceChildren(...Object.entries(options.activities).map(([id,a])=>new Option(a.name,id)));
+    $('activity-tiles').innerHTML=Object.entries(options.activities).map(([id,a])=>`<button type="button" class="activity-tile" data-activity="${id}" aria-pressed="${id==='combat'}">${escapeHTML(a.name)}</button>`).join('');
+    $('goal').replaceChildren(...options.objectives.filter(o=>!['pve','pvp','catalogue'].includes(o.id)).map(o=>new Option(o.name,o.id)));
     $('role').append(...options.roles.map(r=>new Option(r,r)));
     $('role').value = '';
     $('goal').value = 'custom';
@@ -264,6 +300,7 @@ async function loadOptions(initial = false) {
     $('roadmap').innerHTML = options.roadmap.map(r=>`<article><h3>${escapeHTML(r.name)}</h3><p>${escapeHTML(r.detail)}</p></article>`).join('');
   }
   shipFacts(); updateScope();
+  $('surface-label').textContent=options.local_api===false?'STATIC PREVIEW':'LOCAL SHIP FINDER';
   if (initial && typeof renderLibrary === 'function') renderLibrary();
   const validation=options.updates?.active_validation || options.data.validation;
   $('update-status').textContent = (options.updates?.message || 'Update status unavailable') +
@@ -285,7 +322,7 @@ renderPriorityControls();
 $('solver').addEventListener('submit', submit);
 $('solver').addEventListener('input', event => {if (event.target.name !== 'view' && !event.target.closest('#selected-fit')) markDirty();});
 $('solver').addEventListener('change', event => {
-  if (event.target.name === 'scope') updateScope();
+  if (event.target.name === 'scope') {if(guidedView) $('upgrade-controls').querySelector('details.advanced').open=false; updateScope();}
   if (event.target.name === 'view') $('priorities').className = 'priorities ' + event.target.value;
 });
 $('ship-filter').addEventListener('input', shipOptions); $('ship').addEventListener('change', shipFacts);
@@ -299,6 +336,26 @@ document.querySelectorAll('[data-preset]').forEach(button => button.addEventList
 }));
 $('export').addEventListener('click', () => download(lastResult, 'citizensolver-results.json'));
 $('results').addEventListener('click', event => {
+  const upgrade=event.target.closest('[data-upgrade]');
+  if(upgrade && !busy) {
+    const build=lastResult.results[Number(upgrade.dataset.upgrade)];
+    document.querySelector('input[name="scope"][value="ship"]').checked=true;
+    $('ship-filter').value=''; shipOptions(); $('ship').value=build.ship.id; shipFacts();
+    $('equipment-mode').value='shop';
+    $('goal').value=['mining','salvage','exploration','medical'].includes(lastResult.request.activity)?'shields':lastResult.request.activity==='racing'?'speed':'custom';
+    $('min-cargo').value=''; $('min-shield').value='0'; $('min-range').value=''; $('duration').value='120';
+    $('budget').value=''; $('budget-band').value=''; $('role').value=''; $('full-flight').checked=true; $('allow-scatterguns').checked=false;
+    $('upgrade-controls').querySelector('details.advanced').open=false; updateScope(); submit({preventDefault(){}});
+  }
+  const compare=event.target.closest('[data-compare-ship]');
+  if(compare && !busy) {
+    const build=lastResult.results[Number(compare.dataset.compareShip)];
+    if(!compareShips.some(r=>r.ship.id===build.ship.id && JSON.stringify(r.equipment)===JSON.stringify(build.equipment))) {
+      if(compareShips.length===4) compareShips.shift();
+      compareShips.push(structuredClone(build));
+    }
+    renderShipComparison(); $('ship-comparison').scrollIntoView({behavior:'smooth',block:'start'});
+  }
   const choose = event.target.closest('[data-choose]');
   if (choose && !busy) chooseFit(lastResult.results[Number(choose.dataset.choose)], lastResult.request);
   const save = event.target.closest('[data-save]');
@@ -318,7 +375,9 @@ $('refresh-market').addEventListener('click', async () => {
 });
 (async () => {
   try {
-    await loadOptions(true); restorePreferences(); applyCapabilities(); $('solve').disabled = false; $('solve-priorities').disabled = false; setStatus('Choose an activity and optional requirements, then find your fits.');
+    await loadOptions(true); restorePreferences();
+    if($('budget').value) {$('budget-band').value='custom';$('custom-budget').hidden=false;}
+    updateActivity(false); applyCapabilities(); $('solve').disabled = false; $('solve-priorities').disabled = false; setStatus('Choose an activity. Budget, size and capacity are optional.');
     if (location.hash.startsWith('#build=')) await openSharedBuild(location.hash);
     const pending = options.local_api===false ? null : JSON.parse(sessionStorage.getItem('citizensolver-job') || 'null');
     if (pending) {
@@ -330,11 +389,38 @@ $('refresh-market').addEventListener('click', async () => {
   } catch(error) {sessionStorage.removeItem('citizensolver-job'); if(options) setBusy(false); setStatus('Unable to continue: '+error.message,'error');}
 })();
 
-$('activity').addEventListener('change', () => {
-  weights = makeWeights(($('activity').value === 'hauling' ? presets.cargo : $('activity').value === 'general' ?
+function updateActivity(resetWeights=true) {
+  if(!options.activities[$('activity').value]) $('activity').value='combat';
+  document.querySelectorAll('[data-activity]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.activity===$('activity').value)));
+  $('activity-note').textContent=options.activities[$('activity').value].goal==='catalogue'?'Ships matched to their game role. Compare known facts and prices; activity performance is not modeled.':'Ships matched to their game role, with stock equipment. You can explore upgrades after choosing one.';
+  if(resetWeights) weights = makeWeights(($('activity').value === 'hauling' ? presets.cargo : $('activity').value === 'general' ?
     {weights:{cargo:40, shields:20, speed:20, handling:20}} : presets.pve).weights);
-  $('goal').value = 'custom'; updateWeights(); updateGoal(); markDirty();
+  if(resetWeights) $('goal').value = 'custom';
+  updateWeights(); updateGoal(); markDirty();
+}
+$('activity').addEventListener('change',updateActivity);
+$('activity-tiles').addEventListener('click',event=>{
+  const button=event.target.closest('[data-activity]');
+  if(button) {$('activity').value=button.dataset.activity; updateActivity();}
 });
+$('budget-band').addEventListener('change',()=>{
+  $('custom-budget').hidden=$('budget-band').value!=='custom';
+  if($('budget-band').value!=='custom') {$('budget-currency').value='auec'; $('budget').value=$('budget-band').value;}
+});
+$('guided-view').addEventListener('click',()=>{
+  guidedView=true; document.querySelector('input[name="scope"][value="class"]').checked=true;
+  document.querySelector('.library-panel').hidden=true; $('upgrade-controls').querySelector('details.advanced').open=false; updateScope();
+});
+$('advanced-view').addEventListener('click',()=>{guidedView=false; $('upgrade-controls').querySelector('details.advanced').open=true; updateScope();});
+$('library-view').addEventListener('click',()=>{document.querySelector('.library-panel').hidden=false; document.querySelector('.library-panel').scrollIntoView({behavior:'smooth'});});
+function renderShipComparison() {
+  const section=$('ship-comparison'); section.hidden=!compareShips.length;
+  const rows=[['reference_duration_dps','Pilot damage · mean DPS'],['shield_hp','Shield HP'],['cargo_scu','Cargo grid · SCU'],['max_speed','Rated maximum speed · m/s']];
+  section.innerHTML=`<h3>Compare ships</h3><p class="hint">Choose Compare on another card to add it. Up to four ships or builds; damage assumptions must match for a useful comparison.</p><div class="table-wrap"><table><thead><tr><th>Recorded fact</th>${compareShips.map(r=>`<th>${escapeHTML(r.ship.name)}<br>${Object.keys(r.swaps || {}).length?'Upgraded':'Stock equipment'}</th>`).join('')}</tr></thead><tbody>
+    <tr><th>Purchase · aUEC</th>${compareShips.map(r=>`<td>${number(r.market?.auec)}</td>`).join('')}</tr><tr><th>Changed parts · aUEC</th>${compareShips.map(r=>`<td>${number(r.shopping?.total)}</td>`).join('')}</tr>
+    ${rows.map(([key,label])=>`<tr><th>${label}</th>${compareShips.map(r=>`<td>${number(r.metrics[key],1)}</td>`).join('')}</tr>`).join('')}<tr><th>Firing duration · seconds</th>${compareShips.map(r=>`<td>${number(r.scenario?.duration_seconds || 120)}</td>`).join('')}</tr></tbody></table></div><button type="button" class="quiet" id="clear-ship-comparison">Clear comparison</button>`;
+  $('clear-ship-comparison').onclick=()=>{compareShips.length=0;renderShipComparison();};
+}
 $('check-updates').addEventListener('click', async () => {
   setBusy(true);
   try {await runJob('/api/updates/refresh', {}); await loadOptions(); setStatus('Update check finished. Existing results and saved builds are unchanged.');}

@@ -107,3 +107,7 @@ finite; broader recipe coverage can be assessed later using actual missed fits.
 The previously documented gameplay uncertainties remain unchanged. Edited-fit
 calculation stays local; moving the whole simulation/editor into the browser is
 outside this ranking change.
+
+## Qualification from the 13 November outside review
+
+The historical 51-scenario parity result compared JavaScript with a test copy of final Python candidate selection. It did not directly call the optimizer's selection block. The initial report-keyed cache also withdrew the previous complete bank immediately on refresh, and its generic no-fit message did not identify every no-pilot-gun case. See [the second review](../plans/review-2026-11-13.md) and [the follow-up implementation](review2-fixes-2026-11-13.md) for corrections and new verification. These qualifications supersede broader claims in this historical report.

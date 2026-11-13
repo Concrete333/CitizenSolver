@@ -10,6 +10,7 @@ from .market import BANDS, limits, exclusion, missing_budget_prices
 from .equipment import annotate_equipment
 
 OBJECTIVES = [
+    {"id": "catalogue", "name": "Known ship facts", "category": "Browse", "detail": "Purchase-price order. Activity performance is not modeled.", "metric": "cargo_scu", "unit": "SCU"},
     {"id": "custom", "name": "My priorities", "category": "Priorities", "detail": "Split 100% across the stats you care about. Higher priority gives a stat more influence on the ranking, not a promised percentage improvement.", "metric": "reference_duration_dps", "unit": "DPS"},
     {"id": "balanced", "name": "Damage + stealth", "category": "Combat", "detail": "Keep most of your firepower while reducing signatures, including hull cross-section.", "metric": "reference_duration_dps", "unit": "DPS"},
     {"id": "damage", "name": "Sustained damage", "category": "Combat", "detail": "Maximize repeating gun damage before ballistic ammo runs out.", "metric": "reference_sustained_dps", "unit": "DPS"},
@@ -31,6 +32,26 @@ ROADMAP = [
     {"name": "Other player goals", "detail": "Quantum range, fuel endurance, low running cost, solo practicality, salvage throughput, interception and escape performance are candidates for later objectives."},
 ]
 
+# Exact exported role labels. These are browsing categories, not capability estimates.
+ACTIVITIES = {
+    'combat': {'name': 'Fight', 'roles': ['Combat', 'Light Fighter', 'Medium Fighter', 'Heavy Fighter', 'Stealth Fighter',
+        'Starter / Light Fighter', 'Light Freight / Medium Fighter', 'Medium Freight / Gun Ship', 'Gunship', 'Heavy Gunship',
+        'Interceptor', 'Interdiction', 'Bomber', 'Heavy Bomber', 'Stealth Bomber', 'Heavy Fighter / Bomber', 'Corvette', 'Frigate', 'Destroyer'], 'goal': 'custom'},
+    'hauling': {'name': 'Haul cargo', 'roles': ['Cargo', 'Light Freight', 'Medium Freight', 'Heavy Freight',
+        'Starter / Light Freight', 'Light Freight / Medium Fighter', 'Medium Freight / Gun Ship'], 'goal': 'custom'},
+    'mining': {'name': 'Mine', 'roles': ['Mining', 'Light Mining', 'Medium Mining', 'Starter / Light Mining'], 'goal': 'catalogue'},
+    'salvage': {'name': 'Salvage', 'roles': ['Light Salvage', 'Medium Salvage', 'Heavy Salvage', 'Starter / Light Salvage'], 'goal': 'catalogue'},
+    'exploration': {'name': 'Explore', 'roles': ['Expedition', 'Pathfinder', 'Starter / Pathfinder', 'Light Science'], 'goal': 'catalogue'},
+    'medical': {'name': 'Rescue', 'roles': ['Medical', 'Recovery'], 'goal': 'catalogue'},
+    'racing': {'name': 'Race', 'roles': ['Racing'], 'goal': 'speed'},
+    'general': {'name': 'A bit of everything', 'roles': ['Generalist', 'Modular', 'Starter / Light Fighter',
+        'Starter / Light Freight', 'Starter / Pathfinder', 'Light Freight / Medium Fighter', 'Medium Freight / Gun Ship'], 'goal': 'custom'},
+}
+
+
+def has_quantum_drive(ship):
+    return any(kind(p) == 'QuantumDrive' and p.get('ClassName') for p, _ in walk_ports(ship['Loadout']))
+
 
 def explain(result, ship, body):
     m = result['metrics']
@@ -38,7 +59,9 @@ def explain(result, ship, body):
     scores = result.get('priority_scores', {})
     leaders = sorted(scores, key=lambda k: scores[k] * weights.get(k, 0), reverse=True)
     activity = body.get('activity', 'custom')
-    reason = ('Cargo-grid capacity is the selected measure; loading time and hauling profit are unknown.'
+    reason = ('Matched by game role and listed by purchase price; activity performance is not modeled.'
+              if body.get('goal') == 'catalogue' else
+              'Cargo-grid capacity is the selected measure; loading time and hauling profit are unknown.'
               if result.get('kind') == 'ship' else
               'Largest preference contributions: ' + ', '.join(leaders[:2]) + '.' if leaders else
               'Ranked by your selected objective and constraints.')
@@ -110,6 +133,12 @@ def shortlist(ranked, limit, goal='balanced', weights=None, currency='auec'):
             gap = (best['score'] - candidate['score']) / abs(best['score']) * 100 if best['score'] else 0
             candidate['alternative'] = trade(candidate) + f'; preference score {gap:.1f}% below best'
             chosen.append(candidate)
+    for row in unique:
+        if len(chosen) >= limit:
+            break
+        if row not in chosen:
+            row['alternative'] = 'Close runner-up (within 10% of the best preference score)'
+            chosen.append(row)
     return sorted(chosen, key=lambda r: r['score'], reverse=True)[:limit]
 
 
@@ -122,21 +151,24 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
     if type(cargo_min) not in (int, float) or not math.isfinite(cargo_min) or cargo_min < 0:
         raise ValueError('Minimum cargo must be finite and nonnegative')
     scope = body.get("scope", "ship")
+    activity = ACTIVITIES.get(body.get('activity')) if body.get('role_first') else None
+    if body.get('role_first') and not activity:
+        raise ValueError('Unknown activity')
     goal = body.get("goal", "balanced")
     if scope not in {"ship", "class"} or goal not in {x["id"] for x in OBJECTIVES}:
         raise ValueError("Unknown search scope or objective")
     settings = body.get("search", {})
     if not isinstance(settings, dict):
         raise ValueError("Search settings must be an object")
-    request = Search(**{**settings, "goal": "balanced" if goal == "cargo" else goal})
-    combat = goal != 'cargo' and (body.get('activity') == 'combat' or goal in {'damage', 'burst', 'alpha', 'pve', 'pvp', 'balanced'}
+    request = Search(**{**settings, "goal": "balanced" if goal in {'cargo', 'catalogue'} else goal})
+    combat = goal not in {'cargo', 'catalogue'} and (body.get('activity') == 'combat' or goal in {'damage', 'burst', 'alpha', 'pve', 'pvp', 'balanced'}
               or goal == 'custom' and request.weights.get('firepower', 0) > 0)
     hauling = body.get('activity') == 'hauling' or goal == 'cargo'
     if combat:
         request = replace(request, min_dps=max(request.min_dps, 1e-9))
     if scope != "ship" and (request.locks or request.seed_swaps or request.mounts):
         raise ValueError("Choose one ship before editing or locking equipment")
-    if goal == "cargo" and (any((request.min_shield, request.min_dps, request.min_pitch, request.min_yaw,
+    if goal in {'cargo', 'catalogue'} and (any((request.min_shield, request.min_dps, request.min_pitch, request.min_yaw,
                                 request.min_range, request.min_velocity)) or request.max_em is not None or request.max_ir is not None):
         raise ValueError("Cargo capacity compares stock cargo grids. Use My priorities to combine cargo with combat constraints.")
     if scope == "ship":
@@ -146,7 +178,8 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
         if crew is not None and (type(crew) is not int or crew < 1):
             raise ValueError("Crew limit must be a positive integer")
         ships = [catalogue.ships[s["id"]] for s in catalogue.list_ships(body.get("role") or None)
-                 if crew is None or isinstance(s["crew"], (int, float)) and s["crew"] <= crew]
+                 if (crew is None or isinstance(s["crew"], (int, float)) and s["crew"] <= crew)
+                 and (not activity or s['role'] in activity['roles'])]
     results, skipped, reports = [], [], []
     price_exclusions = 0
     considered = len(ships)
@@ -160,6 +193,8 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
             reason = None
         reason = reason or (roster_exclusion(catalogue, ship, record, body.get('include_variants', False))
                   if scope == 'class' else None)
+        if not reason and scope == 'class' and not has_quantum_drive(ship):
+            reason = 'Needs a carrier ship: no fitted quantum drive'
         if not reason:
             reason = exclusion(record, body)
             if reason and reason.startswith('No recorded ') and reason.endswith(' price'):
@@ -176,9 +211,9 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
     baseline = None
     for index, ship in enumerate(ships):
         progress(index, len(ships), ship["Name"])
-        if goal == "cargo":
+        if goal in {'cargo', 'catalogue'}:
             cargo = ship.get("Cargo")
-            if not isinstance(cargo, (int, float)) or cargo < 0:
+            if goal == 'cargo' and (not isinstance(cargo, (int, float)) or cargo < 0):
                 skipped.append({"ship": ship["ClassName"], "reason": "Cargo capacity is not known"})
                 continue
             flight = ship.get("FlightCharacteristics") or {}
@@ -196,7 +231,7 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
                 reference_metrics = {}
                 combat_fields = {"reference_damage": {"unavailable": str(exc)}, "missiles": missile_inventory(catalogue, ship)}
             results.append({**combat_fields, "ship": {"id": ship["ClassName"], "name": ship["Name"], "role": ship.get("Role")},
-                            "score": cargo, "kind": "ship", "metrics": {**reference_metrics, "cargo_scu": cargo,
+                            "score": cargo if goal == 'cargo' else 0, "kind": "ship", "metrics": {**reference_metrics, "cargo_scu": cargo,
                             "pitch": rates.get("Pitch"), "yaw": rates.get("Yaw"), "max_speed": speeds.get("Max"),
                             "shield_hp": shield_hp}, "data": catalogue.manifest,
                             "cargo_grids": ship.get("CargoGrids", []), "crew": ship.get("Crew"),
@@ -225,8 +260,13 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
         if result['budget_unknown']:
             result['explanation']['unknowns'].append('Budget cannot be checked: no recorded ' + ' / '.join(result['budget_unknown']) + ' purchase price.')
     results.sort(key=lambda r: r["score"], reverse=True)
-    selected = shortlist(results, min(3, request.limit), goal, request.weights,
-                         'usd' if body.get('max_usd') is not None else 'auec') if body.get('guided') else results[:request.limit]
+    if goal == 'catalogue':
+        results.sort(key=lambda r: r['market'].get('auec') or math.inf)
+    if goal == 'catalogue':
+        selected = results[:min(5, request.limit)]
+    else:
+        selected = shortlist(results, min(5, request.limit), goal, request.weights,
+                             'usd' if body.get('max_usd') is not None else 'auec') if body.get('guided') else results[:request.limit]
     return {"scope": scope, "goal": goal, "results": selected, "baseline": baseline,
             "request": body, "ships_considered": considered, "ships_eligible": len(ships), "skipped": skipped, "searches": reports,
             "market_downloaded_at": market.get("downloaded_at"),

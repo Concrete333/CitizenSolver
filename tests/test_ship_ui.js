@@ -48,3 +48,25 @@ const page=fs.readFileSync(path.join(__dirname,'../citizensolver/static/index.ht
 assert.ok(page.indexOf('class="panel library-panel"')>page.indexOf('id="results"'));
 assert.ok(page.indexOf('/ship-ui.js')<page.indexOf('/app.js'));
 console.log('Ship UI: compact cards, unchanged values, shared caveats, exact picker identities, missing/unsafe images and library order passed.');
+
+const activities={combat:{goal:'custom'},mining:{goal:'catalogue'}};
+const guided=ui.guidedRequest({data:{revision:'r'},model_version:'m',activities},'combat',{max_auec:5000000,ship_size:'small'});
+assert.equal(guided.search.equipment_mode,'stock');
+assert.equal(guided.search.limit,5);
+assert.equal(guided.role_first,true);
+assert.equal(ui.guidedRequest({data:{revision:'r'},activities},'mining').goal,'catalogue');
+const stockHTML=ui.cardHTML({...build,explanation:{crew:{rated_capacity:1}},market:{image_url:'https://api.fleetyards.net/ship.png',auec:5000}},0,{...report,request:guided},'Stock details');
+assert.match(stockHTML,/STOCK EQUIPMENT/);
+assert.match(stockHTML,/Choose ship &amp; see upgrades|Choose ship & see upgrades/);
+assert.match(stockHTML,/rated capacity 1/);
+assert.ok(!stockHTML.includes('Rated handling'));
+assert.match(stockHTML,/img .*alt="Test &lt;ship&gt;"/);
+const mixed=ui.pickerRows([{id:'mission',name:'A Cutlass mission',role:'Military',review_status:'unknown'},
+  {id:'player',name:'Z Cutlass',role:'Freight',review_status:'player'}],{ships:{player:{auec:100,in_game_listing:true}}},'cutlass');
+assert.equal(mixed[0].id,'player','Reviewed purchasable records sort first across different display names');
+(async()=>{
+  await assert.rejects(()=>ui.responseJSON({ok:false,status:404,json:async()=>{throw SyntaxError('HTML');}}),/HTTP 404/);
+  await assert.rejects(()=>ui.responseJSON({ok:true,json:async()=>{throw SyntaxError('HTML');}}),/unreadable/);
+  await assert.rejects(()=>ui.responseJSON({ok:false,status:409,json:async()=>({error:'A search is running'})}),/A search is running/);
+  console.log('Guided stock requests, role browsing, plain cards, global picker priority and file-error messages passed.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

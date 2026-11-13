@@ -40,3 +40,7 @@ Offline checks: **94 Python tests passed in 1.617 seconds**, including two new p
 ## Still open
 
 C4 share links and C5 gimbal/fixed mount swaps remain separate open work; this request addresses cards and the picker, with C3/C6's layout changes. Mount support still needs verified compatibility/topology behavior. Existing score scales, armor/spread/missile uncertainties, live-price and image coverage, public serving rights and review D remain unchanged. Nothing here establishes in-game combat accuracy or availability of missing images/prices.
+
+## Picker qualification from the second review
+
+The initial reviewed-record sort only prioritized records sharing an identical display name. It did not put the real Cutlass Black ahead of the differently named PYAM records for a partial-name search. The 13 November follow-up fixes global priority and uses qualified picker labels for exclusions; the earlier broad sort claim was incorrect.

@@ -1,6 +1,8 @@
 """Browser workbench and loopback API, using the same calculation engine."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import gzip
+import hashlib
 import re
 import time
 from pathlib import Path
@@ -111,12 +113,28 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 "revision": catalogue.manifest["revision"]}
 
     class Handler(BaseHTTPRequestHandler):
-        def send_body(self, status, body, content_type):
+        def send_body(self, status, body, content_type, cache='no-store'):
+            encoding = len(body) > 1024 and 'gzip' in self.headers.get('Accept-Encoding', '')
+            if encoding:
+                body = gzip.compress(body, compresslevel=5, mtime=0)
+            etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+            if cache != 'no-store' and self.headers.get('If-None-Match') == etag:
+                self.send_response(304)
+                self.send_header('ETag', etag)
+                self.send_header('Cache-Control', cache)
+                self.send_header('Vary', 'Accept-Encoding')
+                self.end_headers()
+                return
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
+            self.send_header('Vary', 'Accept-Encoding')
+            if encoding:
+                self.send_header('Content-Encoding', 'gzip')
+            if cache != 'no-store':
+                self.send_header('ETag', etag)
             self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' https://api.fleetyards.net https://storage.fltyrd.net; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
             self.end_headers()
             try:
@@ -141,7 +159,8 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
             elif re.fullmatch(r'/precomputed/[0-9a-f]{64}/(?:index|[0-9a-f]{64})\.json', url.path):
                 path = Path(data_folder) / url.path[1:]
                 if path.is_file():
-                    self.send_body(200, path.read_bytes(), 'application/json; charset=utf-8')
+                    self.send_body(200, path.read_bytes(), 'application/json; charset=utf-8',
+                                   'no-cache' if path.name == 'index.json' else 'public, max-age=31536000, immutable')
                 else:
                     self.reply(404, {'error': 'Build catalogue is not ready; refresh options'})
             elif url.path == "/api/components":
@@ -158,7 +177,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
             elif url.path in {"/", "/app.js", "/ranking.js", "/ship-ui.js", "/editor.js", "/priorities.js", "/library.js", "/saved.js", "/style.css"}:
                 name = "index.html" if url.path == "/" else url.path[1:]
                 types = {"html": "text/html", "js": "text/javascript", "css": "text/css"}
-                self.send_body(200, (STATIC / name).read_bytes(), types[name.rsplit(".", 1)[-1]] + "; charset=utf-8")
+                self.send_body(200, (STATIC / name).read_bytes(), types[name.rsplit(".", 1)[-1]] + "; charset=utf-8", 'no-cache')
             else:
                 self.reply(404, {"error": "Unknown endpoint"})
 
