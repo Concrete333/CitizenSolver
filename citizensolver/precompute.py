@@ -15,7 +15,7 @@ from .equipment import annotate_equipment, offers_for
 from .market import HANGARS, BANDS
 from .optimizer import PRIORITIES, Search, optimize
 from .ship_roster import exclusion as roster_exclusion
-from .workbench import OBJECTIVES, ROADMAP, ACTIVITIES, has_quantum_drive, search_workbench
+from .workbench import OBJECTIVES, ACTIVITIES, has_quantum_drive, search_workbench
 
 SCHEMA = 1
 RECIPES = [
@@ -125,7 +125,7 @@ def prune_generations(folder, current):
 def options_payload(catalogue, market, equipment, precomputed, *, local_api=True, updates=None):
     ships = catalogue.list_ships()
     return {'ships': ships, 'roles': sorted({s['role'] for s in ships if s['role']}),
-            'objectives': OBJECTIVES, 'activities': ACTIVITIES, 'roadmap': ROADMAP, 'hangars': HANGARS,
+            'objectives': OBJECTIVES, 'activities': ACTIVITIES, 'hangars': HANGARS,
             'data': catalogue.manifest, 'model_version': MODEL_VERSION, 'market': market,
             'equipment': {'downloaded_at': equipment.get('downloaded_at'), 'count': len(equipment.get('items', {}))},
             'precomputed': precomputed, 'local_api': local_api, 'updates': updates or {}}

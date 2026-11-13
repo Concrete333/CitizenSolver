@@ -26,12 +26,6 @@ OBJECTIVES = [
     {"id": "pve", "name": "PvE combat", "category": "Activity presets", "detail": "Favor damage over the engagement and shield capacity, with a small handling preference.", "metric": "reference_duration_dps", "unit": "DPS", "weights": "Damage 70% · shields 25% · handling 5% (normalized stats)"},
     {"id": "pvp", "name": "PvP combat", "category": "Activity presets", "detail": "Handling comes first, followed by engagement damage and shields. An initial preference model, not a prediction of duel outcomes.", "metric": "handling", "unit": "°/s", "weights": "Handling 75% · damage 20% · shields 5% (bounded utility scores)"},
 ]
-ROADMAP = [
-    {"name": "Cargo hauling", "detail": "Cargo grids, container sizes, loading access, travel time, fuel and survivability. Cargo capacity is available now; route profit and loading time are not yet modeled."},
-    {"name": "Mining", "detail": "Fracturing capability, stability, extraction rate, ore-bag capacity and crew. Ordinary cargo SCU cannot stand in for mining capacity."},
-    {"name": "Other player goals", "detail": "Quantum range, fuel endurance, low running cost, solo practicality, salvage throughput, interception and escape performance are candidates for later objectives."},
-]
-
 # Exact exported role labels. These are browsing categories, not capability estimates.
 ACTIVITIES = {
     'combat': {'name': 'Fight', 'roles': ['Combat', 'Light Fighter', 'Medium Fighter', 'Heavy Fighter', 'Stealth Fighter',

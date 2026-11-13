@@ -88,21 +88,6 @@ $('selected-fit').addEventListener('click', async event => {
     else if (buildHistory.length) restoreEdit(buildHistory.pop());
     renderChosen(true); return;
   }
-  if (action === 'mounts') {
-    const previous=editState(); setBusy(true);
-    try {
-      const mounts=Object.fromEntries([...document.querySelectorAll('[data-mount]')].filter(e=>e.value==='fixed').map(e=>[e.dataset.mount,'fixed']));
-      const report=await api('/api/mounts', {build:BuildLibrary.spec({result:chosenBuild}), mounts});
-      buildHistory.push(previous); chosenBuild=report.result; componentOptions=report.components;
-      lockedPorts=new Set([...lockedPorts].map(p=>report.port_map[p] || p));
-      chosenRequest.search.mounts=chosenBuild.mounts;
-      chosenRequest.search.seed_swaps=chosenBuild.swaps;
-      chosenRequest.search.locks=Object.fromEntries([...lockedPorts].map(p=>[p,chosenBuild.equipment[p]]));
-      renderChosen(true); $('editor-status').textContent='Mounts applied. Fitted guns, locks and exact power preserved.';
-    } catch(error) {$('editor-status').textContent=error.message;}
-    finally {setBusy(false);}
-    return;
-  }
   const draft = editorDraft(), profile = $('edit-profile').value;
   const previous = editState();
   setBusy(true); $('editor-status').textContent = action === 'apply' ? 'Checking this equipment…' : 'Searching the unlocked ports…';
@@ -126,8 +111,3 @@ $('selected-fit').addEventListener('click', async event => {
   } catch(error) {$('editor-status').textContent = error.message; $('editor-status').className = 'status error';}
   finally {setBusy(false);}
 });
-
-function mountEditorHTML(build) {
-  const rows=(componentOptions.mounts || []).map(m=>`<label>${escapeHTML(m.name.replace(/^hardpoint_/,'').replaceAll('_',' '))}<select data-mount="${escapeHTML(m.port)}" aria-label="${escapeHTML(m.name)} mount"><option value="gimbal" ${build.mounts?.[m.port]?'':'selected'}>Stock gimbal · S${m.gimbal_min}–${m.gimbal_max}</option><option value="fixed" ${build.mounts?.[m.port]?'selected':''}>Fixed gun · S${m.fixed_min}–${m.fixed_max}</option></select></label>`).join('');
-  return `<details class="fit-details"><summary>Gimbal / fixed mounts · ${rows?'verified choices':'no verified swaps'}</summary>${rows || '<p>No removable single-gun pilot gimbals verified for this ship. Locked, crew-controlled and multi-gun mounts stay fitted.</p>'}<p class="hint">Only original single-gun pilot gimbals without fitted gun attachments are supported. Port sizes and tags come from this snapshot. Removing a gimbal gives no assumed size bonus. Aiming modes, accuracy and fire-rate effects are unverified and do not change scores.</p>${rows?'<button type="button" class="quiet" data-editor-action="mounts">Apply mounts</button><p class="hint">Moves the applied guns and locks, retaining exact pips. Apply any equipment drafts first; changing mounts discards unapplied drafts. Undo restores the previous build.</p>':''}</details>`;
-}

@@ -23,7 +23,7 @@ const compareShips = [];
 function makeWeights(values) { return Object.fromEntries(Object.keys(definitions).map(k => [k, values[k] || 0])); }
 function scope() {return document.querySelector('input[name="scope"]:checked').value;}
 function setStatus(text, kind = '') {$('search-status').textContent = text; $('search-status').className = 'status ' + kind;}
-function markDirty() {if (lastResult && !busy) setStatus('Settings changed. Find my fits again to update the results below.', 'dirty');}
+function markDirty() {if (lastResult && !busy) setStatus('Settings changed. Run the search again to update the results below.', 'dirty');}
 async function api(path, body) {
   const response = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
   return ShipUI.responseJSON(response);
@@ -122,7 +122,6 @@ function setBusy(value) {
   document.querySelectorAll('#solver input, #solver select, #solver button:not([title]), #refresh-market').forEach(el => {el.disabled = value;});
   document.querySelector('[data-preset="cargo"]').disabled = value;
   // The unreleased mining preset has no data-preset attribute and stays disabled.
-  for (const id of ['solve','solve-priorities']) $(id).innerHTML = value ? 'Searching… <span>◌</span>' : 'Find my fits <span>↗</span>';
   $('progress').hidden = !value;
   if (!value && typeof buildHistory !== 'undefined') {
     const undo=document.querySelector('[data-editor-action="undo"]'); if(undo) undo.disabled=!buildHistory.length;
@@ -297,7 +296,6 @@ async function loadOptions(initial = false) {
     shipOptions();
     const meteor = options.ships.find(s=>s.id.toLowerCase()==='rsi_meteor');
     if (meteor) $('ship').value = meteor.id;
-    $('roadmap').innerHTML = options.roadmap.map(r=>`<article><h3>${escapeHTML(r.name)}</h3><p>${escapeHTML(r.detail)}</p></article>`).join('');
   }
   shipFacts(); updateScope();
   $('surface-label').textContent=options.local_api===false?'STATIC PREVIEW':'LOCAL SHIP FINDER';

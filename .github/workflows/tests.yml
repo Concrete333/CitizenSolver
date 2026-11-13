@@ -12,14 +12,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m unittest discover -s tests -q --durations 10
-      - run: python -m compileall -q citizensolver tests
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: python -m unittest discover -s tests -q --durations 10
+      - run: python -m compileall -q citizensolver tests
       - run: node --check citizensolver/static/app.js
       - run: node tests/test_priorities.js
       - run: node tests/test_library.js
+      - run: node tests/test_ship_ui.js
+      - run: node tests/test_share_links.js
+      - run: node tests/test_editor_state.js
+      - run: node tests/test_ranking.js
       - run: node --check citizensolver/static/editor.js
       - run: node --check citizensolver/static/saved.js
       - run: node --check citizensolver/static/library.js
+      - run: node --check citizensolver/static/ship-ui.js
+      - run: node --check citizensolver/static/priorities.js
+      - run: node --check citizensolver/static/ranking.js
