@@ -8,6 +8,8 @@ from threading import Thread
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from citizensolver.server import handler
+from citizensolver.precompute import compile_catalogue
+from citizensolver.equipment import read_equipment
 from tests.helpers import fixture, market_fixture
 
 with tempfile.TemporaryDirectory() as folder:
@@ -15,6 +17,7 @@ with tempfile.TemporaryDirectory() as folder:
     ship=catalogue.ship('TEST_Ship')
     ship.update(Cargo=12, Health=1000)
     catalogue.items['flight']['Ifcs'].update(ScmSpeed=200,MaxSpeed=1000)
+    compile_catalogue(catalogue, market_fixture(catalogue), read_equipment(folder), folder)
     with ThreadingHTTPServer(('127.0.0.1',0),handler(catalogue,market=market_fixture(catalogue),data_folder=folder)) as server:
         thread=Thread(target=server.serve_forever,daemon=True)
         thread.start()

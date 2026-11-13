@@ -43,6 +43,9 @@ def parser():
     local.add_argument("game_folder", type=Path)
     local.add_argument("unpacked_folder", type=Path)
     local.add_argument("--exporter-revision", required=True)
+    preparing = sub.add_parser("precompute", help="Precompute snapshot builds; optionally write a local static preview")
+    preparing.add_argument("--site", type=Path, help="Local static preview directory; does not deploy")
+    preparing.add_argument("--time-limit", type=float, default=1800, help="Seconds before pausing between ships; rerun resumes")
     listing = sub.add_parser("ships", help="List ship class ids")
     listing.add_argument("--role")
     components = sub.add_parser("components", help="List modeled ports and compatible components")
@@ -141,6 +144,25 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
             return 0
         catalogue = Catalogue(args.data)
+        if args.command == "precompute":
+            import math
+            import time
+            from .precompute import compile_catalogue, export_site
+            from .market import read_market
+            from .equipment import read_equipment
+            market, equipment = read_market(args.data), read_equipment(args.data)
+            if not math.isfinite(args.time_limit) or args.time_limit <= 0:
+                raise ValueError('Precompute time limit must be positive and finite')
+            started = time.monotonic()
+            index = compile_catalogue(catalogue, market, equipment, args.data,
+                deadline=started + args.time_limit,
+                progress=lambda done, total, name: print(f"{done}/{total} {name}", flush=True))
+            if args.site:
+                export_site(catalogue, market, equipment, index, args.data, args.site)
+            print(json.dumps({'generation': index['generation'], 'ships': len(index['ships']),
+                'candidates': sum(len(s['candidates']) for s in index['ships']),
+                'seconds': time.monotonic() - started, 'site': str(args.site) if args.site else None}))
+            return 0
         if args.command == "serve":
             from .server import serve
             serve(catalogue, args.port, args.data)

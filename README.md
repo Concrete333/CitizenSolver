@@ -15,6 +15,19 @@ With Python 3.11 or newer installed, double-click **Open CitizenSolver.vbs** (or
 5. Choose a fit to change equipment, locks and exact pips. **Save named copy** stores the complete result in the library below the recommendations. Reopen, duplicate for experiments, undo or reset to the opened build. Use **Share link** on an applied or saved build; the recipient opens it in their own local CitizenSolver with matching data and model, or pastes it into **Open a build share link**. Nothing is uploaded. Export/import JSON for backups or archived results. Browser storage can be cleared by the browser; it is not cloud storage.
 6. Select saved builds for side-by-side inspection and a common-conditions firing test. Duration and assumed hit fraction live after selection. Typed damage, distortion, ammunition and timelines are supported; shield response, armor/critical-part interaction, destruction times and detection distances remain unverified.
 
+The default **Rank saved builds · browser** uses a catalogue prepared once for the current snapshot, model and source reports. It preserves the score curves and ranks a finite set of feasible fits; arbitrary weights or tighter constraints can have better solutions outside that set. Saved candidates use 120 seconds, full flight-controller power, stock mounts and no scatterguns. **Prepare saved builds** resumes unfinished preparation. **Custom local search** under Refine retains the original search for different conditions, locked equipment and deeper exploration. Updates prepare a new catalogue; unfinished catalogues are never advertised as ready.
+
+### Local static preview
+
+```powershell
+python -m citizensolver precompute --site builds/static-preview
+python -m http.server 8766 --bind 127.0.0.1 --directory builds/static-preview
+```
+
+Open `http://127.0.0.1:8766`. These files rank/filter in the browser and fetch only the selected ships' full build details. No solver API is required. Inspecting, saving, JSON transfer and sharing an exact catalogue build work here. Equipment editing, common-conditions tests, recalculation and links to edited builds require the local workbench. The command writes local files only; **nothing is deployed**. Public data-serving rights remain unresolved.
+
+Preparation pauses between ships after `--time-limit` seconds (default 1800); rerunning resumes completed ship files. Cache generations live under ignored `data/precomputed/`, and previews under ignored `builds/`. To refresh a preview after changing app code, rerun the same command: it reuses the completed catalogue and recopies the assets.
+
 Under **Change equipment, locks & power**, **Gimbal / fixed mounts** offers only removable single-gun pilot mounts verified by this snapshot. Apply equipment drafts first, then apply mounts: fitted guns, locks and exact pips move together. Locked and unverified mounts remain fitted. Removing a gimbal gives no assumed size bonus; aiming-mode accuracy and fire-rate effects remain unverified. Optimization retains the chosen mount configuration.
 
 Saved builds retain exact mounts, equipment (including unchanged stock), pips, source/model versions, preferences, constraints, locks and test conditions. An archived result opens without recalculation. **Recalculate a copy** explicitly evaluates the exact equipment/pips on the current snapshot, preserves the original and shows differences. Changed topology or incompatible parts require a new manual build; they are never silently substituted.
@@ -118,6 +131,7 @@ node tests/test_library.js
 node tests/test_ship_ui.js
 node tests/test_share_links.js
 node tests/test_editor_state.js
+node tests/test_ranking.js
 node --check citizensolver/static/editor.js
 node --check citizensolver/static/saved.js
 ```

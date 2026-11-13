@@ -89,7 +89,7 @@ function shipFacts() {
 }
 function readRequest() {
   const numeric = id => $(id).value === '' ? null : Number($(id).value);
-  const quick = $('depth').value === 'quick';
+  const quick = $('depth').value !== 'deep';
   return {revision:options.data.revision, guided:true, activity:$('activity').value, min_cargo:numeric('min-cargo') || 0,
     scope:scope(), ship:$('ship').value, role:$('role').value, goal:$('goal').value,
     max_crew:numeric('crew'), ship_size:scope()==='class' ? $('ship-size').value || null : null,
@@ -114,6 +114,41 @@ function setBusy(value) {
     const undo=document.querySelector('[data-editor-action="undo"]'); if(undo) undo.disabled=!buildHistory.length;
   }
   updateGoal();
+  applyCapabilities();
+}
+function applyCapabilities() {
+  if(!options) return;
+  const local=options.local_api!==false;
+  for(const id of ['refresh-market','refresh-equipment','check-updates','prepare-builds']) $(id).hidden=!local;
+  for(const option of $('depth').options) option.disabled=!local && option.value!=='precomputed';
+  if(!local) $('depth').value='precomputed';
+}
+let buildIndex, shipDetails=new Map();
+async function loadBuildIndex() {
+  const source=options.precomputed;
+  if(!source?.ready) throw Error('Build catalogue is not ready. Prepare saved builds, or select a custom local search under Refine.');
+  if(buildIndex?.generation===source.generation) return buildIndex;
+  const index=await api(source.url);
+  if(index.schema!==1 || index.generation!==source.generation || index.data.revision!==options.data.revision || index.model_version!==options.model_version)
+    throw Error('Build catalogue differs from the active snapshot or model. Reload before ranking.');
+  buildIndex=index; shipDetails=new Map(); return index;
+}
+async function loadShipDetail(index,entry) {
+  if(!shipDetails.has(entry.ship.id)) {
+    const promise=api(`/precomputed/${index.generation}/${entry.file}`);
+    shipDetails.set(entry.ship.id,promise);
+    promise.catch(()=>shipDetails.delete(entry.ship.id));
+  }
+  return shipDetails.get(entry.ship.id);
+}
+async function rankBuilds(request) {
+  const index=await loadBuildIndex(), started=performance.now();
+  const report=BuildRanking.rank(index,request);
+  report.precomputed.ranking_ms=performance.now()-started;
+  const details=Object.fromEntries(await Promise.all([...new Set(report.results.map(r=>r.ship.id))].map(async id=>{
+    const entry=index.ships.find(e=>e.ship.id===id); return [id,await loadShipDetail(index,entry)];
+  })));
+  return BuildRanking.hydrate(index,report,details);
 }
 async function runJob(path, body) {
   const job = await api(path, body);
@@ -129,7 +164,7 @@ async function followJob(id, path) {
     const p = state.progress;
     if (p.total) {$('progress').max = p.total; $('progress').value = p.done;}
     else $('progress').removeAttribute('value');
-    setStatus(path.includes('refresh') ? 'Refreshing recorded shop data…' : `Searching ${p.ship} · ${p.done} of ${p.total || '…'} ships complete`);
+    setStatus(path!=='/api/search' && p.total ? `Preparing saved builds · ${p.ship} · ${p.done} of ${p.total} ships complete` : path.includes('refresh') ? 'Refreshing source reports…' : `Searching ${p.ship} · ${p.done} of ${p.total || '…'} ships complete`);
     await new Promise(resolve => setTimeout(resolve, 800));
   }
 }
@@ -200,13 +235,19 @@ function showResults(report) {
   setStatus(`${report.results.length} fits · ${report.ships_eligible} eligible / ${report.ships_considered} considered${report.goal==='custom'?' · '+names:''}${coverage ? ` · ${coverage.excluded_for_missing_budget_price} excluded for unknown purchase price · ${coverage.returned_with_unknown_budget_price} shown with budget unverified` : ''}`);
   $('result-limits').hidden = !report.results.length;
   $('result-limits').innerHTML = ShipUI.limitsHTML(report);
-  $('results').innerHTML = report.results.length ? report.results.map((r,i)=>resultHTML(r,i,report)).join('') : '<div class="panel empty-state"><h3>No fit meets these limits.</h3><p>Try a wider budget, another class, or fewer constraints. See the exclusions below for specific reasons.</p></div>';
+  if(report.precomputed) {
+    $('result-limits').hidden=false;
+    $('result-limits').insertAdjacentHTML('afterbegin',`<p><strong>Ranked from saved builds in your browser</strong> · ${number(report.precomputed.ranking_ms,1)} ms to rank. ${escapeHTML(report.precomputed.scope)} Custom equipment and firing conditions require the local workbench.</p>`);
+  }
+  $('results').innerHTML = report.results.length ? report.results.map((r,i)=>resultHTML(r,i,report)).join('') : `<div class="panel empty-state"><h3>${report.precomputed?'No saved fit meets these limits.':'No fit meets these limits.'}</h3><p>Try a wider budget, another class, or fewer constraints. ${report.precomputed?'A custom local search may find builds outside this catalogue. ':''}See the exclusions below for specific reasons.</p></div>`;
   $('exclusions').hidden = !report.skipped.length;
   $('exclusions').querySelector('summary').textContent = `${report.skipped.length} ships excluded · see why`;
   $('exclusions').querySelector('div').innerHTML = report.skipped.map(s=>`<p><strong>${escapeHTML(s.name || s.ship)}</strong> — ${escapeHTML(s.reason)}</p>`).join('');
 }
 async function loadOptions(initial = false) {
-  options = await api('/api/options');
+  options = await api('/options.json');
+  $('build-catalogue').textContent=options.precomputed?.ready ? 'Saved builds ready. Rank and filter in your browser; scores use the same model.' : 'Saved builds are not ready for these data and price reports. Prepare them once, or use a custom local search.';
+  applyCapabilities();
   $('equipment-cache').textContent = options.equipment.downloaded_at ? `${options.equipment.count} components with recorded sellers · downloaded ${options.equipment.downloaded_at.slice(0,10)}. Individual reports may be older.` : 'No shop reports yet: recorded-seller mode currently searches stock only. Refresh reports or choose unrestricted theorycrafting.';
   $('game-version').textContent = options.data.game_version;
   const markets = options.ships.map(s=>options.market.ships[s.id.toLowerCase()] || {});
@@ -236,7 +277,7 @@ async function submit(event) {
   if (scope()==='ship' && !$('ship').value) {setStatus('Choose a ship to continue.', 'error'); return;}
   const request = readRequest();
   setBusy(true); setStatus('Preparing your search…');
-  try {showResults(await runJob('/api/search', request));}
+  try {showResults(await ($('depth').value==='precomputed' ? rankBuilds(request) : runJob('/api/search', request)));}
   catch(error) {setStatus(error.message, 'error');}
   finally {setBusy(false);}
 }
@@ -277,9 +318,9 @@ $('refresh-market').addEventListener('click', async () => {
 });
 (async () => {
   try {
-    await loadOptions(true); restorePreferences(); $('solve').disabled = false; $('solve-priorities').disabled = false; setStatus('Choose an activity and optional requirements, then find your fits.');
+    await loadOptions(true); restorePreferences(); applyCapabilities(); $('solve').disabled = false; $('solve-priorities').disabled = false; setStatus('Choose an activity and optional requirements, then find your fits.');
     if (location.hash.startsWith('#build=')) await openSharedBuild(location.hash);
-    const pending = JSON.parse(sessionStorage.getItem('citizensolver-job') || 'null');
+    const pending = options.local_api===false ? null : JSON.parse(sessionStorage.getItem('citizensolver-job') || 'null');
     if (pending) {
       setBusy(true);
       const result = await followJob(pending.id, pending.path);
@@ -300,8 +341,14 @@ $('check-updates').addEventListener('click', async () => {
   catch(error) {setStatus(error.message,'error');} finally {setBusy(false);}
 });
 setInterval(async () => {
-  if (busy || !options) return;
+  if (busy || !options || options.local_api===false) return;
   try {const previous=options.data.revision; await loadOptions();
     if(previous!==options.data.revision) {shipOptions(); renderLibrary(); if(chosenBuild) renderChosen(); setStatus('A validated data update is active. Existing results are retained; search again or explicitly recalculate a saved copy.','dirty');}
   } catch(error) { $('update-status').textContent='Update status unavailable; displayed results are retained.'; }
 },30000);
+
+$('prepare-builds').addEventListener('click',async()=>{
+  setBusy(true);
+  try {await runJob('/api/precompute',{}); await loadOptions(); setStatus('Saved builds ready. Find your fits to rank them in this browser.');}
+  catch(error) {setStatus(error.message,'error');} finally {setBusy(false);}
+});

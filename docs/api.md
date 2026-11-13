@@ -1,6 +1,6 @@
 # Local API
 
-Run `python -m citizensolver serve --port 8765`, or use the desktop launcher. The development server listens only on `127.0.0.1`, serves the workbench at `/`, and runs one optimization or market refresh at a time. No authentication is implemented. Do not expose this server directly to the Internet. A production adapter can call the same Python functions later.
+Run `python -m citizensolver serve --port 8765`, or use the desktop launcher. The development server listens only on `127.0.0.1`, serves the workbench at `/`, and runs one custom optimization or requested refresh at a time. Default ranking runs in the browser from precomputed files. No authentication is implemented. Do not expose this server directly to the Internet. A local static export is available without exposing this API.
 
 ## Reads
 
@@ -8,10 +8,17 @@ Run `python -m citizensolver serve --port 8765`, or use the desktop launcher. Th
 - `GET /api/ships`: ship id, name, role, crew, size and build-specific `review_status`. The picker uses the status to put the reviewed player record first among identical names; exact IDs remain distinct.
 - `GET /api/ships?role=Medium%20Fighter`: exact role filter.
 - `GET /api/options`: goals, roles, ship list, hangar labels, data provenance and cached price/fit records. Numeric game `size` in `/api/ships` is **not** a hangar size.
+- `GET /options.json`: the same options, used by the browser and written as a file in static exports. `local_api: false` identifies a static preview; editing, recalculation and custom searches require the local API.
+- `GET /precomputed/<generation>/index.json`: finite candidate metrics, modes, exact build IDs, ship/filter metadata, source/model versions and generation conditions. Only complete generations are advertised in `options.precomputed`; mismatched sources are rejected by the browser.
+- `GET /precomputed/<generation>/<ship-digest>.json`: exact loadouts, power, calculations and stock comparison for one ship. These reads do not acquire the custom-search lock. File paths accept only generated digests.
+
+`python -m citizensolver precompute [--site builds/static-preview]` prepares/resumes all per-ship files, then atomically writes the index. The generation hash covers snapshot, model, reviewed roster, ship/component reports, search recipes, conditions and priority scales. Stock profiles and the best few fits from twelve search recipes in shop/best modes form the bank; equipment/pip duplicates are merged. Filters and priorities are applied in the browser using the existing score and shortlist formulas, with the same null/unknown rules. This preserves scoring, not the completeness of a new search under every custom constraint.
+
+`POST /api/precompute` with `{}` starts a local preparation job, using the existing jobs/progress API. Automatic maintenance and successful requested data/market updates also prepare the matching generation. Preparation has a 30-minute bound between ships; completed ship files survive interruption and a later preparation resumes them. Existing search results and archived generations remain intact.
 
 Market records may include an exact FleetYards `image_url` and `image_source`. Missing pictures stay null; pictures do not establish acquisition or gameplay identity. The browser loads these public images directly with no referrer. Image loading is permitted only from the FleetYards API and its verified `storage.fltyrd.net` redirect destination; script and other content policies remain unchanged.
 
-## Browser searches
+## Custom local searches
 
 `POST /api/search` returns HTTP 202 with a job `id`. Read `GET /api/jobs/<id>` until `status` is `complete` (with `result`) or `error` (with `error`). Progress contains completed/total ships and the current ship name. The latest four jobs are kept in memory; restarting loses them.
 

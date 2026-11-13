@@ -1,6 +1,8 @@
 """Browser workbench and loopback API, using the same calculation engine."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import re
+import time
 from pathlib import Path
 from threading import Event, Lock, Thread
 from urllib.parse import parse_qs, urlsplit
@@ -9,12 +11,13 @@ from uuid import uuid4
 from .catalogue import Catalogue, DEFAULT_DATA, display_name
 from .engine import ShipModel, MODEL_VERSION
 from .equipment import read_equipment, sync_equipment, offers_for, annotate_equipment
-from .market import HANGARS, read_market, sync_market
+from .market import read_market, sync_market
 from .optimizer import Search, optimize
-from .workbench import OBJECTIVES, ROADMAP, search_workbench
+from .workbench import search_workbench
 from .comparison import replay, compare_loadouts, change_mounts
 from .mounts import mount_choices
 from .updates import check_updates, read_status, stale, CACHE_SECONDS
+from .precompute import compile_catalogue, descriptor, options_payload
 
 STATIC = Path(__file__).with_name("static")
 
@@ -24,6 +27,12 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
     state = {"market": market or {"ships": {}, "downloaded_at": None}, "jobs": {},
              "equipment": read_equipment(data_folder), 'catalogue':catalogue, 'updates':read_status(data_folder)}
     stop_maintenance = Event()
+
+    def prepare(progress=lambda *args: None):
+        with state_lock:
+            current, market, equipment = state['catalogue'], state['market'], state['equipment']
+        return compile_catalogue(current, market, equipment, data_folder, progress=progress,
+                                 deadline=time.monotonic() + 1800)
 
     def update_data(force=False):
         status = check_updates(data_folder, force=force)
@@ -47,6 +56,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                             except (OSError, ValueError, KeyError, TypeError) as exc:
                                 with state_lock:
                                     state['updates']['market_warning'] = f'{key} refresh failed; cached reports retained: {exc}'
+                    prepare()
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     with state_lock:
                         state['updates'] = {'state':'failed', 'message':f'Update failed; current session retained: {exc}'}
@@ -64,11 +74,17 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
             if refresh == 'updates':
                 with maintenance_lock:
                     result = update_data(force=True)
+                    prepare(progress)
+            elif refresh == 'precompute':
+                with maintenance_lock:
+                    index = prepare(progress)
+                result = {'generation': index['generation'], 'ships': len(index['ships'])}
             elif refresh:
                 with maintenance_lock:
                     result = sync_equipment(data_folder) if refresh == "equipment" else sync_market(data_folder)
-                with state_lock:
-                    state[refresh] = result
+                    with state_lock:
+                        state[refresh] = result
+                    prepare(progress)
                 result = {"downloaded_at": result["downloaded_at"], "count": len(result.get("ships", result.get("items", {})))}
             else:
                 current = state['catalogue']
@@ -118,14 +134,16 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 self.reply(200, {"app": "CitizenSolver", "status": "ok", "model_version": MODEL_VERSION, "data": catalogue.manifest})
             elif url.path == "/api/ships":
                 self.reply(200, catalogue.list_ships(parse_qs(url.query).get("role", [None])[0]))
-            elif url.path == "/api/options":
-                ships = catalogue.list_ships()
-                self.reply(200, {"ships": ships, "roles": sorted({s["role"] for s in ships if s["role"]}),
-                                 "objectives": OBJECTIVES, "roadmap": ROADMAP, "hangars": HANGARS,
-                                 "data": catalogue.manifest, "model_version": MODEL_VERSION, "market": state["market"],
-                                 "updates": state['updates'],
-                                 "equipment": {"downloaded_at": state["equipment"].get("downloaded_at"),
-                                               "count": len(state["equipment"].get("items", {}))}})
+            elif url.path in {"/api/options", "/options.json"}:
+                with state_lock:
+                    self.reply(200, options_payload(catalogue, state['market'], state['equipment'],
+                        descriptor(catalogue, state['market'], state['equipment'], data_folder), updates=state['updates']))
+            elif re.fullmatch(r'/precomputed/[0-9a-f]{64}/(?:index|[0-9a-f]{64})\.json', url.path):
+                path = Path(data_folder) / url.path[1:]
+                if path.is_file():
+                    self.send_body(200, path.read_bytes(), 'application/json; charset=utf-8')
+                else:
+                    self.reply(404, {'error': 'Build catalogue is not ready; refresh options'})
             elif url.path == "/api/components":
                 try:
                     ship = catalogue.ship(parse_qs(url.query).get("ship", [""])[0])
@@ -137,7 +155,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 with state_lock:
                     job = state["jobs"].get(url.path.rsplit("/", 1)[-1])
                     self.reply(200 if job else 404, job or {"error": "Search not found"})
-            elif url.path in {"/", "/app.js", "/ship-ui.js", "/editor.js", "/priorities.js", "/library.js", "/saved.js", "/style.css"}:
+            elif url.path in {"/", "/app.js", "/ranking.js", "/ship-ui.js", "/editor.js", "/priorities.js", "/library.js", "/saved.js", "/style.css"}:
                 name = "index.html" if url.path == "/" else url.path[1:]
                 types = {"html": "text/html", "js": "text/javascript", "css": "text/css"}
                 self.send_body(200, (STATIC / name).read_bytes(), types[name.rsplit(".", 1)[-1]] + "; charset=utf-8")
@@ -146,7 +164,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
 
         def do_POST(self):
             catalogue = state['catalogue']
-            if self.path not in {"/api/evaluate", "/api/optimize", "/api/search", "/api/recalculate", "/api/replay", "/api/mounts", "/api/compare", '/api/updates/refresh', "/api/market/refresh", "/api/equipment/refresh"}:
+            if self.path not in {"/api/evaluate", "/api/optimize", "/api/search", "/api/precompute", "/api/recalculate", "/api/replay", "/api/mounts", "/api/compare", '/api/updates/refresh', "/api/market/refresh", "/api/equipment/refresh"}:
                 self.reply(404, {"error": "Unknown endpoint"})
                 return
             if self.headers.get("Origin") and self.headers["Origin"] != f"http://127.0.0.1:{self.server.server_port}":
@@ -180,7 +198,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                         annotate_equipment(result, catalogue, state['equipment'])
                     self.reply(200, result)
                     return
-                if self.path in {"/api/search", '/api/updates/refresh', "/api/market/refresh", "/api/equipment/refresh"}:
+                if self.path in {"/api/search", "/api/precompute", '/api/updates/refresh', "/api/market/refresh", "/api/equipment/refresh"}:
                     if not solve_lock.acquire(blocking=False):
                         self.reply(409, {"error": "A search or market refresh is already running"})
                         return
@@ -189,7 +207,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                         while len(state["jobs"]) >= 4:
                             del state["jobs"][next(iter(state["jobs"]))]
                         state["jobs"][job["id"]] = job
-                    refresh = self.path.split("/")[2] if self.path.endswith("refresh") else False
+                    refresh = self.path.split("/")[2] if self.path.endswith("refresh") or self.path == '/api/precompute' else False
                     Thread(target=run, args=(job, body, refresh), daemon=True).start()
                     self.reply(202, {"id": job["id"]})
                     return

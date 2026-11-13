@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>CitizenSolver · Find your fit</title>
   <link rel="stylesheet" href="/style.css">
-  <script defer src="/priorities.js"></script><script defer src="/library.js"></script><script defer src="/ship-ui.js"></script><script defer src="/app.js"></script><script defer src="/editor.js"></script><script defer src="/saved.js"></script>
+  <script defer src="/priorities.js"></script><script defer src="/library.js"></script><script defer src="/ship-ui.js"></script><script defer src="/ranking.js"></script><script defer src="/app.js"></script><script defer src="/editor.js"></script><script defer src="/saved.js"></script>
 </head>
 <body>
 <header class="topbar"><a class="brand" href="/" aria-label="CitizenSolver home"><span class="brand-mark">C<span>◆</span></span> CITIZEN<span>SOLVER</span></a><div class="top-meta"><span class="status-dot"></span> LOCAL WORKBENCH <span class="badge">EXPERIMENTAL</span></div></header>
@@ -31,7 +31,7 @@
         <div id="damage-retention" hidden><label for="retention">Keep at least <output id="retention-value">90%</output> of damage</label><input id="retention" type="range" min="0" max="100" value="90"></div>
         <label class="check"><input id="ingame" type="checkbox">Require a recorded in-game ship purchase listing</label>
         <label for="hangar">Maximum inferred hangar class</label><select id="hangar"><option value="">Any hangar</option><option>Small</option><option>Medium</option><option>Large</option><option>Extra Large</option></select><p class="hint">FleetYards dock classes are not verified spawn guarantees. Missing evidence excludes ships when a limit needs it.</p>
-        <label for="duration">Nominal firing duration <span>seconds</span></label><input id="duration" type="number" min="1" max="3600" value="120"><label for="min-shield">Minimum shield HP</label><input id="min-shield" type="number" min="0" value="0"><label for="depth">Search depth</label><select id="depth"><option value="quick">Quick exploration</option><option value="deep">Deeper search</option></select><p class="hint">Bounded equipment search; no global optimum or combat win rate is promised.</p>
+        <label for="duration">Nominal firing duration <span>seconds</span></label><input id="duration" type="number" min="1" max="3600" value="120"><label for="min-shield">Minimum shield HP</label><input id="min-shield" type="number" min="0" value="0"><label for="depth">Build search</label><select id="depth"><option value="precomputed">Rank saved builds · browser</option><option value="quick">Custom local search · quick</option><option value="deep">Custom local search · deeper</option></select><p class="hint">Bounded equipment search; no global optimum or combat win rate is promised.</p>
       </details>
       <button id="solve" class="primary" type="submit" disabled>Find my fits <span>↗</span></button>
       <p class="hint centered">Rankings are experimental; reference damage is an estimate.</p>
@@ -49,7 +49,7 @@
       </div></details>
       <section aria-labelledby="results-heading" class="results-section">
         <div class="results-heading"><div><p class="eyebrow">YOUR FLIGHT PLAN</p><h2 id="results-heading">Recommended fits</h2></div><button id="export" class="quiet" type="button" hidden>↓ Save results</button></div>
-        <div id="search-status" class="status" role="status" aria-live="polite">Loading your local catalogue…</div>
+        <p id="build-catalogue" class="hint"></p><button id="prepare-builds" type="button" class="quiet">Prepare saved builds</button><div id="search-status" class="status" role="status" aria-live="polite">Loading your local catalogue…</div>
         <progress id="progress" hidden aria-label="Search progress"></progress>
         <section id="selected-fit" class="panel selected-fit" hidden aria-label="Selected build"></section>
         <aside id="result-limits" class="panel result-limits" aria-label="Shared recommendation limits" hidden></aside>
