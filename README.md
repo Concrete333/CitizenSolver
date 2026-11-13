@@ -12,10 +12,12 @@ With Python 3.11 or newer installed, double-click **Open CitizenSolver.vbs** (or
 2. Recorded NPC sellers plus stock is the default equipment mode. Before shop reports arrive it searches stock only. **Unrestricted theorycrafting** remains available. Prices are dated reports, not live stock guarantees.
 3. Open refinement only when needed: editable priorities, optional ship-size, rated-capacity and hangar filters, minimum gun reach, power assumptions and search depth. Ship sizes are Small (S1–2), Medium (S3–4) and Large (S5–6); results stay in one ranked list with unchanged score scales. Full flight-controller pips are required by default; the model still does not predict power-dependent handling.
 4. Read the shortlist: one reason specific to each ship, three headline stats, the three armor-reference damage values and purchase price. Shared assumptions appear once above the list. Expand each card for equipment, missile figures, all stats, stock comparisons and dated price reports. Scores are preferences, not proven combat performance.
-5. Choose a fit to change equipment, locks and exact pips. **Save named copy** stores the complete result in the library below the recommendations. Reopen, duplicate for experiments, undo or reset to the opened build. Export/import JSON for backups or another browser. Browser storage can be cleared by the browser; it is not cloud storage.
+5. Choose a fit to change equipment, locks and exact pips. **Save named copy** stores the complete result in the library below the recommendations. Reopen, duplicate for experiments, undo or reset to the opened build. Use **Share link** on an applied or saved build; the recipient opens it in their own local CitizenSolver with matching data and model, or pastes it into **Open a build share link**. Nothing is uploaded. Export/import JSON for backups or archived results. Browser storage can be cleared by the browser; it is not cloud storage.
 6. Select saved builds for side-by-side inspection and a common-conditions firing test. Duration and assumed hit fraction live after selection. Typed damage, distortion, ammunition and timelines are supported; shield response, armor/critical-part interaction, destruction times and detection distances remain unverified.
 
-Saved builds retain exact equipment (including unchanged stock), pips, source/model versions, preferences, constraints, locks and test conditions. An archived result opens without recalculation. **Recalculate a copy** explicitly evaluates the exact equipment/pips on the current snapshot, preserves the original and shows differences. Changed topology or incompatible parts require a new manual build; they are never silently substituted.
+Under **Change equipment, locks & power**, **Gimbal / fixed mounts** offers only removable single-gun pilot mounts verified by this snapshot. Apply equipment drafts first, then apply mounts: fitted guns, locks and exact pips move together. Locked and unverified mounts remain fitted. Removing a gimbal gives no assumed size bonus; aiming-mode accuracy and fire-rate effects remain unverified. Optimization retains the chosen mount configuration.
+
+Saved builds retain exact mounts, equipment (including unchanged stock), pips, source/model versions, preferences, constraints, locks and test conditions. An archived result opens without recalculation. **Recalculate a copy** explicitly evaluates the exact equipment/pips on the current snapshot, preserves the original and shows differences. Changed topology or incompatible parts require a new manual build; they are never silently substituted.
 
 Ship cards show UEX purchase prices and daily rentals with seller, patch and report dates. FleetYards supplies pledge references, dock classes and a labeled purchase-price fallback. Rentals are informational and do not satisfy a purchase budget. Missing purchase prices are counted in exclusions; the optional **Include ships with unknown purchase prices** control admits otherwise eligible ships with an explicit unverified-budget warning. It does not bypass the acquisition-route check or known price ceilings.
 
@@ -114,6 +116,8 @@ node --check citizensolver/static/app.js
 node tests/test_priorities.js
 node tests/test_library.js
 node tests/test_ship_ui.js
+node tests/test_share_links.js
+node tests/test_editor_state.js
 node --check citizensolver/static/editor.js
 node --check citizensolver/static/saved.js
 ```

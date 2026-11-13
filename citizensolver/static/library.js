@@ -41,7 +41,56 @@ const BuildLibrary = (() => {
   function spec(entry) {
     const b = entry.result;
     return {ship:b.ship.id, equipment:b.equipment, pips:b.power.allocation, duration:b.scenario.duration_seconds,
-      profile:b.scenario.power_profile, revision:b.data.revision, model_version:b.model_version};
+      profile:b.scenario.power_profile, revision:b.data.revision, model_version:b.model_version, mounts:b.mounts || {}};
+  }
+  const shareLimit = 65536;
+  function validateShare(value) {
+    const map = (v, check) => v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(check);
+    const string = v => typeof v === 'string' && v.length > 0;
+    const s = value?.build, scenario = value?.scenario;
+    if (value?.schema !== 1 || !string(value.name) || value.name.length > 120 ||
+        !s || ![s.ship,s.revision,s.model_version].every(string) ||
+        !map(s.equipment,string) || !map(s.pips,v=>Number.isInteger(v) && v>=0) ||
+        !map(s.mounts || {},v=>v==='fixed') || !map(value.locks,string) ||
+        !map(value.request,()=>true) || !map(value.request.search,()=>true) ||
+        !scenario || !Number.isFinite(scenario.duration) || scenario.duration<1 || scenario.duration>3600 ||
+        !Number.isFinite(scenario.hit_fraction) || scenario.hit_fraction<0 || scenario.hit_fraction>1 ||
+        Object.entries(value.locks).some(([p,id])=>s.equipment[p]!==id))
+      throw new Error('Incomplete or invalid CitizenSolver share link.');
+    return value;
+  }
+  async function shareLink(entry, base) {
+    validate(entry);
+    const value = validateShare({schema:1, name:entry.name, build:spec(entry), request:entry.request,
+      locks:entry.locks, scenario:entry.scenario});
+    const bytes = new TextEncoder().encode(JSON.stringify(value));
+    if (bytes.length > shareLimit) throw new Error('This build is too large for a share link. Export JSON instead.');
+    const compressed = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    const url = new URL(base); url.search='';
+    url.hash = 'build=v1.' + btoa(String.fromCharCode(...compressed)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+    return url.href;
+  }
+  async function readShare(link) {
+    const fragment = link.startsWith('#') ? link : new URL(link).hash;
+    if (fragment.length > shareLimit || !/^#build=v1\.[A-Za-z0-9_-]+$/.test(fragment))
+      throw new Error('Invalid or unsupported CitizenSolver share link.');
+    const bytes = Uint8Array.from(atob(fragment.slice(10).replaceAll('-','+').replaceAll('_','/')), c=>c.charCodeAt(0));
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+    const chunks=[]; let size=0;
+    try {
+      for (;;) {
+        const {value,done}=await reader.read(); if(done) break;
+        size+=value.length;
+        if(size>shareLimit) throw new Error('Share link exceeds the build size limit.');
+        chunks.push(value);
+      }
+    } finally {await reader.cancel();}
+    const decoded = new Uint8Array(size); let at=0;
+    for (const chunk of chunks) {decoded.set(chunk,at); at+=chunk.length;}
+    return validateShare(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(decoded), (key,value)=>{
+      if (['__proto__','prototype','constructor'].includes(key)) throw new Error('Invalid share field.');
+      return value;
+    }));
   }
   function differences(before, after) {
     const changes = [];
@@ -53,6 +102,6 @@ const BuildLibrary = (() => {
     }
     return changes;
   }
-  return {create, read, save, duplicate, validate, current, spec, differences, clone};
+  return {create, read, save, duplicate, validate, current, spec, differences, clone, shareLink, readShare};
 })();
 if (typeof module !== 'undefined') module.exports = BuildLibrary;

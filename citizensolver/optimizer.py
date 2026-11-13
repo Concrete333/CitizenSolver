@@ -37,6 +37,7 @@ class Search:
     equipment_mode: str = "best"
     locks: dict = field(default_factory=dict)
     seed_swaps: dict = field(default_factory=dict)
+    mounts: dict = field(default_factory=dict)
     full_flight_power: bool = False
     allow_scatterguns: bool = False
 
@@ -47,7 +48,7 @@ class Search:
             raise ValueError("full_flight_power must be a boolean")
         if self.equipment_mode not in {"best", "shop", "stock"}:
             raise ValueError("Equipment mode must be best, shop or stock")
-        for choices in (self.locks, self.seed_swaps):
+        for choices in (self.locks, self.seed_swaps, self.mounts):
             if not isinstance(choices, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in choices.items()):
                 raise ValueError("Equipment choices must map port ids to component ids")
         if self.goal not in GOALS:
@@ -142,7 +143,7 @@ def dominates(a, b):
 def optimize(catalogue, ship, request=None, component_market=None):
     request = request or Search()
     started = time.monotonic()
-    model = ShipModel(catalogue, ship)
+    model = ShipModel(catalogue, ship, request.mounts)
     component_market = component_market or {"items": {}}
     if request.equipment_mode == "shop" and not component_market.get("downloaded_at"):
         raise ValueError("Refresh component shops before choosing shop-listed upgrades")
@@ -301,7 +302,7 @@ def optimize(catalogue, ship, request=None, component_market=None):
                        "best_feasible_reference_duration_dps_found": best_damage,
                        "scattergun_policy": "Allowed: all pellets assumed to hit" if request.allow_scatterguns else "Excluded from automatic replacements; explicit locks are honored",
                        "excluded_components": errors,
-                       "scope": "Installed pilot guns, shields, power plants, coolers, radar and flight blades. Mount topology and other equipment stay stock."},
+                       "scope": "Installed pilot guns, shields, power plants, coolers, radar and flight blades. Verified mount configuration is retained; other equipment stays stock."},
             "message": "Candidates found" if selected else "No modeled feasible build satisfies the constraints, scattergun policy and required reference damage"}
 
 

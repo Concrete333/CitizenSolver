@@ -8,6 +8,7 @@ import sys
 
 from .catalogue import Catalogue, DEFAULT_DATA, DEFAULT_REVISION, display_name, sync, write_json
 from .engine import ShipModel, MODEL_VERSION
+from .comparison import replay
 from .optimizer import GOALS, Search, compare, optimize
 
 
@@ -157,11 +158,13 @@ def main(argv=None):
         elif args.command == "evaluate":
             ship = catalogue.ship(args.ship)
             saved = build_input(args.build, catalogue, ship) if args.build else None
-            result = ShipModel(catalogue, ship).evaluate(
-                saved["swaps"] if saved else {},
-                profile=saved["scenario"]["power_profile"] if saved else args.profile,
-                pips=saved["power"]["allocation"] if saved else None,
-                duration=saved["scenario"]["duration_seconds"] if saved else args.duration)
+            if saved:
+                result = replay(catalogue, {"ship": ship['ClassName'], "equipment": saved['equipment'],
+                    "mounts": saved.get('mounts', {}), "pips": saved['power']['allocation'],
+                    "duration": saved['scenario']['duration_seconds'], "profile": saved['scenario']['power_profile'],
+                    "revision": saved['data']['revision'], "model_version": saved['model_version']})
+            else:
+                result = ShipModel(catalogue, ship).evaluate(profile=args.profile, duration=args.duration)
         else:
             request = Search(**{k: getattr(args, k) for k in Search.__dataclass_fields__ if hasattr(args, k)})
             result = optimize(catalogue, catalogue.ship(args.ship), request) if args.command == "optimize" else compare(catalogue, args.role, request, args.ships)

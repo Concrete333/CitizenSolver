@@ -10,7 +10,7 @@ function renderLibrary() {
   try {
     const entries=BuildLibrary.read(localStorage);
     const checked=new Set([...document.querySelectorAll('[data-compare-id]:checked')].map(i=>i.dataset.compareId));
-    $('saved-builds').innerHTML = entries.length ? entries.map(e=>`<article class="saved-row"><label class="check"><input type="checkbox" data-compare-id="${escapeHTML(e.id)}" ${checked.has(e.id)?'checked':''}>${escapeHTML(e.name)}</label><p>${escapeHTML(e.result.ship.id)} · ${escapeHTML(e.result.data.game_version)} · ${escapeHTML(e.result.model_version)}${options && !BuildLibrary.current(e, options.data, options.model_version)?' · archived':''}</p><div class="editor-actions">${['open','duplicate','export','recalculate'].map(a=>`<button type="button" class="quiet" data-library-action="${a}" data-id="${escapeHTML(e.id)}">${{open:'Open',duplicate:'Duplicate experiment',export:'Export',recalculate:'Recalculate a copy'}[a]}</button>`).join('')}</div></article>`).join('') +
+    $('saved-builds').innerHTML = entries.length ? entries.map(e=>`<article class="saved-row"><label class="check"><input type="checkbox" data-compare-id="${escapeHTML(e.id)}" ${checked.has(e.id)?'checked':''}>${escapeHTML(e.name)}</label><p>${escapeHTML(e.result.ship.id)} · ${escapeHTML(e.result.data.game_version)} · ${escapeHTML(e.result.model_version)}${options && !BuildLibrary.current(e, options.data, options.model_version)?' · archived':''}</p><div class="editor-actions">${['open','duplicate','export','share','recalculate'].map(a=>`<button type="button" class="quiet" data-library-action="${a}" data-id="${escapeHTML(e.id)}">${{open:'Open',duplicate:'Duplicate experiment',export:'Export',share:'Share link',recalculate:'Recalculate a copy'}[a]}</button>`).join('')}</div></article>`).join('') +
       `<div class="editor-actions"><button type="button" class="quiet" id="compare-saved">Compare selected builds</button></div><p class="hint">Use the opened build's test conditions, or 120 seconds / all hits if none is open. Archived calculations are displayed as saved; recalculation is always explicit.</p><label for="comparison-target">Optional saved target · shield facts only</label><select id="comparison-target"><option value="">No target</option>${entries.map(e=>`<option value="${escapeHTML(e.id)}">${escapeHTML(e.name)}</option>`).join('')}</select>` : '<p class="hint">Choose a fit to save your first named build.</p>';
   } catch(error) {libraryStatus(error.message);}
 }
@@ -55,6 +55,7 @@ $('saved-builds').addEventListener('click', async event => {
     const entry=entries.find(e=>e.id===button.dataset.id), action=button.dataset.libraryAction;
     if (action==='open') await openEntry(entry);
     if (action==='export') download(entry, entry.name+'.json');
+    if (action==='share') await showShare(entry, $('library-share'));
     if (action==='duplicate') {const copy=BuildLibrary.duplicate(entry); BuildLibrary.save(localStorage, copy); renderLibrary(); await openEntry(copy);}
     if (action==='recalculate') {
       setBusy(true);
@@ -96,3 +97,28 @@ $('solver').addEventListener('change', event=>{if(!event.target.closest('#select
 $('priorities').addEventListener('input', storePreferences);
 $('solver').addEventListener('submit', storePreferences);
 renderLibrary();
+
+async function showShare(entry, panel) {
+  const link=await BuildLibrary.shareLink(entry, location.origin + '/');
+  panel.hidden=false;
+  panel.innerHTML='<label>Build share link<input type="text" readonly aria-label="Build share link"></label><p class="hint">Open with a local CitizenSolver using the same snapshot and model. On another port, paste this link into Open a build share link.</p><p role="status"></p>';
+  const input=panel.querySelector('input'); input.value=link; input.select();
+  try {await navigator.clipboard.writeText(link); panel.querySelector('[role="status"]').textContent='Link copied.';}
+  catch {panel.querySelector('[role="status"]').textContent='Copy the selected link.';}
+}
+async function openSharedBuild(link) {
+  if (busy) return;
+  setBusy(true);
+  try {
+    const shared=await BuildLibrary.readShare(link.trim());
+    const result=await api('/api/replay', shared.build);
+    const search={...shared.request.search, mounts:result.mounts, locks:shared.locks, seed_swaps:result.swaps};
+    const entry=BuildLibrary.create(shared.name, result, {...shared.request,scope:'ship',ship:result.ship.id,search}, shared.locks, shared.scenario);
+    await openEntry(entry);
+    if (chosenBuild !== entry.result) throw new Error('Could not open this build. Previous build retained.');
+    libraryStatus('Shared build opened and checked against your snapshot. Choose Save named copy to keep it.');
+  } catch(error) {libraryStatus('Could not open share link: '+error.message);}
+  finally {setBusy(false);}
+}
+$('open-share').addEventListener('click',()=>openSharedBuild($('share-link').value));
+window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#build=')) openSharedBuild(location.hash);});

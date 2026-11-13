@@ -6,8 +6,12 @@ from .engine import MODEL_VERSION, ModelError, ShipModel, _finite_damage
 def replay(catalogue, spec, *, recalculate=False, duration=None):
     if not recalculate and (spec.get('revision') != catalogue.manifest['revision'] or spec.get('model_version') != MODEL_VERSION):
         raise ValueError('Saved version differs. Retain the original and explicitly recalculate a copy first.')
-    ship = catalogue.ship(spec['ship'])
-    model = ShipModel(catalogue, ship)
+    if not isinstance(spec.get('pips'), dict):
+        raise ValueError('Exact power allocation is required to replay a build')
+    ship = catalogue.ships.get(spec['ship'])
+    if ship is None:
+        raise ValueError('Unknown exact ship identity in saved build')
+    model = ShipModel(catalogue, ship, spec.get("mounts", {}))
     equipment = spec.get('equipment')
     if not isinstance(equipment, dict) or set(equipment) != set(model.stock):
         raise ValueError('Exact equipment topology differs or is missing. A new manual build is required; original retained.')
@@ -17,6 +21,34 @@ def replay(catalogue, spec, *, recalculate=False, duration=None):
     if not result['feasible']:
         raise ModelError('; '.join(result['violations']))
     return result
+
+
+def change_mounts(catalogue, spec, mounts):
+    """Move each applied gun between its verified sockets, preserving exact pips."""
+    from .mounts import mount_choices, configured_ship
+    from .catalogue import compatible, walk_ports
+    before = replay(catalogue, spec)
+    ship = catalogue.ship(spec['ship'])
+    configured_ship(catalogue, ship, mounts)  # Validate before moving equipment.
+    choices = mount_choices(catalogue, ship)
+    original_ports = dict((p['PortId'], p) for p, _ in walk_ports(ship['Loadout']))
+    equipment = dict(before['equipment'])
+    port_map = {}
+    for root, choice in choices.items():
+        old_port = root if root in before['mounts'] else choice['gun_port']
+        new_port = root if root in mounts else choice['gun_port']
+        if old_port == new_port:
+            continue
+        gun = equipment.pop(old_port)
+        if new_port != root:
+            socket = catalogue.items[choice['gimbal']]['Ports'][0]
+            if not compatible(socket, catalogue.items[gun]) or not compatible(original_ports[new_port], catalogue.items[gun]):
+                raise ValueError('The applied gun does not fit the stock gimbal; choose a compatible gun first')
+            equipment[root] = choice['gimbal']
+        equipment[new_port] = gun
+        port_map[old_port] = new_port
+    result = replay(catalogue, {**spec, 'equipment': equipment, 'mounts': mounts})
+    return {'result': result, 'port_map': port_map}
 
 
 def compare_loadouts(catalogue, body):

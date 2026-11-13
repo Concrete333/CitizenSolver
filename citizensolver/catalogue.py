@@ -232,7 +232,8 @@ class Catalogue:
         return matches[0]
 
     def options(self, ship, port, editable):
-        key = (ship["ClassName"], port["PortId"])
+        key = (ship["ClassName"], port["PortId"], editable, json.dumps({k: port.get(k) for k in
+            ("ClassName", "Type", "MinSize", "MaxSize", "CompatibleTypes", "RequiredTags", "ExcludedTags", "PortTags")}, sort_keys=True))
         if key not in self._options:
             stock = port.get("ClassName")
             options = [stock] if stock in self.items else []

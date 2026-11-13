@@ -12,7 +12,8 @@ from .equipment import read_equipment, sync_equipment, offers_for, annotate_equi
 from .market import HANGARS, read_market, sync_market
 from .optimizer import Search, optimize
 from .workbench import OBJECTIVES, ROADMAP, search_workbench
-from .comparison import replay, compare_loadouts
+from .comparison import replay, compare_loadouts, change_mounts
+from .mounts import mount_choices
 from .updates import check_updates, read_status, stale, CACHE_SECONDS
 
 STATIC = Path(__file__).with_name("static")
@@ -82,6 +83,17 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
         finally:
             solve_lock.release()
 
+    def components(catalogue, ship, mounts=None):
+        model = ShipModel(catalogue, ship, mounts)
+        choices = dict(model.variables)
+        ports = [{"port": port, "stock": model.stock[port],
+                  "choices": [{"id": name, "name": display_name(catalogue.items[name]),
+                               "offers": offers_for(catalogue.items[name], state["equipment"])}
+                              for name in choices.get(port, (item["ClassName"],))]}
+                 for port, item in model.active.items()]
+        return {"ports": ports, "mounts": list(mount_choices(catalogue, ship).values()),
+                "revision": catalogue.manifest["revision"]}
+
     class Handler(BaseHTTPRequestHandler):
         def send_body(self, status, body, content_type):
             self.send_response(status)
@@ -117,16 +129,9 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
             elif url.path == "/api/components":
                 try:
                     ship = catalogue.ship(parse_qs(url.query).get("ship", [""])[0])
-                    model = ShipModel(catalogue, ship)
-                    choices = dict(model.variables)
-                    ports = []
-                    for port, item in model.active.items():
-                        ports.append({"port": port, "stock": model.stock[port],
-                            "choices": [{"id": name, "name": display_name(catalogue.items[name]),
-                                         "offers": offers_for(catalogue.items[name], state["equipment"])}
-                                        for name in choices.get(port, (item["ClassName"],))]})
-                    self.reply(200, {"ports": ports, "revision": catalogue.manifest["revision"]})
-                except (ValueError, KeyError) as exc:
+                    mounts = json.loads(parse_qs(url.query).get('mounts', ['{}'])[0])
+                    self.reply(200, components(catalogue, ship, mounts))
+                except (ValueError, KeyError, TypeError, AttributeError) as exc:
                     self.reply(400, {"error": str(exc)})
             elif url.path.startswith("/api/jobs/"):
                 with state_lock:
@@ -141,7 +146,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
 
         def do_POST(self):
             catalogue = state['catalogue']
-            if self.path not in {"/api/evaluate", "/api/optimize", "/api/search", "/api/recalculate", "/api/compare", '/api/updates/refresh', "/api/market/refresh", "/api/equipment/refresh"}:
+            if self.path not in {"/api/evaluate", "/api/optimize", "/api/search", "/api/recalculate", "/api/replay", "/api/mounts", "/api/compare", '/api/updates/refresh', "/api/market/refresh", "/api/equipment/refresh"}:
                 self.reply(404, {"error": "Unknown endpoint"})
                 return
             if self.headers.get("Origin") and self.headers["Origin"] != f"http://127.0.0.1:{self.server.server_port}":
@@ -163,9 +168,15 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     raise ValueError("Game data changed. Reload the page and choose a new build.")
                 if self.path != '/api/recalculate' and body.get('model_version', MODEL_VERSION) != MODEL_VERSION:
                     raise ValueError('Calculation model changed. Reopen the original or explicitly recalculate a copy.')
-                if self.path in {'/api/recalculate', '/api/compare'}:
-                    result = compare_loadouts(catalogue, body) if self.path == '/api/compare' else replay(catalogue, body, recalculate=True)
-                    if self.path == '/api/recalculate':
+                if self.path == '/api/mounts':
+                    report = change_mounts(catalogue, body['build'], body['mounts'])
+                    annotate_equipment(report['result'], catalogue, state['equipment'])
+                    report['components'] = components(catalogue, catalogue.ship(body['build']['ship']), body['mounts'])
+                    self.reply(200, report)
+                    return
+                if self.path in {'/api/recalculate', '/api/replay', '/api/compare'}:
+                    result = compare_loadouts(catalogue, body) if self.path == '/api/compare' else replay(catalogue, body, recalculate=self.path == '/api/recalculate')
+                    if self.path != '/api/compare':
                         annotate_equipment(result, catalogue, state['equipment'])
                     self.reply(200, result)
                     return
@@ -184,7 +195,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     return
                 ship = catalogue.ship(body["ship"])
                 if self.path == "/api/evaluate":
-                    result = ShipModel(catalogue, ship).evaluate(body.get("swaps"), pips=body.get("pips"),
+                    result = ShipModel(catalogue, ship, body.get("mounts", {})).evaluate(body.get("swaps"), pips=body.get("pips"),
                         profile=body.get("profile", "damage"), duration=body.get("duration", 120))
                     annotate_equipment(result, catalogue, state["equipment"])
                 else:

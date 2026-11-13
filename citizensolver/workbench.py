@@ -134,7 +134,7 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
     hauling = body.get('activity') == 'hauling' or goal == 'cargo'
     if combat:
         request = replace(request, min_dps=max(request.min_dps, 1e-9))
-    if scope != "ship" and (request.locks or request.seed_swaps):
+    if scope != "ship" and (request.locks or request.seed_swaps or request.mounts):
         raise ValueError("Choose one ship before editing or locking equipment")
     if goal == "cargo" and (any((request.min_shield, request.min_dps, request.min_pitch, request.min_yaw,
                                 request.min_range, request.min_velocity)) or request.max_em is not None or request.max_ir is not None):

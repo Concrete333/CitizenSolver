@@ -204,7 +204,11 @@ def weapon_stats(item, power_ratio=1.0, duration=120.0):
 
 
 class ShipModel:
-    def __init__(self, catalogue, ship):
+    def __init__(self, catalogue, ship, mounts=None):
+        from .mounts import configured_ship
+        self.mounts = mounts if mounts is not None else {}
+        ship = configured_ship(catalogue, ship, self.mounts)
+        self.mounts = dict(self.mounts)
         self.catalogue, self.ship = catalogue, ship
         self.ports = dict((p["PortId"], (p, editable)) for p, editable in walk_ports(ship["Loadout"]))
         self.stock = {key: p["ClassName"] for key, (p, _) in self.ports.items() if p.get("ClassName")}
@@ -475,5 +479,5 @@ class ShipModel:
                              "id": i["ClassName"], "name": display_name(i), "type": kind(i),
                              "changed": i["ClassName"] != self.stock.get(k)} for k, i in items.items()],
                 "swaps": {k: i["ClassName"] for k, i in items.items() if i["ClassName"] != self.stock.get(k)},
-                "equipment": {**self.stock, **swaps},
+                "equipment": {**self.stock, **swaps}, "mounts": dict(self.mounts),
                 "assumptions": list(ASSUMPTIONS)}

@@ -278,6 +278,7 @@ $('refresh-market').addEventListener('click', async () => {
 (async () => {
   try {
     await loadOptions(true); restorePreferences(); $('solve').disabled = false; $('solve-priorities').disabled = false; setStatus('Choose an activity and optional requirements, then find your fits.');
+    if (location.hash.startsWith('#build=')) await openSharedBuild(location.hash);
     const pending = JSON.parse(sessionStorage.getItem('citizensolver-job') || 'null');
     if (pending) {
       setBusy(true);
