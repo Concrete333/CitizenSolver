@@ -18,9 +18,13 @@ from .ship_roster import exclusion as roster_exclusion
 from .workbench import OBJECTIVES, ACTIVITIES, has_quantum_drive, search_workbench
 
 SCHEMA = 1
+TRANSPORT = "metric-palettes-v1"
 RECIPES = [
     {'goal': 'custom', 'weights': {'firepower': 65, 'shields': 25, 'handling': 10}},
     {'goal': 'custom', 'weights': {'firepower': 50, 'stealth': 50}},
+    {'goal': 'custom', 'weights': {'firepower': 20, 'stealth': 80}},
+    *({'goal': 'custom', 'weights': {'firepower': 65, 'shields': 25, 'handling': 10}, **constraint}
+      for constraint in ({'max_em': 8000}, {'min_range': 2500})),
     {'goal': 'custom', 'weights': {'handling': 75, 'firepower': 20, 'shields': 5}},
     {'goal': 'custom', 'weights': {'cargo': 40, 'shields': 20, 'speed': 20, 'handling': 20}},
     {'goal': 'custom', 'weights': {'cargo': 65, 'shields': 15, 'speed': 15, 'handling': 5}},
@@ -61,10 +65,41 @@ def compact_write(path, value):
         temporary.unlink(missing_ok=True)
 
 
+def encode_index(index):
+    """Lossless metric palettes for downloads; calculations and precision stay intact."""
+    encoded = deepcopy(index)
+    encoded['encoding'] = TRANSPORT
+    for entry in encoded['ships']:
+        rows = entry['candidates']
+        if not rows:
+            continue
+        first = rows[0]['metrics']
+        # Preserve heterogeneous/older records without inventing absent values.
+        if any(row['metrics'].keys() != first.keys() for row in rows):
+            continue
+        defaults = {k: v for k, v in first.items() if all(json.dumps(row['metrics'][k]) == json.dumps(v) for row in rows)}
+        keys = [k for k in first if k not in defaults]
+        values, lookups = [[] for _ in keys], [{} for _ in keys]
+        entry.update(metric_defaults=defaults, metric_columns=keys, metric_values=values)
+        for row in rows:
+            vector = []
+            for i, key in enumerate(keys):
+                value = row['metrics'][key]
+                identity = json.dumps(value, allow_nan=False)
+                if identity not in lookups[i]:
+                    lookups[i][identity] = len(values[i])
+                    values[i].append(value)
+                vector.append(lookups[i][identity])
+            row['metrics'] = vector
+    return encoded
+
+
 def refresh_index(index, catalogue, market, equipment, directory):
     """Prices are an overlay. Immutable ship files never need a solve or rewrite."""
-    version = digest([market, equipment, ACTIVITIES, OBJECTIVES, 'market-overlay-2'])
+    version = digest([market, equipment, ACTIVITIES, OBJECTIVES, 'market-overlay-2', TRANSPORT])
     if index.get('market_version') == version:
+        if not (directory / 'ranking.json').exists():
+            compact_write(directory / 'ranking.json', encode_index(index))
         return index
     for entry in index['ships']:
         ship = catalogue.ships[entry['ship']['id']]
@@ -87,6 +122,7 @@ def refresh_index(index, catalogue, market, equipment, directory):
                  equipment_downloaded_at=equipment.get('downloaded_at'),
                  component_prices={k: offers_for(item, equipment) for k, item in catalogue.items.items() if offers_for(item, equipment)},
                  equipment_source={k: v for k, v in equipment.items() if k != 'items'})
+    compact_write(directory / 'ranking.json', encode_index(index))
     compact_write(directory / 'index.json', index)
     return index
 
@@ -103,7 +139,7 @@ def descriptor(catalogue, market, equipment, folder=DEFAULT_DATA):
         index = refresh_index(index, catalogue, market, equipment, path.parent)
         generation = index['generation']
         return {'generation': generation, 'ready': True, 'updating': generation != wanted,
-                'version': index['market_version'], 'url': f'/precomputed/{generation}/index.json?v={index["market_version"]}',
+                'version': index['market_version'], 'url': f'/precomputed/{generation}/ranking.json?v={index["market_version"]}',
                 'conditions': index['conditions'], 'scope': index['scope']}
     return {'generation': wanted, 'ready': False, 'url': None,
             'conditions': CONDITIONS, 'scope': 'Finite saved candidates; same scores, no global optimum.'}
@@ -208,8 +244,8 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
                          'roster': catalogue.reviewed_ships, 'market': market, 'equipment': equipment,
                          'recipes': old['recipes'], 'conditions': CONDITIONS, 'priorities': PRIORITIES})
         if old['generation'] in {legacy, identity(catalogue, market, equipment, old['recipes'])}:
-            reusable = (previous.parent, old)
-            break
+            if reusable is None or len(old['recipes']) > len(reusable[1]['recipes']):
+                reusable = (previous.parent, old)
     entries = []
     ships = catalogue.list_ships()
     for i, row in enumerate(ships):
@@ -269,10 +305,10 @@ def export_site(catalogue, market, equipment, index, folder, destination):
     source = Path(folder) / 'precomputed' / generation
     target = destination / 'precomputed' / generation
     target.mkdir(parents=True, exist_ok=True)
-    for name in ['index.json', *(s['file'] for s in index['ships'])]:
+    for name in ['index.json', 'ranking.json', *(s['file'] for s in index['ships'])]:
         shutil.copyfile(source / name, target / name)
     compact_write(destination / 'options.json', options_payload(catalogue, market, equipment,
         {'generation': generation, 'ready': True, 'version': index['market_version'],
-         'url': f'/precomputed/{generation}/index.json', 'conditions': CONDITIONS},
+         'url': f'/precomputed/{generation}/ranking.json', 'conditions': CONDITIONS},
         local_api=False, updates={'message': 'Local static preview. Custom editing and live refresh require the local workbench.'}))
     prune_generations(destination, generation)

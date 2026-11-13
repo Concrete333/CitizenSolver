@@ -156,11 +156,11 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 with state_lock:
                     self.reply(200, options_payload(catalogue, state['market'], state['equipment'],
                         descriptor(catalogue, state['market'], state['equipment'], data_folder), updates=state['updates']))
-            elif re.fullmatch(r'/precomputed/[0-9a-f]{64}/(?:index|[0-9a-f]{64})\.json', url.path):
+            elif re.fullmatch(r'/precomputed/[0-9a-f]{64}/(?:index|ranking|[0-9a-f]{64})\.json', url.path):
                 path = Path(data_folder) / url.path[1:]
                 if path.is_file():
                     self.send_body(200, path.read_bytes(), 'application/json; charset=utf-8',
-                                   'no-cache' if path.name == 'index.json' else 'public, max-age=31536000, immutable')
+                                   'no-cache' if path.name in {'index.json', 'ranking.json'} else 'public, max-age=31536000, immutable')
                 else:
                     self.reply(404, {'error': 'Build catalogue is not ready; refresh options'})
             elif url.path == "/api/components":

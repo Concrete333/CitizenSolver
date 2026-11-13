@@ -3,6 +3,11 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const Ranking=require('../citizensolver/static/ranking.js');
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
+if(input.encoded) {
+  const decoded=Ranking.decode(input.encoded);
+  assert.deepEqual(decoded,input.index);
+  input.index=decoded;
+}
 const project=r=>({ships_considered:r.ships_considered,ships_eligible:r.ships_eligible,price_coverage:r.price_coverage,skipped:r.skipped.map(s=>s.ship).sort(),
   results:r.results.map(b=>({ship:b.ship.id,equipment:b.equipment || null,pips:b.power?.allocation || null,metrics:b.metrics,score:b.score,priority_scores:b.priority_scores || null,nondominated:b.nondominated_in_searched_candidates ?? null,budget_unknown:b.budget_unknown}))});
 function equal(actual,expected,path='') {

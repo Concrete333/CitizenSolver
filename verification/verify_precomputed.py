@@ -58,7 +58,7 @@ def main(receipt_name='precompute-verified-2026-11-13.json'):
         expected = projection(reference_rank(c,index,details,body,equipment))
         selected_ships.update(r['ship'] for r in expected['results'])
         cases.append({'body':body,'expected':expected})
-    payload = {'index':index,'details':{k:details[k] for k in selected_ships},'cases':cases}
+    payload = {'index':index,'encoded':json.loads((directory/'ranking.json').read_text(encoding='utf-8')),'details':{k:details[k] for k in selected_ships},'cases':cases}
     node = subprocess.run(['node','tests/ranking_parity.js'],input=json.dumps(payload),capture_output=True,
                           text=True,encoding='utf-8',timeout=120)
     if node.returncode:

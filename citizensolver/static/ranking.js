@@ -5,6 +5,23 @@ const BuildRanking = (() => {
   const defaults = {duration:120,full_flight_power:true,allow_scatterguns:false,equipment_mode:'best',weights:{firepower:50,stealth:50},limit:5,damage_floor:.9,min_shield:0,min_dps:0,min_pitch:0,min_yaw:0,min_range:0,min_velocity:0,max_em:null,max_ir:null};
   const positive = v => typeof v==='number' && Number.isFinite(v) && v>0;
   const canonical = value => JSON.stringify(value, Object.keys(value).sort());
+  function decode(index) {
+    if(index.encoding==null) return index; // Existing banks remain usable during preparation.
+    if(index.encoding!=='metric-palettes-v1') throw Error('Unsupported catalogue encoding. Reload the app.');
+    for(const entry of index.ships) {
+      if(!entry.metric_columns) continue;
+      const keys=entry.metric_columns, values=entry.metric_values;
+      if(values.length!==keys.length) throw Error('Invalid catalogue metric columns. Prepare saved builds again.');
+      for(const row of entry.candidates) {
+        if(!Array.isArray(row.metrics) || row.metrics.length!==keys.length || row.metrics.some((v,i)=>!Number.isInteger(v) || v<0 || v>=values[i].length))
+          throw Error('Invalid catalogue metric values. Prepare saved builds again.');
+        row.metrics={...entry.metric_defaults,...Object.fromEntries(keys.map((key,i)=>[key,values[i][row.metrics[i]]]))};
+      }
+      delete entry.metric_defaults; delete entry.metric_columns; delete entry.metric_values;
+    }
+    delete index.encoding;
+    return index;
+  }
   function utility(m,key) {
     const [metric,scale]=priorities[key], value=m[metric];
     if(value==null || value<0) return 0;
@@ -220,6 +237,6 @@ const BuildRanking = (() => {
     build.equipment_source=index.equipment_source;
     return build;
   }
-  return {priorities,utility,score,meets,dominates,shortlist,rank,hydrate,replay};
+  return {decode,priorities,utility,score,meets,dominates,shortlist,rank,hydrate,replay};
 })();
 if(typeof module!=='undefined') module.exports=BuildRanking;

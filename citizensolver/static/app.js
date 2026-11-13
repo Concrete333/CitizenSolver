@@ -153,7 +153,7 @@ async function loadBuildIndex() {
   const source=options.precomputed;
   if(!source?.ready) throw Error('Build catalogue is not ready. Prepare saved builds, or select a custom local search under Refine.');
   if(buildIndex?.generation===source.generation && buildIndex.market_version===source.version) return buildIndex;
-  const index=await api(source.url);
+  const index=BuildRanking.decode(await api(source.url));
   if(index.schema!==1 || index.generation!==source.generation || index.data.revision!==options.data.revision || index.model_version!==options.model_version)
     throw Error('Build catalogue differs from the active snapshot or model. Reload before ranking.');
   if(buildIndex?.generation!==index.generation) shipDetails=new Map();

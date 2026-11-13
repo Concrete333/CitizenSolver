@@ -13,7 +13,8 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 from citizensolver.engine import MODEL_VERSION, ShipModel
-from citizensolver.precompute import compile_catalogue, descriptor, export_site, identity
+from citizensolver.optimizer import Search, optimize, meets, score
+from citizensolver.precompute import compile_catalogue, descriptor, export_site, identity, encode_index, RECIPES
 from citizensolver.server import handler
 from citizensolver.workbench import OBJECTIVES
 from tests.helpers import fixture, market_fixture
@@ -86,7 +87,7 @@ class Precompute(unittest.TestCase):
         self.catalogue.items['quiet']['UUID'] = 'quiet-uuid'
         self.equipment['items']['quiet-uuid'] = {'offers': [{'price': 20, 'shop': 'Test shop'}]}
         index, _ = self.compile()
-        files = {p.name: p.read_bytes() for p in (self.root/'precomputed'/index['generation']).glob('*.json') if p.name != 'index.json'}
+        files = {p.name: p.read_bytes() for p in (self.root/'precomputed'/index['generation']).glob('*.json') if p.name not in {'index.json', 'ranking.json'}}
         self.market['downloaded_at'] = self.equipment['downloaded_at'] = '2026-11-14'
         self.market['ships']['test_ship']['auec'] = 2500
         self.equipment['items']['quiet-uuid']['offers'][0]['price'] = 40
@@ -98,6 +99,74 @@ class Precompute(unittest.TestCase):
         self.assertNotEqual(refreshed['market_version'], index['market_version'])
         for name, content in files.items():
             self.assertEqual((self.root/'precomputed'/index['generation']/name).read_bytes(), content)
+
+    def test_constrained_recipe_repairs_empty_bank_without_losing_existing_fits(self):
+        # A large hull's signature masks EM differences. Several powerful plants
+        # fill unconstrained winners; the weaker quiet plant is needed by the cap.
+        self.ship['CrossSection'] = dict.fromkeys(('X', 'Y', 'Z'), 100000)
+        self.catalogue.items['plant']['Emission']['Em']['Maximum'] = 20000
+        self.catalogue.items['quiet']['Emission']['Em']['Maximum'] = 1000
+        self.catalogue.items['quiet']['ResourceNetwork']['Generation']['Power'] = 7
+        for n in range(4):
+            plant = copy.deepcopy(self.catalogue.items['plant'])
+            plant['ClassName'] = plant['Name'] = f'loud{n}'
+            plant['Emission']['Em']['Maximum'] += n * 100
+            self.catalogue.items[plant['ClassName']] = plant
+            self.catalogue.by_type['PowerPlant'].append(plant)
+        self.catalogue.items['cannon']['Ammunition']['Range'] = 3000
+        self.catalogue.items['cannon']['Weapon']['EffectiveRange'] = 3000
+        for name, item in self.catalogue.items.items():
+            item['UUID'] = name
+            self.equipment['items'][name] = {'offers': [{'price': 10, 'shop': 'Fixture'}]}
+        previous_recipes = [r for r in RECIPES if 'max_em' not in r and not (r['goal'] == 'custom'
+                            and (r.get('min_range') or r.get('weights', {}).get('stealth') == 80))]
+        old = compile_catalogue(self.catalogue, self.market, self.equipment, self.root, recipes=previous_recipes)
+        request = Search(goal='custom', weights={'firepower':65, 'shields':25, 'handling':10},
+                         max_em=8000, equipment_mode='shop', full_flight_power=True, beam=3, passes=1,
+                         max_evaluations=3000, limit=1)
+        self.assertFalse([r for r in old['ships'][0]['candidates'] if meets(r['metrics'], request)])
+        with patch('citizensolver.precompute.optimize', wraps=optimize) as solve:
+            current, _ = self.compile()
+        self.assertEqual(len(solve.call_args_list), 7)  # Stock plus three new recipes in two modes.
+        self.assertTrue({r['id'] for r in old['ships'][0]['candidates']} <=
+                        {r['id'] for r in current['ships'][0]['candidates']})
+        from dataclasses import replace
+        for case in (request, replace(request, max_em=None, min_range=2500),
+                     replace(request, max_em=None, weights={'firepower':20, 'stealth':80})):
+            fresh = optimize(self.catalogue, self.ship, case, self.equipment)['results']
+            saved = [r for r in current['ships'][0]['candidates'] if 'shop' in r['modes'] and meets(r['metrics'], case)]
+            self.assertTrue(fresh and saved)
+            self.assertGreaterEqual(max(score(r['metrics'], case.goal, case.weights) for r in saved), fresh[0]['score'])
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is needed for transport checks')
+    def test_metric_transport_is_lossless_and_does_not_confuse_zero_with_unknown(self):
+        index, _ = self.compile()
+        original = copy.deepcopy(index)
+        rows = index['ships'][0]['candidates']
+        rows[:] = [copy.deepcopy(rows[0]) for _ in range(30)]
+        for i, row in enumerate(rows):
+            row['id'] = str(i)
+            row['metrics']['em'] = [None, 0, 1.2345678901234567][i % 3]
+        # Old or heterogeneous entries must retain absent fields rather than add null.
+        other = copy.deepcopy(index['ships'][0])
+        other['candidates'][0]['metrics'].pop('em')
+        index['ships'].append(other)
+        encoded = encode_index(index)
+        self.assertLess(len(json.dumps(encoded)), len(json.dumps(index)))
+        self.assertIsNone(index['ships'][0]['candidates'][0]['metrics']['em'])
+        script = """const assert=require('assert/strict'),R=require('./citizensolver/static/ranking.js');
+const p=JSON.parse(require('fs').readFileSync(0,'utf8'));
+assert.deepEqual(R.decode(p.encoded),p.index);
+assert.deepEqual(R.decode(p.legacy),p.legacy);
+assert.throws(()=>R.decode({encoding:'unknown'}),/Unsupported catalogue/);
+const broken=JSON.parse(JSON.stringify(p.broken));
+broken.ships[0].candidates[0].metrics[0]=999999;
+assert.throws(()=>R.decode(broken),/Invalid catalogue metric/);
+"""
+        result = subprocess.run(['node', '-e', script], input=json.dumps(
+            {'index':index, 'encoded':encoded, 'legacy':original, 'broken':encoded}),
+            text=True, encoding='utf-8', capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_seller_change_keeps_previous_ready_and_prunes_only_after_completion(self):
         self.catalogue.items['quiet']['UUID'] = 'quiet-uuid'
@@ -155,13 +224,13 @@ class Precompute(unittest.TestCase):
         try:
             base = f'http://127.0.0.1:{server.server_port}'
             with patch('citizensolver.server.search_workbench', side_effect=AssertionError('Static reads must not solve')):
-                for path in ('/options.json', '/ranking.js', f"/precomputed/{index['generation']}/index.json"):
+                for path in ('/options.json', '/ranking.js', f"/precomputed/{index['generation']}/index.json", f"/precomputed/{index['generation']}/ranking.json"):
                     with urlopen(base + path, timeout=5) as response:
                         self.assertEqual(response.status, 200)
                 with self.assertRaises(HTTPError) as failed:
                     urlopen(base + '/precomputed/../manifest.json', timeout=5)
                 self.assertEqual(failed.exception.code, 404)
-                url = base + f"/precomputed/{index['generation']}/index.json"
+                url = base + f"/precomputed/{index['generation']}/ranking.json"
                 with urlopen(Request(url, headers={'Accept-Encoding':'gzip'}), timeout=5) as response:
                     self.assertEqual(response.headers['Content-Encoding'], 'gzip')
                     self.assertEqual(json.loads(gzip.decompress(response.read()))['generation'], index['generation'])
@@ -205,6 +274,6 @@ class Precompute(unittest.TestCase):
         requests += [{**base, **f} for f in ({'max_auec':500}, {'max_auec':1500}, {'max_auec':1500,'include_unknown_prices':True}, {'ship_size':'medium'}, {'max_crew':1}, {'activity':'hauling','min_cargo':10}, {'hangar':'Small'}, {'require_ingame':True}, {'role':'medium fighter'}, {'role':'fighter'}, {'role_first':True,'activity':'combat'}, {'role_first':True,'activity':'mining','goal':'catalogue'})]
         requests += [{**base,'scope':'ship','ship':'TEST_Ship','search':{**base['search'],**s}} for s in ({'min_range':3000},{'min_shield':999999},{'max_em':0},{'weights':{'cargo':100}},{'weights':{'hull':50,'armor':50}},{'equipment_mode':'best'})]
         cases = [{'body':body, 'expected':projection(reference_rank(self.catalogue,index,details,body,self.equipment))} for body in requests]
-        result = subprocess.run(['node', str(Path(__file__).with_name('ranking_parity.js'))], input=json.dumps({'index':index,'details':details,'cases':cases}), text=True, encoding='utf-8', capture_output=True, timeout=30)
+        result = subprocess.run(['node', str(Path(__file__).with_name('ranking_parity.js'))], input=json.dumps({'index':index,'encoded':encode_index(index),'details':details,'cases':cases}), text=True, encoding='utf-8', capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)['cases'], len(requests))
