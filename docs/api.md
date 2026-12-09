@@ -1,14 +1,16 @@
 # Local API
 
-Run `python -m citizensolver serve --port 8765`, or use the desktop launcher. The development server listens only on `127.0.0.1`, serves the workbench at `/`, and runs one custom optimization or requested refresh at a time. Default ranking runs in the browser from precomputed files. No authentication is implemented. Do not expose this server directly to the Internet. A local static export is available without exposing this API.
+Run `python -m citizensolver serve --preview --port 8765` to use the calculation-enabled website with the installed snapshot and cached reports. Omit `--preview` or use the desktop launcher for automatic background maintenance. The server listens on `127.0.0.1`, serves the site and calculation API on the same origin, and runs one custom optimization or requested refresh at a time. It has no authentication and is for local use. The standalone static export serves recorded results.
 
 ## Reads
 
 - `GET /api/health`: model version and full snapshot provenance.
 - `GET /api/ships`: ship id, name, role, crew, size and build-specific `review_status`. The picker puts reviewed player records before variants and unreviewed records; exact IDs remain distinct.
 - `GET /api/ships?role=Medium%20Fighter`: exact role filter.
-- `GET /api/options`: goals, roles, ship list, hangar labels, data provenance and cached price/fit records. Numeric game `size` in `/api/ships` is **not** a hangar size.
+- `GET /api/options`: goals, roles, ship list, hangar labels, data provenance and cached price/fit records. Mining ships include fitted equipment evidence in `role_facts`. Numeric game `size` in `/api/ships` is **not** a hangar size.
 - `GET /options.json`: the same options, used by the browser and written as a file in static exports. `local_api: false` identifies a static preview; editing, recalculation and custom searches require the local API.
+- `GET /stock.json`: stock ranking profiles, role facts and acquisition eligibility for discovery. Join its exact ship ids to the market in `/options.json`. The local server calculates stock profiles independently of the upgrade bank and keeps the current document in memory; the static export projects the complete bank. Both use the existing metric encoding and do not send per-ship equipment details with first results.
+- `GET /api/stock-detail?ship=RSI_Meteor&generation=<stock-generation>`: the calculated stock fits and baseline for one exact ship. The browser requests it only on opening details or selecting that stock fit. In a static export the same details come from an existing per-ship file.
 - `GET /precomputed/<generation>/ranking.json`: compact download of candidate metrics, modes, exact build IDs, ship/filter metadata, source/model versions and generation conditions. The `metric-palettes-v1` encoding stores repeated metric values once per ship; `BuildRanking.decode` restores exact numbers and nulls before scoring. No rounding or precision reduction is applied. The expanded `index.json` remains available for local verification. Only complete generations are advertised in `options.precomputed`; mismatched sources are rejected by the browser.
 - `GET /precomputed/<generation>/<ship-digest>.json`: exact loadouts, power, calculations and stock comparison for one ship. These reads do not acquire the custom-search lock. File paths accept only generated digests.
 
@@ -40,7 +42,9 @@ Market records may include an exact FleetYards `image_url` and `image_source`. M
 }
 ```
 
-Use `scope: "ship"` and `ship: "RSI_Meteor"` for a single hull. `max_crew` is an optional maximum rated-capacity filter, not a required crew count. `min_cargo` is a hard minimum grid-SCU constraint; `guided: true` returns up to five distinct explained choices, with scored alternatives within 10% of the best score. The stock-first flow also sends an `activity` from `/api/options`, `role_first: true` and `search.equipment_mode: "stock"`. Unmodeled activities use `goal: "catalogue"` and purchase-price order instead of a performance score. `ship_size` optionally filters `small` (S1–2), `medium` (S3–4) or `large` (S5–6); null/omitted means all sizes. Scores and armor references do not change with the filter. `hangar` is the largest permitted inferred class: Small, Medium, Large or Extra Large, separate from ship size.
+Use `scope: "ship"` and `ship: "RSI_Meteor"` for a single hull. `max_crew` caps rated capacity and `min_cargo` sets a hard minimum grid SCU. `guided: true` returns up to five explained choices. Stock discovery uses an `activity` from the options, `role_first: true` and `search.equipment_mode: "stock"`. It can include a lower-cost alternative beyond the close-runner-up band. Unmodeled activities use `goal: "catalogue"` and sort by the selected purchase currency. `ship_size` filters `small` (S1–2), `medium` (S3–4) or `large` (S5–6). Null or omission includes all sizes. `hangar` is the maximum inferred dock class.
+
+For a one-ship equipment goal, `upgrade: true` evaluates isolated component changes alongside the bounded search. The report identifies the lowest complete reported parts cost found at the best objective score, plus a costlier alternative when it has other gains. It uses the same score formulas and returns the usual exact equipment and power results. Browser purchase limits are used in ship discovery and advanced class search. The API still accepts explicit limits in one-ship requests.
 
 Purchase budgets are inclusive and conjunctive. Missing prices exclude by default, even in single-ship mode. `include_unknown_prices: true` admits otherwise eligible ships with missing budget-currency prices, but never bypasses known ceilings, B1 acquisition routes or `require_ingame` (a purchase listing). Results include `budget_unknown` currency labels and report-level `price_coverage` counts for budget-price exclusions and returned unverified-budget results, alongside detailed exclusions and market provenance. `market.rental_auec_per_day` and `rental_locations` are informational daily rental quotes, separate from purchase `auec` and `locations`.
 
@@ -50,7 +54,7 @@ Custom weights total 100; omitted dimensions have zero weight. Keys: `firepower`
 
 Search settings accept `equipment_mode: "best"` (default) or `"shop"`. The additional `stock` mode permits only fitted components (the UI uses it until seller reports arrive). `full_flight_power: true` reserves maximum flight-controller pips before other allocations. Shop mode requires a downloaded component cache and permits stock equipment plus exact-UUID NPC-listed upgrades. `seed_swaps` supplies the starting fit; `locks` maps ports to components that the search must retain. Both use exact ids and are validated for compatibility. They apply only to one selected ship, never to a class search. Component locks do not lock power allocation. Unlisted locked upgrades are rejected in shop mode.
 
-`GET /api/components?ship=RSI_Meteor` returns modeled ports, stock ids, compatible choices, seller reports and the active revision for the optional editor. It also returns verified removable single-gun `mounts`. An optional URL-encoded JSON `mounts` query selects the configured topology; omitted means stock. Editor requests carry `revision`; a mismatch returns 400 before evaluation/search. `/api/options` includes component-cache download time and count. Evaluations and workbench results include `stealth`, `maneuverability`, per-component `purchase` evidence and `equipment_source`.
+`GET /api/components?ship=RSI_Meteor` returns modeled ports, stock ids, compatible choices, seller reports, exact ship, revision and model version. It also returns verified removable single-gun `mounts`. An optional URL-encoded JSON `mounts` query selects the configured topology. Editor requests carry `revision` and `model_version`. A mismatch returns 400 before evaluation or search. Evaluations and workbench results include `stealth`, `maneuverability`, per-component `purchase` evidence and `equipment_source`.
 
 ## Evaluate
 
@@ -62,7 +66,7 @@ Search settings accept `equipment_mode: "best"` (default) or `"shop"`. The addit
 
 `ship` is a class id or unambiguous name. `swaps` maps exact exported port ids to component class ids; obtain them through `/api/components`. Unknown, fixed and incompatible swaps are rejected. Manual evaluation checks physical feasibility, not the original search's budget, range or priority constraints; the UI states that distinction.
 
-Optional `pips` supplies a complete mapping of powered port ids and `weapons` to integer allocations. Copy the `power.allocation` from an evaluated result and adjust within `power.bounds`. If present it replaces the automatic profile allocation. Bounds errors return 400; a within-bounds but over-budget or undercooled build returns `feasible: false` with violations.
+Optional `full_flight_power: true` reserves maximum flight-controller power for automatic allocation. Optional `pips` supplies a complete mapping of powered port ids and `weapons` to integers and takes precedence over automatic allocation. Copy `power.allocation` from an evaluated result and adjust within `power.bounds`. Bounds errors return 400 with the relevant subsystem’s current range. Over-budget and undercooled allocations return `feasible: false` with violations.
 
 ## Optimize
 

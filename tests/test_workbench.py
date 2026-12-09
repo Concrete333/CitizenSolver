@@ -54,6 +54,44 @@ class Workbench(unittest.TestCase):
         self.assertNotIn("weapons", evaluated["power"]["allocation"])
         self.assertTrue(optimize(self.catalogue, self.ship, Search(goal="shields"))["results"])
 
+    def test_shield_upgrade_offers_equal_capacity_with_and_without_extra_gun(self):
+        shield = copy.deepcopy(self.catalogue.items['shield'])
+        shield.update(ClassName='strong_shield', Name='Strong shield', UUID='strong_shield')
+        shield['Shield']['MaxShieldHealth'] = 3000
+        laser = copy.deepcopy(self.catalogue.items['laser'])
+        laser.update(ClassName='strong_laser', Name='Strong laser', UUID='strong_laser')
+        laser['Weapon']['Modes'][0]['AlphaEnergy'] = 500
+        laser['Ammunition']['ImpactDamage']['Energy'] = 500
+        for typ, component in [('Shield', shield), ('WeaponGun', laser)]:
+            self.catalogue.items[component['ClassName']] = component
+            self.catalogue.by_type[typ].append(component)
+        sellers = {'downloaded_at':'fixture', 'items':{
+            name:{'offers':[{'price': price, 'shop':'Fixture seller'}]}
+            for name, price in [('strong_shield', 15000), ('strong_laser', 22500)]}}
+        report = search_workbench(self.catalogue, {'scope':'ship', 'ship':'TEST_Ship', 'goal':'shields',
+            'upgrade':True, 'search':{'equipment_mode':'shop', 'full_flight_power':True, 'beam':3, 'passes':1}},
+            component_market=sellers)
+        shield_only, with_gun = report['results']
+        self.assertEqual(shield_only['metrics']['shield_hp'], with_gun['metrics']['shield_hp'])
+        self.assertEqual(shield_only['metrics']['shield_hp'], 3000)
+        self.assertEqual(shield_only['shopping']['total'], 15000)
+        self.assertEqual(with_gun['shopping']['total'], 37500)
+        self.assertGreater(with_gun['metrics']['reference_duration_dps'], shield_only['metrics']['reference_duration_dps'])
+
+        self.catalogue.items['flight']['Ifcs']['MaxSpeed'] = 1010
+        speed_request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'speed', 'upgrade':True,
+                         'search':{'equipment_mode':'shop', 'full_flight_power':True, 'beam':3, 'passes':1}}
+        [same_speed] = search_workbench(self.catalogue, speed_request, component_market=sellers)['results']
+        self.assertEqual(same_speed['metrics']['max_speed'], 1010)
+        self.assertEqual(same_speed['shopping']['total'], 0)
+        self.assertFalse(same_speed['upgrade_improves_stock'])
+        speed_request['search']['min_shield'] = 3000
+        [meets_limits] = search_workbench(self.catalogue, speed_request, component_market=sellers)['results']
+        self.assertEqual(meets_limits['metrics']['max_speed'], 1010)
+        self.assertEqual(meets_limits['metrics']['shield_hp'], 3000)
+        self.assertEqual(meets_limits['shopping']['total'], 15000)
+        self.assertIn('requirements', meets_limits['upgrade_offer'])
+
     def test_market_identity_and_missing_prices_are_not_free(self):
         records = normalize([{"scIdentifier":"TEST_Ship", "pledgePrice":100, "price":25,
                               "metrics":{"size":"small", "dockSize":"large"},
@@ -101,8 +139,12 @@ class Workbench(unittest.TestCase):
         base = f"http://127.0.0.1:{server.server_port}"
         try:
             with urlopen(base + "/") as response:
-                self.assertIn(b'Show ships', response.read())
-                self.assertIn("img-src 'self' https://api.fleetyards.net https://storage.fltyrd.net;",response.headers['Content-Security-Policy'])
+                self.assertIn(b'Show my ships', response.read())
+                self.assertIn("img-src 'self' https://theconcretefoundry.com https://api.fleetyards.net https://storage.fltyrd.net;",response.headers['Content-Security-Policy'])
+            with urlopen(base + '/session.js') as response:
+                self.assertIn(b'SessionPicks',response.read())
+            with urlopen(base + '/brand/tile-ground.webp') as response:
+                self.assertEqual(response.headers.get_content_type(),'image/webp')
             with urlopen(base + '/ship-ui.js') as response:
                 self.assertIn(b'cardHTML',response.read())
                 self.assertEqual(response.headers.get_content_type(),'text/javascript')

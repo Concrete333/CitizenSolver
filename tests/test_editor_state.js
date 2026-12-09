@@ -29,5 +29,12 @@ vm.runInContext(`chosenBuild=result; chosenRequest={search:{}}; chosenScenario={
     lockedPorts=new Set(['m.gun']); chosenBuild={mounts:{}}; restoreEdit(previous);`,context);
   assert.equal(vm.runInContext('componentOptions.ports[0].port',context),'m');
   assert.equal(vm.runInContext('lockedPorts.has("m") && chosenBuild.mounts.m === "fixed"',context),true);
+  elements['component-0']={value:'cannon'};
+  elements['selected-fit'].querySelector=()=>({checked:true});
+  vm.runInContext("lockedPorts=new Set(); componentOptions.ports[0].stock='laser';", context);
+  assert.equal(vm.runInContext('editorDraft().locks.m',context),'cannon');
+  await handlers.click({target:{closest:()=>({dataset:{editorAction:'share'}})}});
+  assert.deepEqual(context.shared.locks,{});
+  assert.equal(context.shared.result.equipment.m,'laser');
   console.log('Editor: visible scenario settings shared; undo restores mount choices and moved locks.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

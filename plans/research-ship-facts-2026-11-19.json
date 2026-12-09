@@ -1,0 +1,619 @@
+{
+  "about": "Ship-by-ship findings behind research-ship-use-2026-11-19.md. Each fact is something a player reported or an official page states. Keys under 'ships' are the game's ClassName values from the 4.10.2 export, so they join to the CitizenSolver catalogue.",
+  "written": "2026-11-19",
+  "live_patch": "4.10.3",
+  "catalogue_patch": "4.10.2",
+  "brief": "research-ship-use-2026-11-19.md",
+  "how_to_use": [
+    "Source tags S1 to S54 match the source list in the brief. X tags are listed under extra_sources in this file.",
+    "Every entry is a dated report. Re-check it when the game patch changes. last_report is the date of the newest source behind the entry.",
+    "A missing field means I found no report. Treat it as unknown.",
+    "fits_inside and does_not_fit record what owners say they loaded. Each carrying fact sits on the carrier's entry.",
+    "SCU is the game's cargo unit. aUEC is the in-game money.",
+    "Prices and replacement waits are quoted with their source and date. The catalogue's own market and insurance data is the better source for both."
+  ],
+  "wants": {
+    "one_ship_for_everything": "One ship that does a bit of everything. Players say daily driver or workhorse.",
+    "fight_alone": "Fight other ships on my own.",
+    "ground_missions": "Missions on the ground, with a medical bed close by to come back to life at. Players say bunker runs.",
+    "haul_cargo": "Deliver or trade cargo.",
+    "mine": "Mine rocks.",
+    "salvage": "Salvage wrecks.",
+    "home_that_carries_ships": "A big ship to live on that carries smaller ships or vehicles. Players say mobile base or mothership.",
+    "jobs_for_friends": "A ship where each friend aboard has a real job.",
+    "wander_and_live_aboard": "Travel and live aboard. The game has no repeatable exploring job yet.",
+    "first_ship": "A first ship for learning the game.",
+    "medic": "Treat or rescue other players. Evidence is thin: the reports found show owners using medical beds for themselves."
+  },
+  "medical_beds": {
+    "source": "S38, list dated to 4.10.3",
+    "sizes": {
+      "small": {"wiki_tier": "T3", "reach_km": 50, "returns_to_life_per_refill": 2},
+      "medium": {"wiki_tier": "T2", "reach_km": 8000, "returns_to_life_per_refill": 4},
+      "large": {"wiki_tier": "T1", "reach_km": 750000000, "returns_to_life_per_refill": 6}
+    },
+    "refill": "Each return to life uses 1 SCU of medical gel. One player priced a rover refill at about 100,000 aUEC in May 2026 and found it cheaper to claim a new rover (S29).",
+    "ships": [
+      {"name": "RSI Galaxy with medical module", "class_name": null, "largest_bed": "large", "beds": 8, "note": "2 large, 3 medium, 3 small. Not in the 4.10.2 catalogue."},
+      {"name": "RSI Apollo Medivac", "class_name": "RSI_Apollo_Medivac", "largest_bed": "large", "beds": null, "note": "Two bays. Each takes 1 large, 2 medium or 3 small beds."},
+      {"name": "RSI Apollo Triage", "class_name": "RSI_Apollo_Triage", "largest_bed": "large", "beds": null, "note": "Two bays. Each takes 1 large, 2 medium or 3 small beds."},
+      {"name": "Aegis Idris-M", "class_name": null, "largest_bed": "medium", "beds": 5, "note": "1 medium, 4 small."},
+      {"name": "Aegis Idris-P", "class_name": "AEGS_Idris_P", "largest_bed": "medium", "beds": 5, "note": "1 medium, 4 small."},
+      {"name": "RSI Polaris", "class_name": "RSI_Polaris", "largest_bed": "medium", "beds": 4, "note": null},
+      {"name": "Origin 890 Jump", "class_name": "ORIG_890Jump", "largest_bed": "medium", "beds": 1, "note": null},
+      {"name": "Anvil Carrack", "class_name": "ANVL_Carrack", "largest_bed": "medium", "beds": 1, "note": null},
+      {"name": "Anvil Terrapin Medic", "class_name": "ANVL_Terrapin_Medic", "largest_bed": "medium", "beds": 1, "note": null},
+      {"name": "MISC Starlancer TAC", "class_name": "MISC_Starlancer_TAC", "largest_bed": "small", "beds": 2, "note": null},
+      {"name": "Drake Cutlass Red", "class_name": "DRAK_Cutlass_Red", "largest_bed": "small", "beds": 2, "note": null},
+      {"name": "Drake Clipper", "class_name": "DRAK_Clipper", "largest_bed": "small", "beds": 1, "note": null},
+      {"name": "Anvil C8R Pisces Rescue", "class_name": "ANVL_C8R_Pisces", "largest_bed": "small", "beds": 1, "note": null},
+      {"name": "RSI Ursa Medivac (ground vehicle)", "class_name": "RSI_Ursa_Medivac", "largest_bed": "small", "beds": 1, "note": "Players call it the Nursa."}
+    ]
+  },
+  "findings": [
+    {"finding": "The game splits contract pay and reputation evenly between everyone in the group. A player's example: two 50,000 aUEC contracts an hour alone pay 100,000; two 150,000 contracts shared by four pay 75,000 each.", "sources": ["S11", "S21", "S34"], "as_of": "2026-11-17"},
+    {"finding": "Most players in these sources play alone. Crew ships sit unused when friends are offline.", "sources": ["S1", "S3", "S22"], "as_of": "2026-11-18"},
+    {"finding": "A hauling pickup or drop-off takes 10 to 30 minutes. Multi-stop contracts run one to two hours. A second person speeds up loading on the largest haulers and adds little on smaller ones.", "sources": ["S7"], "as_of": "2026-06-12"},
+    {"finding": "Hauling contracts jump to 50 SCU and more as reputation rises, which pushes players out of small ships.", "sources": ["S33"], "as_of": "2026-11-15"},
+    {"finding": "Haulers pick the biggest ship that still gets a hangar, because some stations send larger ships to dock.", "sources": ["S1", "S5"], "as_of": "2026-11-18"},
+    {"finding": "Ship armor arrived in 4.5. Guns of size 3 and under do little to large targets, so players doing harder contracts move to fighters with bigger guns or to an all-rounder.", "sources": ["S1", "S34", "S39"], "as_of": "2026-11-18"},
+    {"finding": "Later bounty contracts send armored gunships with escorts.", "sources": ["S34"], "as_of": "2026-10-26"},
+    {"finding": "Players rate turret seats as weak.", "sources": ["S1", "S16"], "as_of": "2026-11-18"},
+    {"finding": "Reports on ship repairs during a fight conflict. January 2026: a Paladin crew needed one person repairing full time. November 2026: a veteran says repairs seldom matter before a fight ends.", "sources": ["S18", "S28", "S39", "S46"], "as_of": "2026-11-01"},
+    {"finding": "Small mining ships fail on many rocks. Experienced miners run a MOLE alone.", "sources": ["S8", "S9"], "as_of": "2026-10-15"},
+    {"finding": "Working a small ship out of a big one alone is slower than flying the small ship by itself. The hangar door cannot be opened from the small ship, and losing the big ship loses everything aboard. A group gets real value from it.", "sources": ["S12"], "as_of": "2026-06-24"},
+    {"finding": "A paid claim cuts the wait for a lost ship to a third or a quarter. The 4.10.2 export holds both waits and the fee for every ship.", "sources": ["S23", "S50"], "as_of": "2026-11-19"},
+    {"finding": "The game has no repeatable exploring job. Owners of exploring ships use them as homes and all-rounders.", "sources": ["S32", "S42"], "as_of": "2026-11-16"},
+    {"finding": "Computer-controlled crew is promised and missing from the game. Several owners bought big ships expecting it.", "sources": ["S22", "S35"], "as_of": "2026-01-23"}
+  ],
+  "ships": {
+    "AEGS_Avenger_Titan": {
+      "name": "Aegis Avenger Titan",
+      "wants": ["first_ship", "one_ship_for_everything"],
+      "alone": "A light fighter with a bed and a cargo bay. An article calls it the community favorite for one ship that fights, hauls and runs missions.",
+      "fits_inside": ["a tiny ground vehicle, per a Reddit comment the article quotes"],
+      "sources": ["S30", "S37"],
+      "last_report": "2026-09-21"
+    },
+    "DRAK_Cutter": {
+      "name": "Drake Cutter",
+      "wants": ["first_ship", "wander_and_live_aboard"],
+      "alone": "Cheap to buy and repair, with a bed and a small living space. Light guns. One veteran says he needs no other ship.",
+      "fits_inside": ["a tiny ground vehicle, per the article"],
+      "sources": ["S6", "S30", "S37"],
+      "last_report": "2026-09-21"
+    },
+    "CNOU_Nomad": {
+      "name": "C.O. Nomad",
+      "wants": ["first_ship", "haul_cargo"],
+      "alone": "More cargo than the other starters and a tractor beam. Costs more. One veteran says he would start again with a Nomad or a Guardian and nothing else.",
+      "sources": ["S6", "S37"],
+      "last_report": "2026-09-21"
+    },
+    "RSI_Aurora_Mk2": {
+      "name": "RSI Aurora Mk II",
+      "wants": ["first_ship"],
+      "alone": "Free for every player to fly during the IAE 2956 show. Takes swappable modules. One owner wants one with the cargo module as an everyday runabout.",
+      "sources": ["S20", "S33", "S37", "S40b"],
+      "last_report": "2026-11-17"
+    },
+    "CNOU_Mustang_Alpha": {
+      "name": "C.O. Mustang Alpha",
+      "wants": ["first_ship"],
+      "alone": "One of the cheapest game packages, and it leans toward fighting. Cockpit only: no interior and no bed. A player praises its very short replacement wait.",
+      "sources": ["S30", "S37", "S50"],
+      "last_report": "2026-09-21"
+    },
+    "ANVL_C8X_Pisces_Expedition": {
+      "name": "Anvil C8X Pisces Expedition",
+      "wants": ["first_ship"],
+      "alone": "Small enough to call up on a ground landing pad. One owner keeps it as the backup for when his main ship is lost. No bed and no locker.",
+      "sources": ["S6", "S30"],
+      "last_report": "2026-02-06"
+    },
+    "ANVL_C8R_Pisces": {
+      "name": "Anvil C8R Pisces Rescue",
+      "wants": ["ground_missions", "medic"],
+      "alone": "A small ship with one medical bed. An owner finds it plenty as the place to come back to life on ground missions.",
+      "medical_bed": {"size": "small", "beds": 1},
+      "watch_out": "No cargo space and size 1 guns in the 4.10.2 export.",
+      "sources": ["S6", "S20", "S38", "S50"],
+      "last_report": "2026-11-17"
+    },
+    "MISC_Reliant": {
+      "name": "MISC Reliant Kore",
+      "wants": ["first_ship"],
+      "alone": "One player keeps it as a quick shuttle: two seats, 6 SCU, a big ramp, no inside doors or ladders, and a 40-second replacement wait.",
+      "sources": ["S6", "S50"],
+      "last_report": "2026-02-06"
+    },
+    "DRAK_Clipper": {
+      "name": "Drake Clipper",
+      "wants": ["ground_missions", "one_ship_for_everything"],
+      "alone": "Gets you to and from a ground mission, and its medical bed saves the trip back. Owners describe it as a bigger Cutter with a scanner and a medical bed. One player calls it perfect for ground missions.",
+      "medical_bed": {"size": "small", "beds": 1},
+      "fits_inside": ["Pulse hoverbike"],
+      "does_not_fit": ["Dragonfly hoverbike", "ATLS GEO mining suit, though one owner squeezed one in"],
+      "watch_out": "Owners call it slow and fragile and found little use for its crafting table.",
+      "sources": ["S6", "S14", "S38"],
+      "last_report": "2026-04-25"
+    },
+    "DRAK_Golem": {
+      "name": "Drake Golem",
+      "wants": ["mine", "first_ship"],
+      "alone": "Mines from the pilot seat. A miner calls it a great starter.",
+      "watch_out": "Fails on many rocks. In 4.7.1 an owner could not crack most of them.",
+      "sources": ["S8", "S9"],
+      "last_report": "2026-10-15"
+    },
+    "RSI_Salvation": {
+      "name": "RSI Salvation",
+      "wants": ["salvage", "first_ship"],
+      "alone": "Starter salvage ship. It turns scrap into crates and moves them to its 6 SCU hold while you stay seated. A time-short player pairs it with an Asgard.",
+      "sources": ["S3", "S4", "S22", "S45"],
+      "last_report": "2026-11-14"
+    },
+    "DRAK_Cutlass_Black": {
+      "name": "Drake Cutlass Black",
+      "wants": ["one_ship_for_everything", "haul_cargo"],
+      "alone": "Several veterans name it as the one multi-role ship to own. Four pilot guns, 46 SCU and a bed. Stronger in a fight than the other mid-size haulers.",
+      "price": "About 2.01 million aUEC in game (article, 24 Oct 2026).",
+      "sources": ["S6", "S19", "S36"],
+      "last_report": "2026-10-24"
+    },
+    "DRAK_Cutlass_Red": {
+      "name": "Drake Cutlass Red",
+      "wants": ["ground_missions", "medic"],
+      "alone": "Two medical beds, 12 SCU and size 3 guns. Owners use it as the yardstick for small medical ships.",
+      "medical_bed": {"size": "small", "beds": 2},
+      "sources": ["S14", "S38", "S50"],
+      "last_report": "2026-04-15"
+    },
+    "GLSN_Shiv": {
+      "name": "Grey's Shiv",
+      "wants": ["one_ship_for_everything", "fight_alone"],
+      "alone": "One observer lists it among the five all-rounders he sees most. More firepower than an Asgard and much less tough.",
+      "watch_out": "One player dislikes the interior. Another left it for a Prowler Utility.",
+      "sources": ["S1", "S6", "S16", "S47"],
+      "last_report": "2026-11-18"
+    },
+    "RSI_Zeus_CL": {
+      "name": "RSI Zeus Mk II CL",
+      "wants": ["haul_cargo", "one_ship_for_everything"],
+      "alone": "A player rates it best in its class for layout, comfort and cargo room. Two pilot guns and light shields.",
+      "loading": "About 84 SCU goes in and out by hand with ease, using boxes of 4 SCU and up. Filling all 128 SCU is practical with station loading.",
+      "price": "About 6.46 million aUEC in game (article, 24 Oct 2026).",
+      "sources": ["S19", "S36"],
+      "last_report": "2026-10-24"
+    },
+    "RSI_Zeus_ES": {
+      "name": "RSI Zeus Mk II ES",
+      "wants": ["wander_and_live_aboard"],
+      "alone": "Appears in one owner's seven-ship hangar. No report of how he uses it.",
+      "sources": ["S6"],
+      "last_report": "2026-02-05"
+    },
+    "CRUS_Spirit_C1": {
+      "name": "Crusader C1 Spirit",
+      "wants": ["haul_cargo"],
+      "alone": "A player recommends it to dedicated haulers. One hauler started in it before moving to bigger ships.",
+      "loading": "32 SCU crates go in and out with ease, and a third crate fits off the cargo floor.",
+      "sources": ["S6", "S19", "S31"],
+      "last_report": "2026-11-15"
+    },
+    "MISC_Freelancer": {
+      "name": "MISC Freelancer",
+      "wants": ["haul_cargo"],
+      "alone": "Low fuel use, and slow.",
+      "loading": "Awkward hold. About 54 SCU is usable, and cargo at the front is out of reach once the back is loaded.",
+      "sources": ["S19"],
+      "last_report": "2025-12-27"
+    },
+    "CRUS_Star_Runner": {
+      "name": "Crusader Mercury Star Runner",
+      "wants": ["one_ship_for_everything", "haul_cargo"],
+      "alone": "One owner's long-term everyday ship: workable alone and able to carry things. A hauler used it on the way to bigger ships.",
+      "sources": ["S6", "S31"],
+      "last_report": "2026-11-15"
+    },
+    "RSI_Hermes": {
+      "name": "RSI Hermes",
+      "wants": ["haul_cargo", "one_ship_for_everything"],
+      "alone": "One owner's everyday ship. A lot of cargo for one or two people.",
+      "loading": "A tractor beam on rails and a tall hold. The door is narrow, and two people cannot load side by side.",
+      "does_not_fit": ["Ursa rover"],
+      "hangar": "Needs a large hangar.",
+      "sources": ["S7", "S15", "S31"],
+      "last_report": "2026-11-15"
+    },
+    "ANVL_Terrapin_Medic": {
+      "name": "Anvil Terrapin Medic",
+      "wants": ["ground_missions", "medic"],
+      "alone": "One player loves it for ground missions because he comes back to life on board.",
+      "medical_bed": {"size": "medium", "beds": 1},
+      "watch_out": "No room to bring loot home. Parked on a Liberator it blocks the whole rear ramp.",
+      "sources": ["S13", "S20", "S38"],
+      "last_report": "2026-11-17"
+    },
+    "ESPR_Prowler_Utility": {
+      "name": "Esperia Prowler Utility",
+      "wants": ["one_ship_for_everything", "ground_missions"],
+      "alone": "One player's everyday ship after the Shiv. He uses it for ground missions and small deliveries, and it can stay undetected.",
+      "loading": "He calls its tractor beam and cargo floor very convenient.",
+      "watch_out": "No bed, and expensive.",
+      "sources": ["S47"],
+      "last_report": "2026-08-29"
+    },
+    "MISC_Prospector": {
+      "name": "MISC Prospector",
+      "wants": ["mine"],
+      "alone": "Mines from the pilot seat. Two owners carry one on a Liberator as part of a mining base.",
+      "watch_out": "Fails on many rocks. In October 2026 a miner called it close to useless for experienced solo miners.",
+      "sources": ["S8", "S9", "S20"],
+      "last_report": "2026-11-17"
+    },
+    "DRAK_Vulture": {
+      "name": "Drake Vulture",
+      "wants": ["salvage"],
+      "alone": "The fastest of the one-person salvage ships and the best at breaking up hulls. One owner fills it and flies back to sell, and finds that quicker than working from a bigger ship.",
+      "loading": "Players contrast it with the Fortune, where you stay seated while the boxes move themselves.",
+      "sources": ["S10", "S12", "S27", "S43"],
+      "last_report": "2026-11-05"
+    },
+    "MISC_Fortune": {
+      "name": "MISC Fortune",
+      "wants": ["salvage"],
+      "alone": "Built for convenience over speed. It moves its own boxes to outside cargo racks, so you stay in the seat.",
+      "watch_out": "One beam, so it works slower than a Vulture and is worse at breaking up hulls. Owners report the box ejector jams until reset. One observer says it is the one industrial ship he seldom sees.",
+      "sources": ["S1", "S27", "S43"],
+      "last_report": "2026-11-18"
+    },
+    "ARGO_MOLE": {
+      "name": "Argo MOLE",
+      "wants": ["mine", "jobs_for_friends"],
+      "alone": "Cracks rocks the small miners cannot, so experienced miners run it alone. That means climbing down to a laser seat and back up to move the ship.",
+      "with_friends": "A pilot seat and three laser seats. Its maker said in 2019 that a laser stops when you leave its seat. Two players together still failed on about half the rare rocks in 4.7.1.",
+      "sources": ["S8", "S9", "S21", "S44"],
+      "last_report": "2026-10-15"
+    },
+    "ARGO_MOTH": {
+      "name": "Argo MOTH",
+      "wants": ["salvage", "jobs_for_friends"],
+      "alone": "One player calls it his favorite salvage ship to run alone. Another hauls cargo in it.",
+      "sources": ["S42", "X1"],
+      "last_report": "2026-09-07"
+    },
+    "AEGS_Gladius": {
+      "name": "Aegis Gladius",
+      "wants": ["fight_alone"],
+      "alone": "An article rates it the most efficient one-person dogfighter sold in game.",
+      "price": "About 2.26 million aUEC in game (article, 24 Oct 2026).",
+      "sources": ["S6", "S36"],
+      "last_report": "2026-10-24"
+    },
+    "ANVL_Arrow": {
+      "name": "Anvil Arrow",
+      "wants": ["fight_alone"],
+      "alone": "One veteran takes out an Arrow and one mid-size hauler and says that pair covers almost everything.",
+      "sources": ["S6"],
+      "last_report": "2026-02-06"
+    },
+    "ORIG_m80": {
+      "name": "Origin M80",
+      "wants": ["fight_alone"],
+      "alone": "One observer calls it the top fighter: big guns, good shields and enough speed to choose its fights. One owner uses it as his everyday ship.",
+      "watch_out": "Players also use it to hunt other players.",
+      "sources": ["S1", "S3", "S20", "S21"],
+      "last_report": "2026-11-18"
+    },
+    "MRAI_Guardian_MX": {
+      "name": "Mirai Guardian MX",
+      "wants": ["fight_alone"],
+      "alone": "Tough and easy to fly. One observer sees it often in the hardest group fights.",
+      "sources": ["S1"],
+      "last_report": "2026-11-18"
+    },
+    "ANVL_Hornet_F7A_Mk2": {
+      "name": "Anvil F7A Hornet Mk II",
+      "wants": ["fight_alone"],
+      "alone": "An all-round fighter with bigger guns than its size suggests. One observer says it sees heavy use against mixed groups of small and large ships.",
+      "sources": ["S1", "S6"],
+      "last_report": "2026-11-18"
+    },
+    "ANVL_Hornet_F7CM_Mk2": {
+      "name": "Anvil F7C-M Super Hornet Mk II",
+      "wants": ["fight_alone"],
+      "alone": "Same standing as the F7A Mk II. One pilot clears alone, in a Super Hornet, the bounties that disabled his friends' Paladin. He does not say which mark.",
+      "with_friends": "Two seats.",
+      "sources": ["S1", "S20", "S28"],
+      "last_report": "2026-11-18"
+    },
+    "RSI_Scorpius": {
+      "name": "RSI Scorpius",
+      "wants": ["fight_alone", "jobs_for_friends"],
+      "alone": "Hits harder than a Gladius. Its turret sits idle without a second person.",
+      "with_friends": "Two seats. Players ask why they should crew it when an M80 does the same job alone and keeps the full pay.",
+      "sources": ["S21", "S36"],
+      "last_report": "2026-10-24"
+    },
+    "RSI_Meteor": {
+      "name": "RSI Meteor",
+      "wants": ["fight_alone"],
+      "alone": "One observer calls it the M80 for players who want a challenge. One owner keeps one in a Polaris hangar.",
+      "sources": ["S1", "S3"],
+      "last_report": "2026-11-18"
+    },
+    "RSI_Constellation_Andromeda_GS": {
+      "name": "RSI Constellation Mk IV Andromeda",
+      "wants": ["one_ship_for_everything", "jobs_for_friends"],
+      "alone": "An article's pick as the best all-round ship to play alone: four pilot guns, 96 SCU, strong shields and 52 missiles. A veteran quoted there keeps coming back to it. A player calls the Mk IV ships agile and easy to manage alone.",
+      "with_friends": "Two crewed turrets that sit idle when you are alone.",
+      "hangar": "Fits a medium hangar.",
+      "price": "About 9.65 million aUEC in game (article, 24 Oct 2026).",
+      "sources": ["S4", "S6", "S36"],
+      "last_report": "2026-11-14"
+    },
+    "RSI_Constellation_Taurus_GS": {
+      "name": "RSI Constellation Mk IV Taurus",
+      "wants": ["one_ship_for_everything", "haul_cargo"],
+      "alone": "One observer lists it among the five all-rounders he sees most. An article's pick for hauling alone on risky routes: 174 SCU with the Constellation's pilot guns.",
+      "fits_inside": ["Ursa rover", "Ursa Medivac medical rover"],
+      "loading": "Cargo can be reached from four sides.",
+      "hangar": "Fits a medium hangar.",
+      "price": "About 7.64 million aUEC in game (article, 24 Oct 2026).",
+      "sources": ["S1", "S4", "S15", "S36"],
+      "last_report": "2026-11-18"
+    },
+    "RSI_Constellation_Mk5_Centaurus": {
+      "name": "RSI Constellation Mk V Centaurus",
+      "wants": ["one_ship_for_everything", "haul_cargo", "ground_missions", "home_that_carries_ships", "jobs_for_friends"],
+      "alone": "Players in four November 2026 threads recommend it for playing alone. Strong pilot guns and 240 SCU. One owner of several ships uses it as his everyday ship when alone.",
+      "with_friends": "An owner says two or three people make it more fun. Its two turrets are remote-controlled.",
+      "fits_inside": ["Ursa Medivac medical rover sideways on the cargo lift, leaving half the cargo floor free", "two Ursa rovers sideways on the lift", "up to four Pitbull small fighters", "a Nova tank, by one player's estimate"],
+      "does_not_fit": ["Salvation"],
+      "hangar": "Needs a large hangar.",
+      "watch_out": "No in-game shop sold it in 4.10.2. It has no medical bed, so a medical rover takes cargo floor.",
+      "sources": ["S1", "S2", "S3", "S4", "S17", "S36", "S41"],
+      "last_report": "2026-11-18"
+    },
+    "DRAK_Corsair": {
+      "name": "Drake Corsair",
+      "wants": ["one_ship_for_everything", "fight_alone", "ground_missions"],
+      "alone": "The pilot fires six main guns, the most pilot firepower among all-rounders sold in game. Lots of fuel. Alone against small fast ships it struggles to bring its guns to bear.",
+      "with_friends": "A friend in the co-pilot seat takes the two lower nose guns away from the pilot. Players say a friend in its turrets adds little.",
+      "fits_inside": ["Ursa Medivac medical rover, suggested as a pairing"],
+      "loading": "72 SCU on a floor that was widened and made easier to load.",
+      "price": "6,224,400 aUEC in game (player, 17 Nov 2026).",
+      "sources": ["S1", "S6", "S14", "S16", "S24", "S36"],
+      "last_report": "2026-11-18"
+    },
+    "ANVL_Asgard": {
+      "name": "Anvil Asgard",
+      "wants": ["one_ship_for_everything", "ground_missions"],
+      "alone": "Players use it as an everyday ship and as the vehicle carrier for ground fights. A little over twice the Corsair's cargo and better handling, with lighter guns. Most owners fly it alone or as a pair.",
+      "with_friends": "The lower turret needs a co-pilot.",
+      "fits_inside": ["Ursa Medivac medical rover"],
+      "price": "17,860,500 aUEC in game (player, 17 Nov 2026).",
+      "sources": ["S1", "S6", "S16", "S20", "S22", "S24"],
+      "last_report": "2026-11-18"
+    },
+    "MISC_Starlancer_Max": {
+      "name": "MISC Starlancer MAX",
+      "wants": ["one_ship_for_everything", "haul_cargo"],
+      "alone": "A player names it as his everyday ship for playing alone. Another prefers 'the Starlancer' for the same use, without naming the variant, and says its pilot guns match the Asgard's.",
+      "sources": ["S6", "S16"],
+      "last_report": "2026-02-05"
+    },
+    "MISC_Starlancer_TAC": {
+      "name": "MISC Starlancer TAC",
+      "wants": ["ground_missions", "jobs_for_friends", "one_ship_for_everything"],
+      "alone": "An owner calls it a true do-everything ship: it hauls, carries a vehicle and a small fighter, and has medical beds. A player says its armor shrugs off the turrets at ground bases.",
+      "with_friends": "Many turrets. An owner of this ship and the Centaurus says the TAC is the better one for five to nine players on ground assaults.",
+      "medical_bed": {"size": "small", "beds": 2},
+      "fits_inside": ["a ground vehicle in its garage", "a small fighter in its hangar"],
+      "watch_out": "Slow, most of all going to and from planets.",
+      "sources": ["S2", "S6", "S38", "S42"],
+      "last_report": "2026-11-17"
+    },
+    "ANVL_Paladin": {
+      "name": "Anvil Paladin",
+      "wants": ["jobs_for_friends"],
+      "with_friends": "A player says it scales well from three to five people.",
+      "watch_out": "In January 2026 (4.5) a crew lost power within a minute on mid-level bounties and needed one person repairing full time. I found no later report.",
+      "sources": ["S6", "S28"],
+      "last_report": "2026-02-05"
+    },
+    "RSI_Perseus": {
+      "name": "RSI Perseus",
+      "wants": ["jobs_for_friends", "one_ship_for_everything"],
+      "alone": "One owner takes it out every session with a storage box of gear in the bay. Others carry cargo or a medical rover. An owner says its torpedoes and automatic guns work without a crew.",
+      "with_friends": "The ship players pick to kill large ships. Its main guns need gunners. One gunner is enough to make it dangerous, and an owner says it comes alive with two or three people.",
+      "fits_inside": ["an 8 SCU storage container", "Ursa Medivac medical rover"],
+      "hangar": "Stations made it dock before 4.9. Owners report hangars since.",
+      "watch_out": "Sits unused when friends are offline. One owner tired of rebuying torpedoes and went back to a 600i. A three-person crew on a top bounty kept little after the pay split and the repair bill.",
+      "sources": ["S1", "S3", "S5", "S18", "S34", "S48"],
+      "last_report": "2026-11-18"
+    },
+    "RSI_Polaris": {
+      "name": "RSI Polaris",
+      "wants": ["home_that_carries_ships", "jobs_for_friends", "ground_missions"],
+      "alone": "Players park it and shoot from a turret while its automatic guns help. They come back to life in its medical bay and launch a small ship from its hangar. Some owners use it as an everyday base and hauler.",
+      "with_friends": "The pilot has no guns. Its torpedoes and turrets need a crew, and a player reckons on four or five people before it does its intended job.",
+      "medical_bed": {"size": "medium", "beds": 4},
+      "fits_inside": ["many ground vehicles in the hold", "a Meteor and three Pitbull small fighters in the hangar", "a Salvation in the cargo area"],
+      "loading": "A tractor beam in the hold. Carrying cargo up its long ramps by hand is slow.",
+      "hangar": "Gets an extra-large hangar at stations that have one.",
+      "watch_out": "One owner never uses it as a base because the hangar door cannot be opened from a small ship. A veteran calls its torpedoes ineffective against large ships (Nov 2026). Replacement wait 76 minutes, or 19 with a 44,030 aUEC fee.",
+      "sources": ["S1", "S3", "S5", "S12", "S18", "S35", "S38", "S50"],
+      "last_report": "2026-11-18"
+    },
+    "ANVL_Carrack": {
+      "name": "Anvil Carrack",
+      "wants": ["wander_and_live_aboard", "home_that_carries_ships", "ground_missions"],
+      "alone": "Players use it as a general base: ground missions, vehicle mining, and cargo runs with station loading. Weak in a fight.",
+      "medical_bed": {"size": "medium", "beds": 1},
+      "fits_inside": ["a small fighter in the hangar; a Buccaneer fits sideways"],
+      "watch_out": "No lift to the ground. One owner asks what there is to do with it in a two-hour session, since the game has no exploring job. Replacement wait 48 minutes.",
+      "sources": ["S4", "S22", "S32", "S38", "S42", "S50"],
+      "last_report": "2026-11-16"
+    },
+    "ORIG_600i": {
+      "name": "Origin 600i",
+      "wants": ["wander_and_live_aboard", "one_ship_for_everything"],
+      "alone": "One player went back to it from a Perseus as his tough ship for playing alone: three large pilot guns and a comfortable interior.",
+      "watch_out": "Owners are waiting for a planned rework. One player sees no advantage over a Constellation Mk IV beyond an extra shield, and calls the cargo space a mess.",
+      "sources": ["S4", "S48"],
+      "last_report": "2026-11-14"
+    },
+    "MISC_Hull_B": {
+      "name": "MISC Hull B",
+      "wants": ["haul_cargo"],
+      "alone": "One observer lists it among the haulers he sees most.",
+      "loading": "Carries its 512 SCU on outside racks loaded by tractor beam. Its maker says it can land on a planet fully loaded.",
+      "sources": ["S1", "X2"],
+      "last_report": "2026-11-18"
+    },
+    "GAMA_Railen": {
+      "name": "Gatac Railen",
+      "wants": ["haul_cargo"],
+      "alone": "Two owners choose it for cargo runs. One praises how fast it loads at planet outposts and kept it alongside a Galaxy.",
+      "sources": ["S6", "S31", "S49"],
+      "last_report": "2026-11-15"
+    },
+    "DRAK_Ironclad": {
+      "name": "Drake Ironclad",
+      "wants": ["haul_cargo", "home_that_carries_ships"],
+      "alone": "One observer lists it among the haulers he sees most. One player calls it the best ship to live in and launch others from.",
+      "watch_out": "An owner who ran a small salvage ship out of it found that slower than flying the small ship home. He also finds 2,200 SCU slow to fill and to sell.",
+      "sources": ["S1", "S12", "S42"],
+      "last_report": "2026-11-18"
+    },
+    "DRAK_Ironclad_Assault": {
+      "name": "Drake Ironclad Assault",
+      "wants": ["home_that_carries_ships", "jobs_for_friends", "one_ship_for_everything"],
+      "alone": "One owner's everyday ship. Another switched to it from a Perseus because it carries a spare ship inside.",
+      "with_friends": "A gun turret under the belly that its owner loves to use.",
+      "fits_inside": ["a spare ship"],
+      "watch_out": "Launched with faults in May 2026. The command section came loose when dropping out of long-distance travel, and one fan left his in the hangar for a week.",
+      "sources": ["S5", "S6", "S25"],
+      "last_report": "2026-07-22"
+    },
+    "AEGS_Reclaimer": {
+      "name": "Aegis Reclaimer",
+      "wants": ["salvage", "jobs_for_friends"],
+      "alone": "An owner calls running it alone a marathon between the bridge, the salvage seats and the cargo hold.",
+      "with_friends": "A crew needs close coordination. The same owner says a Vulture earned more per hour in 4.6.",
+      "sources": ["S10", "S42"],
+      "last_report": "2026-09-07"
+    },
+    "AEGS_Idris_P": {
+      "name": "Aegis Idris-P",
+      "wants": ["home_that_carries_ships", "jobs_for_friends"],
+      "with_friends": "One group uses an Idris as a mining base. Miners swap full ore bags on its hangar deck and work two or three hours without a refinery trip.",
+      "medical_bed": {"size": "medium", "beds": 5},
+      "watch_out": "Replacement wait 199 minutes. A veteran says an Idris flown by one person achieves little in a fight.",
+      "sources": ["S12", "S18", "S38", "S50"],
+      "last_report": "2026-11-01"
+    },
+    "MISC_Hull_C": {
+      "name": "MISC Hull C",
+      "wants": ["haul_cargo"],
+      "watch_out": "A mid-2026 thread reports stations failing to start loading it. It cannot land when loaded, so it docks.",
+      "sources": ["S1", "S53"],
+      "last_report": "2026-11-18"
+    },
+    "AEGS_Hammerhead_GS": {
+      "name": "Aegis Hammerhead",
+      "wants": ["jobs_for_friends"],
+      "with_friends": "All of its guns are in turrets. One observer says nobody flies it because players rate turrets as weak.",
+      "sources": ["S1"],
+      "last_report": "2026-11-18"
+    },
+    "CRUS_Starlifter_C2": {
+      "name": "Crusader C2 Hercules Starlifter",
+      "wants": ["haul_cargo"],
+      "alone": "A veteran names it as the one large cargo ship in a fleet that covers everything. An owner says it carries many vehicles as well as cargo.",
+      "sources": ["S6", "S26"],
+      "last_report": "2026-11-15"
+    },
+    "RSI_Apollo_Medivac": {
+      "name": "RSI Apollo Medivac",
+      "wants": ["medic"],
+      "alone": "A player names the Apollo as a better medical ship than the much larger Galaxy.",
+      "medical_bed": {"size": "large", "beds": null, "note": "Two bays. Each takes 1 large, 2 medium or 3 small beds."},
+      "sources": ["S6", "S26", "S38"],
+      "last_report": "2026-11-16"
+    },
+    "RSI_Apollo_Triage": {
+      "name": "RSI Apollo Triage",
+      "wants": ["medic"],
+      "alone": "A player names the Apollo as a better medical ship than the much larger Galaxy.",
+      "medical_bed": {"size": "large", "beds": null, "note": "Two bays. Each takes 1 large, 2 medium or 3 small beds."},
+      "sources": ["S6", "S26", "S38"],
+      "last_report": "2026-11-16"
+    }
+  },
+  "new_in_4_10_3": {
+    "note": "These four ships went on show at IAE 2956. The 4.10.2 catalogue has none of them. Add entries under 'ships' once the catalogue has their class names.",
+    "RSI Galaxy": {
+      "wants": ["haul_cargo", "home_that_carries_ships", "medic"],
+      "alone": "A solo owner finds little it does well beyond use as an ambulance, and says the Constellation Mk V is far better alone. A hauler loves its hold and hangar door and loads from both sides. One owner tried it alone as a base for mining and for cargo runs.",
+      "with_friends": "Mining with a friend from it is fun, per one owner.",
+      "fits_inside": ["a Salvation", "an Ursa Medivac medical rover"],
+      "loading": "A commenter who hauls says its cargo floor does not lower to the ground.",
+      "watch_out": "Takes modules: cargo or medical. Owners report its guns do not converge on the target. Several owners are weighing it against the Constellation Mk V and the Liberator, and one says its do-everything appeal fades once you own other ships.",
+      "sources": ["S1", "S4", "S26", "S31", "S38", "S49", "S54"],
+      "last_report": "2026-11-18"
+    },
+    "Anvil Liberator": {
+      "wants": ["home_that_carries_ships"],
+      "alone": "Owners use it alone as a base that carries their other ships. One observer expects to see it often, moving a player's ships between star systems.",
+      "fits_inside": ["a Prospector and a Fortune on the top pads", "a fighter on the lower pad", "an Aurora Mk II, a C8R Pisces Rescue and an ATLS suit inside", "an Ursa Medivac medical rover in a side alcove"],
+      "watch_out": "A Terrapin Medic parked aboard blocks the rear ramp.",
+      "sources": ["S1", "S4", "S20", "S26"],
+      "last_report": "2026-11-18"
+    },
+    "Drake Marauder": {
+      "wants": ["fight_alone"],
+      "alone": "A new fighter. One M80 owner is considering it as a replacement. I found no owner reports.",
+      "sources": ["S20", "S54"],
+      "last_report": "2026-11-16"
+    },
+    "Gatac Hyun": {
+      "wants": ["mine", "salvage"],
+      "alone": "A new mining and salvage ship. I found no owner reports.",
+      "sources": ["S54"],
+      "last_report": "2026-11-13"
+    }
+  },
+  "carried_aboard": {
+    "RSI_Ursa_Medivac": {
+      "name": "RSI Ursa Medivac",
+      "players_call_it": "Nursa",
+      "use": "A medical rover parked in a ship's hold so the owner can come back to life near a ground mission. One small bed: 50 km reach and two returns to life per refill.",
+      "reported_carriers": ["Constellation Mk IV Taurus", "Constellation Mk V Centaurus", "Corsair", "Asgard", "Perseus", "Polaris", "Liberator", "Galaxy"],
+      "watch_out": "A refill was priced at about 100,000 aUEC in May 2026. One player found it cheaper to claim a new rover.",
+      "sources": ["S2", "S5", "S14", "S15", "S20", "S29", "S38"]
+    },
+    "DRAK_Pitbull": {
+      "name": "Drake Pitbull",
+      "use": "A small fighter carried inside bigger ships.",
+      "reported_carriers": ["up to four in a Constellation Mk V Centaurus", "three in a Polaris hangar beside a Meteor"],
+      "sources": ["S3"]
+    }
+  },
+  "extra_sources": {
+    "X1": {
+      "title": "Drake Caterpillar - Docking Collar?",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/drake-caterpillar-docking-collar",
+      "read_as": "Spectrum thread, excerpt",
+      "date": "About April 2026"
+    },
+    "X2": {
+      "title": "Q&A: MISC Hull B",
+      "url": "https://api.star-citizen.wiki/comm-links/21085",
+      "read_as": "Official Q&A, wiki copy, excerpt",
+      "date": null
+    }
+  }
+}

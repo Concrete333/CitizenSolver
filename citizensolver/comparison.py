@@ -11,7 +11,7 @@ def replay(catalogue, spec, *, recalculate=False, duration=None):
     ship = catalogue.ships.get(spec['ship'])
     if ship is None:
         raise ValueError('Unknown exact ship identity in saved build')
-    model = ShipModel(catalogue, ship, spec.get("mounts", {}))
+    model = ShipModel(catalogue, ship, spec.get("mounts", {}), fight_ports=spec.get("fight_ports"))
     equipment = spec.get('equipment')
     if not isinstance(equipment, dict) or set(equipment) != set(model.stock):
         raise ValueError('Exact equipment topology differs or is missing. A new manual build is required; original retained.')
@@ -47,7 +47,8 @@ def change_mounts(catalogue, spec, mounts):
             equipment[root] = choice['gimbal']
         equipment[new_port] = gun
         port_map[old_port] = new_port
-    result = replay(catalogue, {**spec, 'equipment': equipment, 'mounts': mounts})
+    mapped = {'fight_ports': [port_map.get(p, p) for p in spec['fight_ports']]} if spec.get('fight_ports') is not None else {}
+    result = replay(catalogue, {**spec, **mapped, 'equipment': equipment, 'mounts': mounts})
     return {'result': result, 'port_map': port_map}
 
 
@@ -86,7 +87,7 @@ def compare_loadouts(catalogue, body):
         defense = {'ship': target_result['ship'], 'shield_hp': target_result['metrics']['shield_hp'],
                    'nominal_regen_per_second': target_result['metrics']['shield_regen'],
                    'basis': 'Installed shield sum and power-scaled regeneration. No incoming-damage response is calculated.'}
-    return {'scenario': {'duration': duration, 'hit_fraction': hit, 'mode': 'SCM', 'crew': 'pilot guns only'},
+    return {'scenario': {'duration': duration, 'hit_fraction': hit, 'mode': 'SCM', 'crew': 'guns on the selected stations' if any(s.get('fight_ports') is not None for s in specs) else 'pilot guns only'},
             'results': results, 'target_defense': defense, 'destruction_seconds': None, 'disabled_seconds': None,
             'scope': 'Damage potential under identical assumed firing conditions; not damage delivered through defenses.',
             'unknowns': ['Shield faces, absorption, resistances, damage interruptions and regeneration delays are unverified.',

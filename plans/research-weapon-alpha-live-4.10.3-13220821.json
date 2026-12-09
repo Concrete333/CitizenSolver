@@ -1,0 +1,882 @@
+{
+  "author": "Oshida",
+  "build": "4.10.3-LIVE.13220821",
+  "source_file": "oshida-weapon-damage-values-live-13220821-vs-ptu-13248297.csv",
+  "source_sha256": "945f67c3da829d19be42db78928a89b122bce8060b877606e20319b6959293ee",
+  "source_title": "Ship weapon TTK balance PTU 5.0-13248297 vs LIVE 4.10.3-13220821 by Oshida - Weapon Damage Values.csv",
+  "comparison_file": "oshida-weapon-damage-live-13220821-vs-ptu-13248297.csv",
+  "comparison_sha256": "ba291177d409d0482ae9e711ccd09902a61c0aa089241218960b4acf0f82a779",
+  "added": "2026-11-21",
+  "columns": {
+    "name": "Weapon name",
+    "physical_alpha": "Old Physical Alpha",
+    "energy_alpha": "Old Energy Alpha",
+    "distortion_alpha": "Old Distortion Alpha"
+  },
+  "weapons": [
+    {
+      "name": "Omnisky III Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 97.2,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Omnisky VI Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 145.8,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Omnisky IX Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 218.7,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Omnisky XII Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 327.888,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Omnisky XV Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 492.156,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Omnisky XVIII Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 738.396,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "PyroBurst Scattergun",
+      "physical_alpha": 0,
+      "energy_alpha": 49.5,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Revenant Gatling",
+      "physical_alpha": 63.3,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Draugar Gatling",
+      "physical_alpha": 142.4,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Havoc Scattergun",
+      "physical_alpha": 46.8,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Havoc Scattergun Sharkmouth Edition",
+      "physical_alpha": 46.8,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Hellion Scattergun",
+      "physical_alpha": 70,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Hellion Scattergun Sharkmouth Edition",
+      "physical_alpha": 70,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Predator Scattergun",
+      "physical_alpha": 105,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Predator Scattergun Sharkmouth Edition",
+      "physical_alpha": 105,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Strife Mass Driver Cannon",
+      "physical_alpha": 525,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "DR Model-XJ1 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 0.0001,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "DR Model-XJ2 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 0.0001,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "DR Model-XJ3 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 0.0001,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Singe Cannon (S1)",
+      "physical_alpha": 0,
+      "energy_alpha": 202.5,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Singe Cannon (S2)",
+      "physical_alpha": 0,
+      "energy_alpha": 472.5,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Singe Cannon (S3)",
+      "physical_alpha": 0,
+      "energy_alpha": 1012.5,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "C-788 Cannon",
+      "physical_alpha": 975,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Conqueror-7",
+      "physical_alpha": 4000,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "C-07T Cannon",
+      "physical_alpha": 4600,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "CVSA Cannon",
+      "physical_alpha": 162,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "TMSB-5 Gatling",
+      "physical_alpha": 52.7,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "MRX \"Torrent\"",
+      "physical_alpha": 18,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "AD4B Ballistic Gatling",
+      "physical_alpha": 84.4,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "AD5B Ballistic Gatling",
+      "physical_alpha": 102.5,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "AD6B Ballistic Gatling",
+      "physical_alpha": 189.9,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "SF7B Gatling",
+      "physical_alpha": 540,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "SW16BR1 “Buzzsaw” Repeater",
+      "physical_alpha": 18,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "SW16BR2 “Sawbuck” Repeater",
+      "physical_alpha": 24,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "SW16BR3 “Shredder” Repeater",
+      "physical_alpha": 45,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "BRVS Repeater",
+      "physical_alpha": 54,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "EVSD Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 9e-05,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "ATVS Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 0.0001,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M3A Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 182.25,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M3A Cannon Defense Division",
+      "physical_alpha": 0,
+      "energy_alpha": 182.25,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M3A Cannon Raider Camo",
+      "physical_alpha": 0,
+      "energy_alpha": 182.25,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M4A Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 273.375,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M4A Cannon Defense Division",
+      "physical_alpha": 0,
+      "energy_alpha": 273.375,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M4A Cannon Raider Camo",
+      "physical_alpha": 0,
+      "energy_alpha": 273.375,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M5A Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 410.184,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M5A Cannon Defense Division",
+      "physical_alpha": 0,
+      "energy_alpha": 410.184,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M5A Cannon Raider Camo",
+      "physical_alpha": 0,
+      "energy_alpha": 410.184,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M6A Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 615.276,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M7A Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 921.78,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M8A Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 1383.48,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M9A Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 2075.706,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "SF7E Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 5150,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "MVSA Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 272.97,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "M2C \"Swarm\"",
+      "physical_alpha": 0,
+      "energy_alpha": 10,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "GVSR Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 25000,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "NV57 Ballistic Gatling",
+      "physical_alpha": 162.5,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Deadbolt I Cannon",
+      "physical_alpha": 120,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Deadbolt II Cannon",
+      "physical_alpha": 140,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Deadbolt III Cannon",
+      "physical_alpha": 225.4,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Deadbolt IV Cannon",
+      "physical_alpha": 610,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Deadbolt V Cannon",
+      "physical_alpha": 950,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Deadbolt VI Cannon",
+      "physical_alpha": 1537.2,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Lightstrike I Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 49.248,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Lightstrike II Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 74.034,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Lightstrike III Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 110.808,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Lightstrike IV Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 166.212,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Lightstrike V Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 248.67,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Lightstrike VI Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 374.139,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Tarantula GT-870 Mark 1 Cannon",
+      "physical_alpha": 60.75,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Tarantula GT-870 Mark 2 Cannon",
+      "physical_alpha": 91.26,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Tarantula GT-870 Mark 3 Cannon",
+      "physical_alpha": 136.62,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "YellowJacket GT-210 Gatling",
+      "physical_alpha": 7.56,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Scorpion GT-215 Gatling",
+      "physical_alpha": 12.7,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Mantis GT-220 Gatling",
+      "physical_alpha": 32,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Deathroll S2 Gatling",
+      "physical_alpha": 14,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Breakneck S4 Gatling",
+      "physical_alpha": 52,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Snapper S2 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 28,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Tormenter S3 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 39.5,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Attrition-1 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 34,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Attrition-2 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 55,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Attrition-3 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 86,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Attrition-4 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 100,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Attrition-5 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 150,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Attrition-6 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 505.35,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Dominance-1 Scattergun",
+      "physical_alpha": 0,
+      "energy_alpha": 63,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Dominance-2 Scattergun",
+      "physical_alpha": 0,
+      "energy_alpha": 99,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Dominance-3 Scattergun",
+      "physical_alpha": 0,
+      "energy_alpha": 139.5,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Slayer Cannon",
+      "physical_alpha": 18500,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Reign-3 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 350,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Suckerpunch Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 0,
+      "distortion_alpha": 9e-05
+    },
+    {
+      "name": "Suckerpunch-L Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 0,
+      "distortion_alpha": 9e-05
+    },
+    {
+      "name": "Suckerpunch-XL Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 0,
+      "distortion_alpha": 9e-05
+    },
+    {
+      "name": "9-Series Longsword Cannon",
+      "physical_alpha": 48.6,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "10-Series Greatsword Cannon",
+      "physical_alpha": 72.99,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "11-Series Broadsword Cannon",
+      "physical_alpha": 109.26,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "CF-117 Bulldog Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 17.496,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "CF-999 \"Akuma\" Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 28,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "CF-117 Bulldog \"Hazard-Zone\" Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 17.496,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "CF-227 Badger Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 26.244,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "CF-227 Badger \"Hazard-Zone\" Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 26.244,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "CF-337 Panther Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 43.65,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "CF-337 Panther \"Hazard-Zone\" Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 43.65,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "CF-447 Rhino Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 65.43,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "CF-557 Galdereen Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 98.19,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "CF-667 Mammoth Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 147.33,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Sledge I Mass Driver Cannon",
+      "physical_alpha": 225,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Destroyer Mass Driver Cannon",
+      "physical_alpha": 144160,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Sledge II Mass Driver Cannon",
+      "physical_alpha": 525,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Sledge III Mass Driver Cannon",
+      "physical_alpha": 1125,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Relentless L-21 Gatling",
+      "physical_alpha": 63,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Tigerstrike T-19P",
+      "physical_alpha": 22.5,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Quarreler Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 218.7,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Whiptail STR-E2 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 30,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Axiom L-22 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 85,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "FL-11 Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 49.248,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "FL-22 Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 74.034,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "FL-33 Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 110.808,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "NN-13 Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 101.2,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "NN-14 Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 152.8,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "NN-15 Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 220.7,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "NDB-26 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 37.98,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "NDB-28 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 56.97,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "NDB-30 Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 85.5,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Ardor-1 Salvaged Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 36,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Ardor-2 Salvaged Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 59,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Ardor-3 Salvaged Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 92,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Salvation Distortion Scattergun",
+      "physical_alpha": 0,
+      "energy_alpha": 0.0001,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Absolution Distortion Scattergun",
+      "physical_alpha": 0,
+      "energy_alpha": 0.0001,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Condemnation Distortion Scattergun",
+      "physical_alpha": 0,
+      "energy_alpha": 0.0001,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Leonids Cannon",
+      "physical_alpha": 1600,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Maris Cannon",
+      "physical_alpha": 3400,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Echion Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 95,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "RSI Medusa Cannon",
+      "physical_alpha": 5400,
+      "energy_alpha": 0,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Thlilye Laser Gatling",
+      "physical_alpha": 0,
+      "energy_alpha": 17.1,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Yeng’tu Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 41,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Vanduul Mauler 'STRIKER' Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 250,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Vanduul Mauler 'RAGE' Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 4671.27,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "Vanduul Mauler 'ERADICATOR' Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 125,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "WEAK' Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 50,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "WASP' Repeater",
+      "physical_alpha": 0,
+      "energy_alpha": 89.1,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "WAR' Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 567,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "WHIP' Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 273.132,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "WARLORD' Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 526.5,
+      "distortion_alpha": 0
+    },
+    {
+      "name": "WRATH' Cannon",
+      "physical_alpha": 0,
+      "energy_alpha": 970,
+      "distortion_alpha": 0
+    }
+  ]
+}

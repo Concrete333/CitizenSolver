@@ -179,6 +179,7 @@ def compatible(port, item):
 class Catalogue:
     def __init__(self, folder=DEFAULT_DATA, *, manifest=None):
         folder = Path(folder)
+        self.data_folder = folder
         self.manifest = manifest or json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
         if manifest is None:
             revision = self.manifest["revision"]

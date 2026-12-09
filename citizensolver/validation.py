@@ -5,7 +5,7 @@ import math
 import re
 from datetime import datetime, timezone
 
-from .engine import MODEL_VERSION, ModelError, ShipModel
+from .engine import MODEL_VERSION, ModelError, ShipModel, weapon_stats
 from .combat import nonnegative as nonnegative_actual
 
 CONTRACT_VERSION = 4
@@ -31,7 +31,7 @@ def exported_guns(ship):
 def export_checks(model, result=None):
     ship = model.ship
     expected_guns = exported_guns(ship)
-    actual_guns = Counter(model.stock[p] for p in model.pilot_ports | model.controllable_turret_ports)
+    actual_guns = Counter(model.stock[p] for p in model.exported_control_ports)
     def paths(ports, ancestors=()):
         for port in ports:
             lineage = (*ancestors, port)
@@ -45,7 +45,7 @@ def export_checks(model, result=None):
     expected_ports = sorted(lineage[-1]['PortId'] for lineage in paths(ship['Loadout'])
                             if lineage[-1].get('Type', '').split('.')[0] == 'WeaponGun'
                             and all(p.get('IsPilotSlaveable') is not False for p in lineage))
-    comparisons = ({'pilot_and_controllable_ports': (expected_ports, sorted(model.pilot_ports | model.controllable_turret_ports))}
+    comparisons = ({'pilot_and_controllable_ports': (expected_ports, sorted(model.exported_control_ports))}
                    if result is None else {
                        'fitted_shield_hp': (fitted_hp, result['metrics']['shield_hp']),
                        'active_shield_hp': (ship.get('ShieldHp'), active_hp),
@@ -92,21 +92,28 @@ def calibration_cases(catalogue):
     # figures that include ship capacitor buffs our model does not yet implement.
     references = [('CRUS_Star_Runner', 2, 1091), ('DRAK_Cutlass_Black', 4, 2798),
                   ('ORIG_400i', 2, 1636), ('RSI_Scorpius', 4, 2183),
-                  ('DRAK_Corsair', 8, 7831), ('AEGS_Avenger_Titan', 3, 2360)]
+                  ('DRAK_Corsair', 6, 7174), ('AEGS_Avenger_Titan', 3, 2360)]
     for name, count, burst in references:
         result = ShipModel(catalogue, catalogue.ship(name)).evaluate()
         if len(result['weapons']) != count or not math.isclose(result['metrics']['burst_dps'], burst, abs_tol=1):
             raise ValueError(f'Same-build pilot reference failed: {name}')
+    # The Erkul Corsair total includes both tail guns. Keep its eight-gun
+    # burst reference as well as the six-gun solo check above.
+    corsair = ShipModel(catalogue, catalogue.ship('DRAK_Corsair'))
+    exported = [weapon_stats(catalogue.items[corsair.stock[p]]) for p in corsair.exported_control_ports]
+    if len(exported) != 8 or not math.isclose(sum(w['burst_dps'] for w in exported), 7831, abs_tol=1):
+        raise ValueError('Same-build Corsair eight-gun reference failed')
     redeemer = ShipModel(catalogue, catalogue.ship('AEGS_Redeemer')).evaluate()
     if (len(redeemer['weapons']) != 4 or len(redeemer['shield_configuration']['active']) != 2
             or not math.isclose(redeemer['metrics']['alpha'], 2770, abs_tol=1)
             or redeemer['metrics']['shield_hp'] != 63360):
         raise ValueError('Same-build Redeemer control/shield reference failed')
     return {'passed': 9, 'applicable': 9,
-            'status': 'Two Meteor fits, six pilot gun/burst cases, Redeemer gun/active-shield counts and fitted HP. Not in-game measurements.',
+            'status': 'Two Meteor fits, six stock gun/burst cases (including the Corsair with and without its tail guns), and Redeemer gun/active-shield counts and fitted HP. Not in-game measurements.',
             'evidence': ['verification/meteor-erkul-12913470.md', 'verification/review-fixes-2026-11-12.md'],
             'burst_absolute_tolerance': 1, 'meteor_absolute_tolerance': .02,
-            'unresolved': ['Redeemer C-788 raw sequence is 40 RPM; Erkul and export summary use 50 RPM.',
+            'unresolved': ['Erkul includes the Corsair tail guns in its burst reading. The reviewed solo loadout uses six forward guns.',
+                           'Redeemer C-788 raw sequence is 40 RPM; Erkul and export summary use 50 RPM.',
                            'Shield HP follows Erkul (all fitted); export ShieldHp excludes spares. Disagreement retained.',
                            'Ship capacitor buffs and some turret pilot permissions remain unverified.']}
 

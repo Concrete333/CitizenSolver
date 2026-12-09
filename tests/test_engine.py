@@ -58,6 +58,28 @@ class Weapons(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, "Sequence timing"):
             weapon_stats(weapon)
 
+    def test_one_entry_sequence_fires_at_its_own_rate(self):
+        weapon = gun()
+        weapon["Weapon"]["Modes"][0].update(FireType="sequence", SequenceMode="Looping", RoundsPerMinute=55,
+            SequenceEntries=[{"Delay": 100, "Unit": "RPM", "Repetitions": 1, "FireType": "single", "AmmoPerShot": 1,
+                              "PelletsPerShot": 1, "ProjectileType": "Primary", "DamageMultiplier": 1, "HeatPerShot": 0}])
+        self.assertAlmostEqual(weapon_stats(weapon)["rounds_per_minute"], 55)
+
+    def test_rocket_pod_with_one_zero_delay_action_uses_its_rate_and_magazine(self):
+        from citizensolver.engine import validate_component
+        pod = gun("pod", alpha=150, energy=False, ammo=18)
+        pod.pop('ResourceNetwork')
+        pod['Weapon']['WeaponClass'] = 'Rocket'
+        mode = pod['Weapon']['Modes'][0]
+        mode.update(FireType='sequence', SequenceMode='Looping', RoundsPerMinute=60,
+                    SequenceEntries=[{'FireType':'single', 'Unit':'Seconds', 'Delay':0, 'Repetitions':1}])
+        validate_component(pod)
+        result = weapon_stats(pod, duration=120)
+        self.assertEqual((result['burst_dps'], result['damage_over_duration'], result['ammunition_remaining']), (150, 2700, 0))
+        mode['SequenceEntries'] *= 2
+        with self.assertRaisesRegex(ModelError, 'Invalid sequence delay'):
+            weapon_stats(pod)
+
     def test_distortion_not_hull_damage(self):
         stats = weapon_stats(gun(alpha=0, distortion=150))
         self.assertEqual(stats["burst_dps"], 0)

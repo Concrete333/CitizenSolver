@@ -144,6 +144,19 @@ def read_market(folder=DEFAULT_DATA):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"ships": {}, "downloaded_at": None}
 
 
+def landing_market(catalogue, market):
+    """Resolve cached dock-class references against this exact ship's landing size."""
+    from .ship_facts import landing_hangar, load_facts, recorded
+    records = dict(market['ships'])
+    facts = load_facts()
+    for key, ship in catalogue.ships.items():
+        row = records.get(key.casefold(), {})
+        if 'dock_class' in row:
+            hangar = landing_hangar(ship, recorded(catalogue,key,facts))
+            records[key.casefold()] = {**row, 'hangar':hangar.get('size'), 'hangar_basis':hangar.get('basis', 'Recorded landing configuration')}
+    return {**market, 'ships':records}
+
+
 def limits(body):
     for key in ("max_usd", "max_auec"):
         value = body.get(key)

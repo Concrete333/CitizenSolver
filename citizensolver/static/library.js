@@ -20,7 +20,7 @@ const BuildLibrary = (() => {
   function create(name, result, request, locks = {}, scenario = {}, id = globalThis.crypto.randomUUID()) {
     if (!name.trim()) throw new Error('Give the build a name.');
     return validate(clone({schema:1, id, name:name.trim().slice(0,120), saved_at:new Date().toISOString(),
-      result, request, locks, scenario:{duration:result.scenario.duration_seconds, hit_fraction:1, ...scenario}}));
+      result, request, locks, scenario:{duration:result.scenario?.duration_seconds, hit_fraction:1, ...scenario}}));
   }
   function read(storage) {
     const entries = JSON.parse(storage.getItem(key) || '[]');
@@ -35,13 +35,28 @@ const BuildLibrary = (() => {
     return entry;
   }
   function duplicate(entry, name, id = globalThis.crypto.randomUUID()) {
-    return {...clone(validate(entry)), id, name:name || entry.name + ' · experiment', saved_at:new Date().toISOString(), parent_id:entry.id};
+    return {...clone(validate(entry)), id, name:name || entry.name + ' · copy', saved_at:new Date().toISOString(), parent_id:entry.id};
+  }
+  function rename(storage, entry, name) {
+    if (!name.trim()) throw new Error('Give the build a name.');
+    return save(storage, {...entry, name:name.trim().slice(0,120)});
+  }
+  function remove(storage, id) {
+    storage.setItem(key, JSON.stringify(read(storage).filter(entry=>entry.id!==id)));
   }
   function current(entry, data, model) {return entry.result.data.revision === data.revision && entry.result.model_version === model;}
   function spec(entry) {
     const b = entry.result;
-    return {ship:b.ship.id, equipment:b.equipment, pips:b.power.allocation, duration:b.scenario.duration_seconds,
+    if(!b.scenario?.duration_seconds) throw Error('This saved result is missing its original firing duration. You can still view and export it.');
+    return {...(entry.request.combat?{combat:entry.request.combat}:{}),...(b.fight_ports?{fight_ports:b.fight_ports}:{}),ship:b.ship.id, equipment:b.equipment, pips:b.power.allocation, duration:b.scenario.duration_seconds,
       profile:b.scenario.power_profile, revision:b.data.revision, model_version:b.model_version, mounts:b.mounts || {}};
+  }
+  function fitIdentity(build, scenario = {}) {
+    const ordered=value=>Object.entries(value || {}).sort(([a],[b])=>a.localeCompare(b));
+    const duration=build.scenario?.duration_seconds;
+    return JSON.stringify([build.ship.id,build.data?.revision,build.model_version,build.equipment?null:build.kind || build.id,
+      ordered(build.equipment),build.fight_ports || null,ordered(build.mounts),ordered(build.power?.allocation),
+      duration,scenario.duration ?? duration,scenario.hit_fraction ?? 1, ordered(scenario.combat || build.combat_outcome)]);
   }
   const shareLimit = 65536;
   function validateShare(value) {
@@ -51,7 +66,7 @@ const BuildLibrary = (() => {
     if (value?.schema !== 1 || !string(value.name) || value.name.length > 120 ||
         !s || ![s.ship,s.revision,s.model_version].every(string) ||
         !map(s.equipment,string) || !map(s.pips,v=>Number.isInteger(v) && v>=0) ||
-        !map(s.mounts || {},v=>v==='fixed') || !map(value.locks,string) ||
+        (s.fight_ports!=null && !(Array.isArray(s.fight_ports) && s.fight_ports.every(string))) || !map(s.mounts || {},v=>v==='fixed') || !map(value.locks,string) ||
         !map(value.request,()=>true) || !map(value.request.search,()=>true) ||
         !scenario || !Number.isFinite(scenario.duration) || scenario.duration<1 || scenario.duration>3600 ||
         !Number.isFinite(scenario.hit_fraction) || scenario.hit_fraction<0 || scenario.hit_fraction>1 ||
@@ -64,7 +79,7 @@ const BuildLibrary = (() => {
     const value = validateShare({schema:1, name:entry.name, build:spec(entry), request:entry.request,
       locks:entry.locks, scenario:entry.scenario});
     const bytes = new TextEncoder().encode(JSON.stringify(value));
-    if (bytes.length > shareLimit) throw new Error('This build is too large for a share link. Export JSON instead.');
+    if (bytes.length > shareLimit) throw new Error("This build is too big for a link. Use Download instead.");
     const compressed = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
     const url = new URL(base); url.search='';
     url.hash = 'build=v1.' + btoa(String.fromCharCode(...compressed)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
@@ -102,6 +117,6 @@ const BuildLibrary = (() => {
     }
     return changes;
   }
-  return {create, read, save, duplicate, validate, current, spec, differences, clone, shareLink, readShare};
+  return {create, read, save, rename, remove, duplicate, validate, current, spec, fitIdentity, differences, clone, shareLink, readShare};
 })();
 if (typeof module !== 'undefined') module.exports = BuildLibrary;

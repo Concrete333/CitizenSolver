@@ -1,34 +1,58 @@
 'use strict';
 function shoppingHTML(build) {
   const shopping = build.shopping;
-  if (!shopping) return '<p>Shopping evidence was not recorded in this archived result.</p>';
-  if (!shopping.items.length) return '<p>No changed components. Reported replacement cost: 0 aUEC.</p>';
-  return `<p>${shopping.complete ? 'Reported total: ' + number(shopping.total) : 'Incomplete total. Known subtotal: ' + number(shopping.known_subtotal)} aUEC. Unknown items are not free.</p><div class="table-wrap"><table><thead><tr><th>Quantity / exact component</th><th>Unit / subtotal · aUEC</th><th>Locations & dated reports</th></tr></thead><tbody>${shopping.items.map(r=>`<tr><td>${number(r.quantity)} × ${escapeHTML(r.name)}<small>${escapeHTML(r.id)}</small></td><td>${number(r.unit_price)} / ${number(r.subtotal)}</td><td>${r.offers.length ? r.offers.map(o=>`${escapeHTML(o.shop)} · ${number(o.price)} · ${escapeHTML(o.game_version || 'patch unknown')} · ${escapeHTML(reportDate(o.reported_at))}`).join('<br>') : 'No recorded NPC seller'}</td></tr>`).join('')}</tbody></table></div>`;
+  if (!shopping?.items?.length) return '<p>Nothing to buy for this fit.</p>';
+  const total = shopping.complete ? `<p>${number(shopping.total)} aUEC in all.</p>` : shopping.known_subtotal ? `<p>${number(shopping.known_subtotal)} aUEC for the parts with a known price.</p>` : '';
+  return `${total}<div class="table-wrap"><table><thead><tr><th>Part</th><th>aUEC each</th><th>Where to buy</th></tr></thead><tbody>${shopping.items.map(r=>`<tr><td>${number(r.quantity)} × ${escapeHTML(r.name)}</td><td>${r.unit_price==null?'':number(r.unit_price)}</td><td>${r.offers.map(o=>`${escapeHTML(o.shop)} · ${number(o.price)}`).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`;
 }
+const PLAIN_METRICS = {reference_duration_dps:'Average damage per second across three target sizes', shield_hp:'Shield strength', shield_regen:'Shield recharge a second', em:'Power signature',
+  ir:'Heat signature', signature:'Radar signature', cargo_scu:'Cargo (SCU)', max_speed:'Top speed (m/s)', scm_speed:'Combat speed (m/s)', hull_hp:'Hull strength', armor_hp:'Armor strength'};
+const gameVersion = result => 'Star Citizen '+String(result.data?.game_version || '').split('-')[0];
 function libraryStatus(message) {$('library-status').textContent=message;}
 function renderLibrary() {
   try {
     const entries=BuildLibrary.read(localStorage);
     const checked=new Set([...document.querySelectorAll('[data-compare-id]:checked')].map(i=>i.dataset.compareId));
-    $('saved-builds').innerHTML = entries.length ? entries.map(e=>`<article class="saved-row"><label class="check"><input type="checkbox" data-compare-id="${escapeHTML(e.id)}" ${checked.has(e.id)?'checked':''}>${escapeHTML(e.name)}</label><p>${escapeHTML(e.result.ship.id)} · ${escapeHTML(e.result.data.game_version)} · ${escapeHTML(e.result.model_version)}${options && !BuildLibrary.current(e, options.data, options.model_version)?' · archived':''}</p><div class="editor-actions">${['open','duplicate','export','share','recalculate'].map(a=>`<button type="button" class="quiet" data-library-action="${a}" ${a==='recalculate' && options?.local_api===false?'disabled title="Requires local workbench"':''} data-id="${escapeHTML(e.id)}">${{open:'Open',duplicate:'Duplicate experiment',export:'Export',share:'Share link',recalculate:'Recalculate a copy'}[a]}</button>`).join('')}</div></article>`).join('') +
-      `<div class="editor-actions"><button type="button" class="quiet" id="compare-saved">Compare selected builds</button></div><p class="hint">Use the opened build's test conditions, or 120 seconds / all hits if none is open. Archived calculations are displayed as saved; recalculation is always explicit.</p><label for="comparison-target">Optional saved target · shield facts only</label><select id="comparison-target"><option value="">No target</option>${entries.map(e=>`<option value="${escapeHTML(e.id)}">${escapeHTML(e.name)}</option>`).join('')}</select>` : '<p class="hint">Choose a fit to save your first named build.</p>';
+    const target=$('comparison-target')?.value;
+    const duration=$('compare-duration')?.value ?? '120', hit=$('compare-hit')?.value ?? '1';
+    $('saved-builds').innerHTML = entries.length ? entries.map(e=>`<article class="saved-row"><label class="check"><input type="checkbox" data-compare-id="${escapeHTML(e.id)}" ${checked.has(e.id)?'checked':''}>${escapeHTML(e.name)}</label><p>${escapeHTML(e.result.ship.name || '')} · ${escapeHTML(gameVersion(e.result))}${options && !BuildLibrary.current(e, options.data, options.model_version)?' · older game data':''}</p><div class="editor-actions">${['open','duplicate','export','share','recalculate','rename','remove'].map(a=>`<button type="button" class="quiet" data-library-action="${a}" ${a==='recalculate' && options?.local_api===false?'disabled title="Needs CitizenSolver open on your computer"':''} data-id="${escapeHTML(e.id)}">${{open:'Open',duplicate:'Duplicate',export:'Download',share:'Share link',recalculate:'Update to new game data',rename:'Rename',remove:'Remove'}[a]}</button>`).join('')}</div><div class="rename-build" hidden><label>Build name<input type="text" maxlength="120" value="${escapeHTML(e.name)}"></label><button type="button" class="quiet" data-library-action="save-name" data-id="${escapeHTML(e.id)}">Save name</button></div></article>`).join('') +
+      `<div ${options?.local_api===false?'hidden':''}><label for="compare-duration">Fight length (seconds)</label><input id="compare-duration" type="number" min="1" max="3600" value="${escapeHTML(duration)}">
+      <label for="compare-hit">Share of shots that hit (0 to 1)</label><input id="compare-hit" type="number" min="0" max="1" step="any" value="${escapeHTML(hit)}">
+      <label for="comparison-target">Target ship (optional)</label><select id="comparison-target"><option value="">No target</option>${entries.map(e=>`<option value="${escapeHTML(e.id)}">${escapeHTML(e.name)}</option>`).join('')}</select></div>
+      <div class="editor-actions"><button type="button" class="quiet" id="compare-saved">Compare the ticked builds</button></div>` : '<p class="hint">Saved builds show up here.</p>';
+    if(entries.some(e=>e.id===target)) $('comparison-target').value=target;
   } catch(error) {libraryStatus(error.message);}
 }
 async function openEntry(entry) {
-  await chooseFit(entry.result, entry.request);
-  if (chosenBuild !== entry.result) return;
-  chosenEntry=entry; lockedPorts=new Set(Object.keys(entry.locks)); chosenScenario=BuildLibrary.clone(entry.scenario);
-  openedBuild=editState(); renderChosen();
-  if (entry.differences) $('save-status').textContent = `Recalculated from ${entry.parent_id}. ${entry.differences.length} changed values; details in the comparison below and exported JSON.`;
+  switchView('owned',false);
+  if(!await chooseFit(entry.result,entry.request,entry)) return false;
+  restoreOwnedSettings(entry);
+  if(lastResult && lastResult.request.ship!==entry.result.ship.id) {
+    clearResults();
+    setStatus('Saved build opened.');
+  } else markDirty();
+  if (entry.differences) $('save-status').textContent = `Updated to the new game data. ${entry.differences.length} ${entry.differences.length===1?'number':'numbers'} changed.`;
+  return true;
 }
 function comparisonTable(entries) {
-  const keys=[['duration_dps','Original engagement DPS'],['shield_hp','Shield HP'],['shield_regen','Nominal shield regen / s'],
-    ['signature','Signature proxy'],['maneuverability_score','Rated handling score'],['cargo_scu','Cargo SCU']];
-  return `<div class="table-wrap"><table><thead><tr><th>Saved result</th>${entries.map(e=>`<th>${escapeHTML(e.name)}</th>`).join('')}</tr></thead><tbody><tr><td>Snapshot / model</td>${entries.map(e=>`<td>${escapeHTML(e.result.data.game_version)}<br>${escapeHTML(e.result.model_version)}</td>`).join('')}</tr><tr><td>Original firing duration</td>${entries.map(e=>`<td>${number(e.result.scenario.duration_seconds)} s</td>`).join('')}</tr>${keys.map(([k,label])=>`<tr><th>${label}</th>${entries.map(e=>`<td>${number(e.result.metrics[k],2)}</td>`).join('')}</tr>`).join('')}<tr><td>Exact equipment / power</td>${entries.map(e=>`<td>${Object.entries(e.result.equipment).map(([p,id])=>`${escapeHTML(p)}: ${escapeHTML(id)} · ${e.result.power.allocation[p] ?? '—'} pips`).join('<br>')}<br>Shared weapons: ${e.result.power.allocation.weapons ?? '—'} pips</td>`).join('')}</tr></tbody></table></div>`;
+  return `<div class="table-wrap"><table><thead><tr><th></th>${entries.map(e=>`<th scope="col">${escapeHTML(e.name)}<br><small>${escapeHTML(e.result.ship.name || '')}</small></th>`).join('')}</tr></thead><tbody>
+    ${ShipUI.comparisonRows(entries.map(e=>e.result))}
+    ${entries.some(e=>e.request.combat)?'<tr><th scope="row">Selected fight</th>'+entries.map(e=>'<td>'+escapeHTML(e.request.combat?[e.request.combat.opponent,e.request.combat.people+' aboard',e.request.combat.solo?'useful alone':'',ShipUI.combatSummary(e.result.combat_outcome)].filter(Boolean).join(' · '):'—')+'</td>').join('')+'</tr>':''}
+    <tr><th scope="row">Fight test</th>${entries.map(e=>`<td>${number(e.scenario.duration)} seconds, ${number(e.scenario.hit_fraction*100)}% of shots hit</td>`).join('')}</tr>
+    <tr><th scope="row">Parts</th>${entries.map(e=>`<td>${(e.result.loadout || []).map(r=>escapeHTML(r.name)).join(', ') || '—'}</td>`).join('')}</tr></tbody></table></div>`;
 }
 function timelineHTML(report, entries) {
   const final=report.results.map(r=>r.timeline.at(-1));
-  return `<p>${escapeHTML(report.scope)} ${report.scenario.duration} s; assumed hit fraction ${report.scenario.hit_fraction}. Pilot guns only.</p>${report.target_defense ? `<p>Target ${escapeHTML(report.target_defense.ship.name)}: ${number(report.target_defense.shield_hp)} shield HP; ${number(report.target_defense.nominal_regen_per_second)} HP/s nominal regeneration. ${escapeHTML(report.target_defense.basis)}</p>` : ''}<div class="table-wrap"><table><thead><tr><th>Potential damage type</th>${entries.map(e=>`<th>${escapeHTML(e.name)}</th>`).join('')}</tr></thead><tbody>${['Physical','Energy','Thermal','Distortion'].map(t=>`<tr><th>${t}</th>${final.map(f=>`<td>${number(f.potential_damage[t])}</td>`).join('')}</tr>`).join('')}<tr><th>Ammo shots remaining</th>${final.map(f=>`<td>${Object.entries(f.ammunition_remaining).map(([p,v])=>`${escapeHTML(p)}: ${number(v,1)}`).join('<br>') || 'Energy weapons'}</td>`).join('')}</tr></tbody></table></div><p><strong>Disabled / destroyed time: unsupported.</strong></p>${report.unknowns.map(s=>`<p class="hint">${escapeHTML(s)}</p>`).join('')}<details><summary>Damage potential & ammunition timeline · continuous approximation</summary>${report.results.map((r,i)=>`<h3>${escapeHTML(entries[i].name)}</h3><div class="table-wrap"><table><thead><tr><th>Seconds</th><th>Physical</th><th>Energy</th><th>Thermal</th><th>Distortion</th><th>Ammo remaining</th></tr></thead><tbody>${r.timeline.map(t=>`<tr><td>${number(t.seconds,1)}</td>${Object.values(t.potential_damage).map(v=>`<td>${number(v)}</td>`).join('')}<td>${Object.values(t.ammunition_remaining).map(v=>number(v,1)).join(' / ') || '—'}</td></tr>`).join('')}</tbody></table></div>`).join('')}</details>`;
+  const types=[['Physical','Physical'],['Energy','Energy'],['Thermal','Heat'],['Distortion','Distortion']];
+  const ammo=report.results.map((r,i)=>ShipUI.ammunitionColumns(final[i].ammunition_remaining,r.weapons,entries[i].result.loadout));
+  return `<p>Over ${number(report.scenario.duration)} seconds, with ${number(report.scenario.hit_fraction*100)}% of shots hitting, from ${report.scenario.crew==='pilot guns only'?"the pilot's guns":"the guns on the selected stations"}.</p>
+    ${report.target_defense ? `<p>The ${escapeHTML(report.target_defense.ship.name)} has ${number(report.target_defense.shield_hp)} shield strength and recharges ${number(report.target_defense.nominal_regen_per_second)} a second.</p>` : ''}
+    <div class="table-wrap"><table><thead><tr><th>Damage over ${number(report.scenario.duration)} seconds</th>${entries.map(e=>`<th scope="col">${escapeHTML(e.name)}</th>`).join('')}</tr></thead><tbody>
+    ${types.map(([t,label])=>`<tr><th scope="row">${label}</th>${final.map(f=>`<td>${number(f.potential_damage[t])}</td>`).join('')}</tr>`).join('')}
+    <tr><th scope="row">Shots left</th>${final.map((f,i)=>`<td>${ammo[i].map(({port,label})=>`${escapeHTML(label)} · ${number(f.ammunition_remaining[port])}`).join('<br>') || 'No guns that run out'}</td>`).join('')}</tr></tbody></table></div>
+    <details><summary>Second by second</summary>${report.results.map((r,i)=>`<h3>${escapeHTML(entries[i].name)}</h3>
+      <div class="table-wrap"><table><thead><tr><th>Seconds</th>${types.map(([,label])=>`<th scope="col">${label}</th>`).join('')}${ammo[i].map(({label})=>`<th scope="col">Shots left<br>${escapeHTML(label)}</th>`).join('')}</tr></thead><tbody>
+      ${r.timeline.map(t=>`<tr><td>${number(t.seconds,1)}</td>${types.map(([key])=>`<td>${number(t.potential_damage[key])}</td>`).join('')}${ammo[i].map(({port})=>`<td>${number(t.ammunition_remaining[port])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}</details>`;
 }
 $('saved-builds').addEventListener('click', async event => {
   const button=event.target.closest('[data-library-action]');
@@ -40,20 +64,44 @@ $('saved-builds').addEventListener('click', async event => {
       const selected=entries.filter(e=>ids.has(e.id));
       if (!selected.length || selected.length>4) throw new Error('Select one to four saved builds.');
       const panel=$('comparison'); panel.hidden=false;
-      panel.innerHTML='<h3>Saved results side by side</h3>'+comparisonTable(selected);
+      panel.innerHTML='<h3>Saved builds side by side</h3>'+comparisonTable(selected);
+      focusSection(panel.querySelector('h3'));
       if (selected.some(e=>!BuildLibrary.current(e, options.data, options.model_version))) {
-        panel.innerHTML+='<p>These original results may use different conditions or versions. Recalculate archived copies before a common-conditions test.</p>'; return;
+        panel.insertAdjacentHTML('beforeend','<p>Update older builds to the new game data before a fight test.</p>'); return;
       }
-      if(options.local_api===false) {panel.innerHTML+='<p>Common-conditions tests require the local workbench. Original saved calculations are shown above.</p>'; return;}
+      if(options.local_api===false) {panel.insertAdjacentHTML('beforeend','<p>To run a fight test, open CitizenSolver on your computer.</p>'); return;}
       const target=entries.find(e=>e.id===$('comparison-target').value);
+      const duration=$('compare-duration').valueAsNumber, hit_fraction=$('compare-hit').valueAsNumber;
+      if(!Number.isFinite(duration) || duration<1 || duration>3600 || !Number.isFinite(hit_fraction) || hit_fraction<0 || hit_fraction>1)
+        throw Error('Enter a fight length of 1 to 3,600 seconds and a share of hits from 0 to 1.');
       setBusy(true);
-      const report=await api('/api/compare', {builds:selected.map(BuildLibrary.spec), scenario:chosenBuild ? chosenScenario : selected[0].scenario,
+      const report=await api('/api/compare', {builds:selected.map(BuildLibrary.spec), scenario:{duration,hit_fraction},
         target:target ? BuildLibrary.spec(target) : null});
-      panel.innerHTML+='<h3>Common-conditions test</h3>'+timelineHTML(report, selected);
-      panel.scrollIntoView({block:'start',behavior:'smooth'}); return;
+      panel.insertAdjacentHTML('beforeend','<h3>Fight test</h3>'+timelineHTML(report, selected));
+      return;
     }
     if (!button) return;
     const entry=entries.find(e=>e.id===button.dataset.id), action=button.dataset.libraryAction;
+    if(!entry) throw Error('This saved build is no longer in the library.');
+    if(action==='rename') {
+      const editor=button.closest('.saved-row').querySelector('.rename-build');
+      editor.hidden=false; editor.querySelector('input').select(); return;
+    }
+    if(action==='save-name') {
+      const input=button.closest('.rename-build').querySelector('input');
+      const renamed=BuildLibrary.rename(localStorage,entry,input.value);
+      if(chosenEntry?.id===entry.id) {chosenEntry=renamed; chosenName=$('build-name').value=renamed.name;}
+      renderLibrary(); libraryStatus(`Renamed to “${renamed.name}”.`);
+      [...$('saved-builds').querySelectorAll('[data-library-action="rename"]')].find(el=>el.dataset.id===entry.id).focus();
+      return;
+    }
+    if(action==='remove') {
+      BuildLibrary.remove(localStorage,entry.id);
+      if(chosenEntry?.id===entry.id) chosenEntry=null;
+      renderLibrary(); libraryStatus(`Removed “${entry.name}”.`);
+      focusSection($('library-heading'));
+      return;
+    }
     if (action==='open') await openEntry(entry);
     if (action==='export') download(entry, entry.name+'.json');
     if (action==='share') await showShare(entry, $('library-share'));
@@ -61,70 +109,67 @@ $('saved-builds').addEventListener('click', async event => {
     if (action==='recalculate') {
       setBusy(true);
       const result=await api('/api/recalculate', BuildLibrary.spec(entry));
-      const copy=BuildLibrary.create(entry.name+' · recalculated', result, entry.request, entry.locks, entry.scenario);
+      const copy=BuildLibrary.create(entry.name+' · updated', result, entry.request, entry.locks, entry.scenario);
       copy.parent_id=entry.id; copy.previous_version={data:entry.result.data, model_version:entry.result.model_version};
       copy.differences=BuildLibrary.differences(entry.result, result);
       BuildLibrary.save(localStorage, copy); renderLibrary();
       $('comparison').hidden=false;
-      $('comparison').innerHTML='<h3>Original and recalculated copy</h3>'+comparisonTable([entry,copy])+`<p>${copy.differences.length} changed values. The original is retained.</p><div class="table-wrap"><table><thead><tr><th>Changed value</th><th>Original</th><th>New</th></tr></thead><tbody>${copy.differences.map(d=>`<tr><td>${escapeHTML(d.section+'.'+d.key)}</td><td>${escapeHTML(d.before)}</td><td>${escapeHTML(d.after)}</td></tr>`).join('')}</tbody></table></div>`;
-      libraryStatus('Recalculated copy saved; original retained.');
+      const changed=copy.differences.filter(d=>d.section==='metrics' && PLAIN_METRICS[d.key]), parts=copy.differences.filter(d=>d.section==='equipment').length;
+      const shown=value=>value==null || value===''?'—':typeof value==='number'?ShipUI.round(value):escapeHTML(value);
+      $('comparison').innerHTML='<h3>Before and after the new game data</h3>'+comparisonTable([entry,copy])+(changed.length?`<div class="table-wrap"><table><thead><tr><th>What changed</th><th>Before</th><th>Now</th></tr></thead><tbody>${changed.map(d=>`<tr><td>${PLAIN_METRICS[d.key]}</td><td>${shown(d.before)}</td><td>${shown(d.after)}</td></tr>`).join('')}</tbody></table></div>`:'')+(parts?`<p>${parts} ${parts===1?'part is':'parts are'} different in the new game data.</p>`:'')+'<p>The original is kept.</p>';
+      libraryStatus('Updated copy saved. The original is kept.');
     }
   } catch(error) {libraryStatus(error.message);} finally {setBusy(false);}
 });
 $('import-build').addEventListener('change', async event => {
   try {
     const file=event.target.files[0]; if (!file) return;
-    if (file.size>5000000) throw new Error('Build JSON exceeds 5 MB.');
+    if (file.size>5000000) throw new Error('That build file is too big (over 5 MB).');
     const entry=BuildLibrary.validate(JSON.parse(await file.text()));
     const copy=BuildLibrary.duplicate(entry, entry.name);
     BuildLibrary.save(localStorage, copy); renderLibrary(); libraryStatus('Imported as a new copy.');
   } catch(error) {libraryStatus(error.message);} finally {event.target.value='';}
 });
-function storePreferences() {
-  const controls=Object.fromEntries([...document.querySelectorAll('#solver input[id], #solver select[id]')]
-    .filter(el=>!el.closest('#selected-fit, .library-panel') && el.type!=='file')
-    .map(el=>[el.id,el.type==='checkbox' ? el.checked : el.value]));
-  try {localStorage.setItem('citizensolver-preferences',JSON.stringify({controls,scope:scope(),weights,ranking_version:1}));} catch(error) {libraryStatus('Preferences could not be saved: '+error.message);}
-}
-function restorePreferences() {
-  try {
-    const saved=JSON.parse(localStorage.getItem('citizensolver-preferences') || 'null'); if(!saved) return;
-    for(const [id,value] of Object.entries(saved.controls)) {const el=$(id); if(!el) continue; if(el.type==='checkbox') el.checked=value; else el.value=value;}
-    const radio=document.querySelector(`input[name="scope"][value="${saved.scope==='ship'?'ship':'class'}"]`); radio.checked=true;
-    if(!saved.ranking_version) $('depth').value='precomputed';
-    weights=makeWeights(saved.weights); updateWeights(); shipOptions(); updateScope();
-  } catch(error) {libraryStatus('Preferences could not be restored: '+error.message);}
-}
-$('solver').addEventListener('change', event=>{if(!event.target.closest('#selected-fit, .library-panel')) storePreferences();});
-$('priorities').addEventListener('input', storePreferences);
-$('solver').addEventListener('submit', storePreferences);
+$('saved-builds').addEventListener('keydown',event=>{
+  const editor=event.target.closest('.rename-build');
+  if(!editor) return;
+  if(event.key==='Enter') {event.preventDefault(); editor.querySelector('button').click();}
+  if(event.key==='Escape') {
+    editor.hidden=true;
+    editor.closest('.saved-row').querySelector('[data-library-action="rename"]').focus();
+  }
+});
 renderLibrary();
 
 async function showShare(entry, panel) {
   const link=await BuildLibrary.shareLink(entry, location.origin + '/');
   panel.hidden=false;
-  panel.innerHTML='<label>Build share link<input type="text" readonly aria-label="Build share link"></label><p class="hint">Open with CitizenSolver using the same snapshot and model. Edited builds require the local workbench. On another port, paste this link into Open a build share link.</p><p role="status"></p>';
+  panel.innerHTML='<label>Build share link<input type="text" readonly aria-label="Build share link"></label><p class="hint">Whoever opens it needs CitizenSolver running on their computer.</p><p role="status"></p>';
   const input=panel.querySelector('input'); input.value=link; input.select();
   try {await navigator.clipboard.writeText(link); panel.querySelector('[role="status"]').textContent='Link copied.';}
   catch {panel.querySelector('[role="status"]').textContent='Copy the selected link.';}
 }
 async function openSharedBuild(link) {
-  if (busy) return;
+  if (busy || !options) return;
   setBusy(true);
   try {
     const shared=await BuildLibrary.readShare(link.trim());
     let result;
     if(options.local_api===false) {
       const index=await loadBuildIndex(), entry=index.ships.find(e=>e.ship.id===shared.build.ship);
-      if(!entry) throw Error('Exact ship is absent from this catalogue.');
+      if(!entry) throw Error("This ship isn't in the current game data.");
       result=BuildRanking.replay(index,await loadShipDetail(index,entry),shared.build);
     } else result=await api('/api/replay', shared.build);
     const search={...shared.request.search, mounts:result.mounts, locks:shared.locks, seed_swaps:result.swaps};
     const entry=BuildLibrary.create(shared.name, result, {...shared.request,scope:'ship',ship:result.ship.id,search}, shared.locks, shared.scenario);
-    await openEntry(entry);
-    if (chosenBuild !== entry.result) throw new Error('Could not open this build. Previous build retained.');
-    libraryStatus('Shared build opened and checked against your snapshot. Choose Save named copy to keep it.');
-  } catch(error) {libraryStatus('Could not open share link: '+error.message);}
+    if(!await openEntry(entry)) return;
+    const message='Shared build opened. Press Save to keep it.';
+    $('save-status').textContent=message; libraryStatus(message);
+  } catch(error) {
+    const message='Could not open share link: '+error.message;
+    libraryStatus(message); setStatus(message,'error',()=>openSharedBuild(link));
+    focusSection($('search-status'));
+  }
   finally {setBusy(false);}
 }
 $('open-share').addEventListener('click',()=>openSharedBuild($('share-link').value));

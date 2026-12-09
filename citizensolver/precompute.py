@@ -9,11 +9,13 @@ import shutil
 import time
 from tempfile import NamedTemporaryFile
 
-from .catalogue import DEFAULT_DATA
+from . import fight, fight_loadouts
+from .catalogue import DEFAULT_DATA, kind, walk_ports
 from .engine import MODEL_VERSION, ModelError
 from .equipment import annotate_equipment, offers_for
-from .market import HANGARS, BANDS
+from .market import HANGARS, BANDS, landing_market
 from .optimizer import PRIORITIES, Search, optimize
+from .ship_facts import load_facts, profile as ship_profile, ship_art
 from .ship_roster import exclusion as roster_exclusion
 from .workbench import OBJECTIVES, ACTIVITIES, has_quantum_drive, search_workbench
 
@@ -41,11 +43,43 @@ def digest(value):
 
 
 def identity(catalogue, market, equipment, recipes=RECIPES):
-    return digest({'schema': SCHEMA, 'revision': catalogue.manifest['revision'], 'model': MODEL_VERSION,
+    return digest({'fight_loadouts': fight_loadouts.VERSION, 'fight_inputs': fight.inputs(catalogue, equipment),
+                   'schema': SCHEMA, 'revision': catalogue.manifest['revision'], 'model': MODEL_VERSION,
                    'roster': catalogue.reviewed_ships,
                    'listed_components': sorted(k for k, item in catalogue.items.items() if offers_for(item, equipment)),
                    'shops_available': bool(equipment.get('downloaded_at')),
                    'recipes': recipes, 'conditions': CONDITIONS, 'priorities': PRIORITIES})
+
+
+def fight_path(folder):
+    return Path(folder) / 'precomputed' / 'fight.json'
+
+
+def prepare_fight(catalogue, equipment, folder=DEFAULT_DATA):
+    """The fight measure takes about a minute, so it is worked out here and kept, never while a page waits."""
+    key = digest(fight.inputs(catalogue, equipment))
+    path = fight_path(folder)
+    if path.exists() and json.loads(path.read_text(encoding='utf-8')).get('key') == key:
+        return
+    compact_write(path, {'key': key, 'fight_schema': fight.SCHEMA, 'revision': catalogue.manifest['revision'], 'model_version': MODEL_VERSION,
+                         **fight.measure(catalogue, equipment, folder)})
+
+
+_kept_fight = {}
+
+
+def read_fight(folder, catalogue):
+    """The kept fight measure for this snapshot and model, or None until it has been worked out."""
+    path = fight_path(folder)
+    try:
+        stamp = path.stat()
+    except FileNotFoundError:
+        return None
+    stamp = (str(path), stamp.st_ino, stamp.st_mtime_ns, stamp.st_size)
+    if _kept_fight.get('stamp') != stamp:
+        _kept_fight.update(stamp=stamp, value=json.loads(path.read_text(encoding='utf-8')))
+    value = _kept_fight['value']
+    return value if value.get('fight_schema') == fight.SCHEMA and value['revision'] == catalogue.manifest['revision'] and value['model_version'] == MODEL_VERSION else None
 
 
 def compact_write(path, value):
@@ -96,6 +130,7 @@ def encode_index(index):
 
 def refresh_index(index, catalogue, market, equipment, directory):
     """Prices are an overlay. Immutable ship files never need a solve or rewrite."""
+    market = landing_market(catalogue, market)
     version = digest([market, equipment, ACTIVITIES, OBJECTIVES, 'market-overlay-2', TRANSPORT])
     if index.get('market_version') == version:
         if not (directory / 'ranking.json').exists():
@@ -158,39 +193,153 @@ def prune_generations(folder, current):
             shutil.rmtree(path)
 
 
-def options_payload(catalogue, market, equipment, precomputed, *, local_api=True, updates=None):
+def options_payload(catalogue, market, equipment, precomputed, *, local_api=True, updates=None, preview=False):
     ships = catalogue.list_ships()
+    facts = load_facts()
+    for ship in ships:
+        record = catalogue.ships[ship['id']]
+        if ship['role'] in ACTIVITIES['mining']['roles'] + ACTIVITIES['salvage']['roles']:
+            ship['role_facts'] = role_facts(record)
+        ship['profile'] = ship_profile(catalogue, record, facts)
+        if ship_art(ship['id']):
+            ship['art'] = ship_art(ship['id'])
     return {'ships': ships, 'roles': sorted({s['role'] for s in ships if s['role']}),
             'objectives': OBJECTIVES, 'activities': ACTIVITIES, 'hangars': HANGARS,
-            'data': catalogue.manifest, 'model_version': MODEL_VERSION, 'market': market,
+            'data': catalogue.manifest, 'model_version': MODEL_VERSION, 'market': landing_market(catalogue,market),
             'equipment': {'downloaded_at': equipment.get('downloaded_at'), 'count': len(equipment.get('items', {}))},
-            'precomputed': precomputed, 'local_api': local_api, 'updates': updates or {}}
+            'precomputed': precomputed, 'local_api': local_api, 'updates': updates or {}, 'calculation_preview': preview}
+
+
+def stock_search(catalogue, ship, equipment=None):
+    return optimize(catalogue, ship, Search(**{**CONDITIONS, 'limit': 50, 'equipment_mode': 'stock',
+                    'allow_scatterguns': True, 'goal': 'custom', 'weights': {'shields': 100}}), equipment)
+
+
+def candidate_row(result, key):
+    return {'id': key, 'metrics': result['metrics'], 'modes': [],
+            'changed_items': sorted({r['id'] for r in result.get('loadout', []) if r['changed']}),
+            'scatterguns': any(w['pellets_per_shot'] > 1 for w in result['weapons']),
+            'metric_key': digest({k: round(v, 6) if v is not None else None for k, v in result['metrics'].items()})}
+
+
+def role_facts(ship):
+    equipment = {}
+    for port, _ in walk_ports(ship['Loadout']):
+        component, name = port.get('ClassName'), port.get('Name')
+        if not component or not isinstance(name, str) or not name.strip() or name.startswith('<='):
+            continue
+        category = kind(port)
+        if (category in {'WeaponMining', 'SalvageHead', 'SalvageModifier', 'TractorBeam'}
+                or category == 'Container' and 'ore pod' in name.lower() and not component.lower().endswith('_collapsed')):
+            equipment[component] = name
+    facts = list(equipment.values())
+    description = ship.get('DescriptionText') or ''
+    if ship.get('Role') == 'Medical':
+        bed = re.search(r'\b(?:Tier [123] )?medical beds?\b', description, re.IGNORECASE)
+        if bed:
+            facts.append(bed.group().capitalize())
+    if ship.get('Role') == 'Recovery' and re.search(r'\btowing\b', description, re.IGNORECASE):
+        facts.append('Towing described in the game export')
+    if any(grid.get('IsExternalContainer') for grid in ship.get('CargoGrids', [])):
+        facts.append('External cargo grid')
+    return facts
+
+
+def stock_generation(catalogue):
+    return digest([catalogue.manifest['revision'], MODEL_VERSION, CONDITIONS])
+
+
+def stock_index(catalogue, market, bank=None, fights=None):
+    """Project a complete bank or calculate only stock profiles on a cold start."""
+    catalogue_roles = {role for activity in ACTIVITIES.values() if activity['goal'] == 'catalogue'
+                       for role in activity['roles']}
+    ranked_roles = {role for activity in ACTIVITIES.values() if activity['goal'] != 'catalogue'
+                    for role in activity['roles']}
+    qualifiers = {activity['qualify'] for activity in ACTIVITIES.values() if activity.get('qualify') and activity['goal'] == 'catalogue'}
+    ranked_qualifiers = {activity['qualify'] for activity in ACTIVITIES.values() if activity.get('qualify') and activity['goal'] != 'catalogue'}
+    fights = (fights or {}).get('ships', {})
+    existing = {entry['ship']['id']: entry for entry in bank['ships']} if bank else {}
+    ship_facts = load_facts()
+    entries = []
+    for row in catalogue.list_ships():
+        ship = catalogue.ships[row['id']]
+        details = ship_profile(catalogue, ship, ship_facts)
+        # Activities that qualify ships by recorded facts, not role, list facts for any role.
+        listed = row['role'] in catalogue_roles or any(details[q] for q in qualifiers)
+        ranked = row['role'] in ranked_roles or any(details[q] for q in ranked_qualifiers)
+        if not listed and not ranked:
+            continue
+        record = market.get('ships', {}).get(row['id'].casefold(), {})
+        exclusions = [roster_exclusion(catalogue, ship, record, variants) for variants in (False, True)]
+        quantum = has_quantum_drive(ship)
+        old = existing.get(row['id'], {})
+        candidates, facts, errors = [], None, {}
+        if old:
+            candidates = [r for r in old['candidates'] if 'stock' in r['modes']]
+            facts = old.get('facts') if listed else None
+            errors = {k: v for k, v in old['errors'].items() if k == 'stock'}
+        if not old and not all(exclusions) and quantum and ranked:
+            try:
+                for result in stock_search(catalogue, ship)['results']:
+                    candidate = candidate_row(result, digest([result['equipment'], result['power']['allocation']]))
+                    candidate['modes'] = ['stock']
+                    candidates.append(candidate)
+            except ModelError as exc:
+                errors['stock'] = str(exc)
+        if facts is None and listed and not all(exclusions) and quantum:
+            report = search_workbench(catalogue, {'scope': 'ship', 'ship': row['id'], 'goal': 'catalogue'}, market=market)
+            if report['results']:
+                facts = report['results'][0]
+        if facts:
+            facts = {k: v for k, v in facts.items() if k not in {'data', 'market'}}
+        extra = {'art': ship_art(row['id'])} if ship_art(row['id']) else {}
+        if row['id'] in fights:
+            extra['fight'] = fights[row['id']]
+        entries.append({'ship': {**row, 'cargo': ship.get('Cargo'), 'role_facts': role_facts(ship), 'profile': details, **extra},
+                        'file': old.get('file'), 'candidates': candidates,
+                        'quantum_drive': quantum, 'roster_exclusions': exclusions, 'facts': facts, 'errors': errors,
+                        'combat_unavailable': 'No verified pilot guns with positive modeled damage' if candidates and
+                        all((r['metrics'].get('duration_dps') or 0) <= 0 for r in candidates) else None})
+    return encode_index({'schema': SCHEMA, 'generation': bank['generation'] if bank else stock_generation(catalogue),
+                         'data': catalogue.manifest, 'model_version': MODEL_VERSION, 'conditions': CONDITIONS,
+                         'objectives': OBJECTIVES, 'activities': ACTIVITIES, 'hangars': HANGARS, 'size_bands': BANDS,
+                         'ships': entries, 'dynamic': bank is None, 'market_downloaded_at': market.get('downloaded_at'),
+                         'scope': 'Stock equipment and rated facts from the active snapshot.'})
+
+
+def fit_key(result):
+    identity = [result['equipment'], result['power']['allocation']]
+    if 'fight_ports' in result:
+        identity.append(result['fight_ports'])
+    return digest(identity)
 
 
 def build_ship(catalogue, ship, market, equipment, recipes=RECIPES):
     builds, rows, errors = {}, {}, {}
     baseline, baseline_error = None, None
 
-    def retain(result, mode):
+    def retain(result, mode, baseline_id=None):
         result = deepcopy(result)
         result.pop('data', None)
         for key in ('score', 'priority_scores', 'nondominated_in_searched_candidates'):
             result.pop(key, None)
-        key = digest([result['equipment'], result['power']['allocation']])
+        key = fit_key(result)
         if key not in rows:
             annotate_equipment(result, catalogue, equipment)
             builds[key] = result
-            rows[key] = {'id': key, 'metrics': result['metrics'], 'modes': [],
-                         'changed_items': sorted({r['id'] for r in result.get('loadout', []) if r['changed']}),
-                         'scatterguns': any(w['pellets_per_shot'] > 1 for w in result['weapons']),
-                         'metric_key': digest({k: round(v, 6) if v is not None else None for k, v in result['metrics'].items()})}
+            rows[key] = candidate_row(result, key)
+        if result.get('combat_outcome'):
+            out = dict(result['combat_outcome'], baseline_score=result['upgrade_baseline_score'],baseline_id=baseline_id)
+            rows[key].setdefault('combat', {})[out['opponent']+'/'+str(out['gunners'])+('+solo' if out['solo'] and out['gunners'] else '')] = out
+            # A build can be used by several scenarios, so keep scores on its ranking row.
+            for field in ('combat_outcome','upgrade_baseline_score','upgrade_improves_stock','upgrade_offer'):
+                builds[key].pop(field,None)
         if mode not in rows[key]['modes']:
             rows[key]['modes'].append(mode)
 
     # Include all distinct stock power profiles, even ships with no pilot guns.
     try:
-        stock = optimize(catalogue, ship, Search(**{**CONDITIONS, 'limit': 50, 'equipment_mode': 'stock',
-                         'allow_scatterguns': True, 'goal': 'custom', 'weights': {'shields': 100}}), equipment)
+        stock = stock_search(catalogue, ship, equipment)
         baseline, baseline_error = stock['baseline'], stock['baseline_unavailable']
         for result in stock['results']:
             for mode in ('stock', 'shop', 'best'):
@@ -211,6 +360,27 @@ def build_ship(catalogue, ship, market, equipment, recipes=RECIPES):
                 failures.append(str(exc))
         if not any(mode in row['modes'] for row in rows.values()):
             errors[mode] = '; '.join(dict.fromkeys(failures)) or 'No feasible precomputed build'
+    if recipes and baseline and equipment.get('downloaded_at') and catalogue.reviewed_ships.get(ship['ClassName'], {}).get('status') in ('player','variant'):
+        req = Search(**{**CONDITIONS, 'equipment_mode':'shop'})
+        def retain_fight(build, base):
+            baseline_id = fit_key(base)
+            if 'fight_ports' in build:
+                retain(build, 'fight',baseline_id)
+                return
+            retain(build, 'shop',baseline_id)
+            retain(build, 'best',baseline_id)
+            if not build['swaps']:
+                retain(build,'stock',baseline_id)
+        scenarios = [('players',1,False), ('small',1,False), ('big',1,False), ('big',2,False), ('big',3,False)]
+        measure = fight_loadouts.context(catalogue, equipment)[0]
+        raw = measure.S.get(ship['ClassName'])
+        if raw and measure.turrets(raw) and measure.fit(raw):
+            scenarios.append(('players',2,True))
+        for opponent, people, solo in scenarios:
+            try:
+                fight_loadouts.search(catalogue,ship,req,equipment,{'opponent':opponent,'people':people,'solo':solo},retain=retain_fight)
+            except ModelError:
+                continue
     if baseline:
         baseline.pop('data', None)
     cargo_report = search_workbench(catalogue, {'scope': 'ship', 'ship': ship['ClassName'], 'goal': 'cargo',
@@ -225,6 +395,7 @@ def build_ship(catalogue, ship, market, equipment, recipes=RECIPES):
 def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, progress=lambda *args: None,
                       recipes=RECIPES, deadline=None):
     """Reuse completed ship files after interruption; publish the index last."""
+    prepare_fight(catalogue, equipment, folder)
     generation = identity(catalogue, market, equipment, recipes)
     destination = Path(folder) / 'precomputed' / generation
     index_path = destination / 'index.json'
@@ -240,10 +411,7 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
         if (old['data']['revision'] != catalogue.manifest['revision'] or old['model_version'] != MODEL_VERSION
                 or old['conditions'] != CONDITIONS or not all(r in recipes for r in old['recipes'])):
             continue
-        legacy = digest({'schema': SCHEMA, 'revision': catalogue.manifest['revision'], 'model': MODEL_VERSION,
-                         'roster': catalogue.reviewed_ships, 'market': market, 'equipment': equipment,
-                         'recipes': old['recipes'], 'conditions': CONDITIONS, 'priorities': PRIORITIES})
-        if old['generation'] in {legacy, identity(catalogue, market, equipment, old['recipes'])}:
+        if old.get('fight_version') == fight_loadouts.VERSION and old['generation'] == identity(catalogue, market, equipment, old['recipes']):
             if reusable is None or len(old['recipes']) > len(reusable[1]['recipes']):
                 reusable = (previous.parent, old)
     entries = []
@@ -282,7 +450,7 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
                         'candidates': detail['candidates'], 'errors': detail['errors'],
                         'cargo': {'metrics': detail['cargo']['metrics']} if detail['cargo'] else None,
                         'roster_exclusions': [roster_exclusion(catalogue, ship, record, variants) for variants in (False, True)]})
-    index = {'schema': SCHEMA, 'generation': generation, 'data': catalogue.manifest, 'model_version': MODEL_VERSION,
+    index = {'schema': SCHEMA, 'fight_version': fight_loadouts.VERSION, 'generation': generation, 'data': catalogue.manifest, 'model_version': MODEL_VERSION,
              'created_at': datetime.now(timezone.utc).isoformat(), 'conditions': CONDITIONS, 'recipes': recipes,
              'priorities': PRIORITIES, 'objectives': OBJECTIVES, 'hangars': HANGARS, 'size_bands': BANDS,
              'market': market, 'equipment_downloaded_at': equipment.get('downloaded_at'), 'ships': entries,
@@ -301,12 +469,15 @@ def export_site(catalogue, market, equipment, index, folder, destination):
     for path in static.iterdir():
         if path.is_file():
             shutil.copyfile(path, destination / path.name)
+        elif path.is_dir():
+            shutil.copytree(path, destination / path.name, dirs_exist_ok=True)
     generation = index['generation']
     source = Path(folder) / 'precomputed' / generation
     target = destination / 'precomputed' / generation
     target.mkdir(parents=True, exist_ok=True)
     for name in ['index.json', 'ranking.json', *(s['file'] for s in index['ships'])]:
         shutil.copyfile(source / name, target / name)
+    compact_write(destination / 'stock.json', stock_index(catalogue, market, index, read_fight(folder, catalogue)))
     compact_write(destination / 'options.json', options_payload(catalogue, market, equipment,
         {'generation': generation, 'ready': True, 'version': index['market_version'],
          'url': f'/precomputed/{generation}/ranking.json', 'conditions': CONDITIONS},

@@ -1,0 +1,3019 @@
+{
+  "about": "Ship-by-ship combat findings behind research-combat-use-2026-11-20.md. Each verdict is something players reported, a guide stated, or a number from the game files. Keys under 'ships' are the game's ClassName values from the 4.10.2 export, so they join to the CitizenSolver catalogue.",
+  "written": "2026-11-20",
+  "live_patch": "4.10.3",
+  "catalogue_patch": "4.10.2",
+  "brief": "research-combat-use-2026-11-20.md",
+  "how_to_use": [
+    "Source tags match the source list in the brief. S1 to S54 keep their numbers from research-ship-use-2026-11-19.md. Every tag used here is also listed under 'sources' in this file.",
+    "Each verdict is good, fair or poor. Good: players pick the ship for this. Fair: it works, with clear limits. Poor: players advise against it, or it cannot do it.",
+    "dogfight is fighting other players' fighters, one on one or in small groups. small_ai_targets is bounties and contracts against small computer-flown ships. large_ai_targets is computer-flown gunships and bigger. alone is how much of the ship one person gets. with_friends is what extra people add.",
+    "tracks_small_targets, hard_to_hit and hurts_large_ships use the same shape. Good means yes, poor means no.",
+    "weighs_against is a list. Each item names a ship players choose instead, and why.",
+    "text is written for players: plain words, one sentence. note, data_note and disagreement are for whoever maintains the tool.",
+    "date is the date of the newest source behind the entry that is not marked older. For a Spectrum thread whose post dates were not shown, it is the day the thread last changed.",
+    "A missing field means I found no report. Treat it as unknown. A ship marked 'not enough reports' had nothing usable.",
+    "An entry that rests on S60 alone is one site's ranking. Its top two tiers are recorded as good, the third as fair, the fourth as poor.",
+    "S50 is the 4.10.2 game export. Where it is the only source, the entry is a number from the files, such as how many guns the pilot fires.",
+    "Re-check everything when the game patch changes. A balance pass is in testing for 5.0."
+  ],
+  "counts_from": {
+    "guns_and_armor": "2026-08-26 (4.10.0, S55)",
+    "shields": "2026-10-09 (4.10.2)",
+    "torpedoes_and_two_ships_armor": "2026-11-12 (4.10.3, S40, S57)",
+    "rule": "Reports from 26 August 2026 on are counted. Older sources are marked older and paired with a newer one or the game files."
+  },
+  "findings": [
+    {
+      "finding": "Armor ignores any shot weaker than its threshold while the armor is whole. Once the armor is worn away, smaller guns count.",
+      "sources": [
+        "S55",
+        "S59",
+        "S61"
+      ],
+      "as_of": "2026-10-12"
+    },
+    {
+      "finding": "Fast guns of fighter size hurt fighters and nothing larger. Deadbolt, C-788 and M-series cannons of size 4 and up hurt every ship in the game.",
+      "sources": [
+        "S50",
+        "S57",
+        "S58",
+        "S75"
+      ],
+      "as_of": "2026-11-12"
+    },
+    {
+      "finding": "Ships with nothing above size 3 have fallen out of use against AI, because they cannot hurt large ships.",
+      "sources": [
+        "S1"
+      ],
+      "as_of": "2026-11-18"
+    },
+    {
+      "finding": "A shield absorbs at most 45 percent of a ballistic hit, so more than half reaches the hull. Lasers must take the shield down first.",
+      "sources": [
+        "S50",
+        "S69"
+      ],
+      "as_of": "2026-10-09"
+    },
+    {
+      "finding": "Good pilots pick fast ships with size 4 and 5 gun mounts: M80, Meteor, F7A Hornet Mk II, Talon, Buccaneer.",
+      "sources": [
+        "S1",
+        "S60",
+        "S101"
+      ],
+      "as_of": "2026-11-18"
+    },
+    {
+      "finding": "In the open game, packs of M80s and Meteors with ballistic cannons wait at jump points with a ship that stops jumps. Fair duels are rare.",
+      "sources": [
+        "S1"
+      ],
+      "as_of": "2026-11-18"
+    },
+    {
+      "finding": "Slow heavy fighters are rated poorly: the F8C, both Ares, the Vanguard and, for one player, the Scorpius.",
+      "sources": [
+        "S67",
+        "S68",
+        "S73"
+      ],
+      "as_of": "2026-11-20"
+    },
+    {
+      "finding": "AI pilots charge, pass and often ram. They do not step aside from shots at range, so big slow guns land on them.",
+      "sources": [
+        "S66",
+        "S75",
+        "S91",
+        "S92"
+      ],
+      "as_of": "2026-11-04"
+    },
+    {
+      "finding": "Packs of AI heavy fighters kill quickly, and a simple bounty can send a dozen ships.",
+      "sources": [
+        "S90"
+      ],
+      "as_of": "2026-09-25"
+    },
+    {
+      "finding": "Since 4.10.3 AI ships in bounty and mercenary contracts fire back and no longer wait before engaging. Vanduul pilots are more aggressive.",
+      "sources": [
+        "S40",
+        "S57"
+      ],
+      "as_of": "2026-11-12"
+    },
+    {
+      "finding": "Fighters hold a distance where turret gunners miss, so turret ships do not threaten them.",
+      "sources": [
+        "S76",
+        "S84",
+        "S96"
+      ],
+      "as_of": "2026-09-25"
+    },
+    {
+      "finding": "The small automatic guns on large ships do 10 damage a shot, under the armor threshold of most fighters. They shoot down missiles and torpedoes.",
+      "sources": [
+        "S50",
+        "S86"
+      ],
+      "as_of": "2026-11-06"
+    },
+    {
+      "finding": "Torpedoes rarely land on players. Size 5 and 7 torpedoes arm only after 700 metres. Reports on torpedoes against AI conflict.",
+      "sources": [
+        "S40",
+        "S86"
+      ],
+      "as_of": "2026-11-12"
+    },
+    {
+      "finding": "The Perseus is the ship players pick to kill large ships, with one or two gunners.",
+      "sources": [
+        "S1",
+        "S76",
+        "S78"
+      ],
+      "as_of": "2026-11-18"
+    },
+    {
+      "finding": "Later bounty contracts send armored gunships with escorts.",
+      "sources": [
+        "S34"
+      ],
+      "as_of": "2026-10-26"
+    },
+    {
+      "finding": "The 4.10.2 game files give the M80 the M50's size. The wiki lists 32 by 17.3 metres.",
+      "sources": [
+        "S50",
+        "S93"
+      ],
+      "as_of": "2026-11-13"
+    },
+    {
+      "finding": "The game files count some turret guns as the pilot's (Scorpius, Constellation Mk V) and miss the Paladin's side guns, which the pilot fires.",
+      "sources": [
+        "S50",
+        "S79",
+        "S81",
+        "S103"
+      ],
+      "as_of": "2026-11-13"
+    },
+    {
+      "finding": "A balance pass for 5.0 is in testing: more armor, weaker size 4 and 5 ballistic guns, stronger turrets.",
+      "sources": [
+        "S67",
+        "S106"
+      ],
+      "as_of": "2026-11-20"
+    }
+  ],
+  "armor_thresholds": {
+    "source": "S50, with the 4.10.3 changes from S57",
+    "rule": "A shot weaker than the threshold does nothing while the armor is whole.",
+    "bands": [
+      {
+        "targets": "Fighters, Gladius to Vanguard",
+        "ballistic": [
+          5,
+          54
+        ],
+        "laser": [
+          4,
+          43
+        ],
+        "gets_through": "Almost everything of size 3 and up.",
+        "does_nothing": "Size 1 and 2 repeaters, and the size 3 Gatling, against heavy fighters."
+      },
+      {
+        "targets": "Medium ships: Corsair, Constellation Mk IV, Redeemer, Paladin",
+        "ballistic": [
+          95,
+          139
+        ],
+        "laser": [
+          88,
+          116
+        ],
+        "gets_through": "Deadbolt cannons, and M-series laser cannons from size 1.",
+        "does_nothing": "Repeaters and Gatlings up to size 5, with two narrow exceptions."
+      },
+      {
+        "targets": "Large ships: Caterpillar, Starfarer, Carrack, C2, 890 Jump, Starlancer TAC",
+        "ballistic": [
+          315,
+          420
+        ],
+        "laser": [
+          240,
+          396
+        ],
+        "gets_through": "Deadbolt, C-788 and M-series cannons from size 4. The size 3 M5A laser cannon.",
+        "does_nothing": "Every repeater and Gatling a fighter can carry."
+      },
+      {
+        "targets": "Heaviest: Hammerhead, Tiburon, Perseus, Reclaimer, Polaris, Idris",
+        "ballistic": [
+          495,
+          554
+        ],
+        "laser": [
+          380,
+          485
+        ],
+        "gets_through": "Deadbolt IV and V, C-788, M6A and M7A laser cannons. The built-in guns of the Ion, Inferno, Perseus and Tiburon.",
+        "does_nothing": "Everything else."
+      }
+    ],
+    "damage_per_shot_by_size_1_to_5": {
+      "laser_repeaters_cf": [
+        17,
+        26,
+        44,
+        65,
+        98
+      ],
+      "ballistic_gatlings": [
+        8,
+        13,
+        32,
+        84,
+        103
+      ],
+      "laser_cannons_m_series": [
+        182,
+        273,
+        410,
+        615,
+        922
+      ],
+      "ballistic_cannons_deadbolt": [
+        120,
+        140,
+        225,
+        610,
+        950
+      ]
+    },
+    "built_in_guns": {
+      "ion_sf7e_laser_cannon": 5150,
+      "inferno_sf7b_gatling": 540,
+      "perseus_medusa_cannon": 5400,
+      "tiburon_c07t_cannon": 4600
+    }
+  },
+  "measures": {
+    "about": "Five measures worked out from the 4.10.2 game files (S50) and checked against players' verdicts. Damage figures use the best guns that fit each pilot mount; built-in guns stay as they are. Ranks are among 57 fighters, interceptors and interdiction ships.",
+    "definitions": [
+      {
+        "name": "turning",
+        "how": "Average of nose-up and nose-sideways speed, in degrees a second.",
+        "result": "Fails alone. It puts the M80 below the Ion."
+      },
+      {
+        "name": "turn_or_run",
+        "how": "The better of turning / 60 and boost speed / 560.",
+        "result": "Works. The Ion is last of 57."
+      },
+      {
+        "name": "small_ship_damage",
+        "how": "Damage per second the pilot's guns can keep up. A gun under 100 shots a minute counts in proportion. A fixed gun counts in proportion to turning / 50.",
+        "result": "Works for the ships good pilots pick. Wrongly lifts the F8C and Inferno. Fails on stock guns."
+      },
+      {
+        "name": "large_ship_damage",
+        "how": "The same, counting only guns whose single shot beats a Hammerhead's armor (531 ballistic, 380 laser).",
+        "result": "Right for large AI targets. Ranks the Ion 5th of 57."
+      },
+      {
+        "name": "size_and_staying_power",
+        "how": "Length x width from above. Shields + hull + armor.",
+        "result": "Size works: the Ion is 51st of 57. Staying power runs backwards for duels: the Ion is 4th."
+      }
+    ],
+    "combined": {
+      "how": "small_ship_damage x turn_or_run / square root of size_m2",
+      "ranks_of_57": {
+        "ORIG_m80": 1,
+        "MRAI_Guardian_MX": 2,
+        "DRAK_Buccaneer": 3,
+        "ANVL_Hornet_F7A_Mk2": 4,
+        "ANVL_Hornet_F7CM_Mk2": 5,
+        "RSI_Meteor": 6,
+        "ESPR_Talon": 11,
+        "ANVL_Arrow": 17,
+        "ANVL_Lightning_F8C": 18,
+        "ANVL_Hurricane": 19,
+        "AEGS_Gladius": 27,
+        "RSI_Scorpius": 28,
+        "AEGS_Sabre": 30,
+        "CRUS_Starfighter_Inferno": 31,
+        "AEGS_Vanguard": 42,
+        "CRUS_Starfighter_Ion": 49
+      },
+      "caution": "The 60, 560, 100 and 50 were chosen after seeing the verdicts, and about twenty ships have verdicts to check against."
+    },
+    "ion_ranks_of_57": {
+      "turning": 54,
+      "turn_or_run": 57,
+      "small_ship_damage": 34,
+      "large_ship_damage": 5,
+      "size": 51,
+      "staying_power": 4,
+      "small_ship_damage_on_stock_guns": 20
+    },
+    "checked": {
+      "ORIG_m80": {
+        "turning_deg_s": 34,
+        "boost_m_s": 560,
+        "turn_or_run": 1.0,
+        "size_m2": 554,
+        "small_ship_damage": 4712,
+        "large_ship_damage": 3857,
+        "staying_power": 32200
+      },
+      "ANVL_Hornet_F7A_Mk2": {
+        "turning_deg_s": 45,
+        "boost_m_s": 479,
+        "turn_or_run": 0.86,
+        "size_m2": 495,
+        "small_ship_damage": 3897,
+        "large_ship_damage": 3327,
+        "staying_power": 20836
+      },
+      "DRAK_Buccaneer": {
+        "turning_deg_s": 46,
+        "boost_m_s": 600,
+        "turn_or_run": 1.07,
+        "size_m2": 255,
+        "small_ship_damage": 2327,
+        "large_ship_damage": 1663,
+        "staying_power": 6320
+      },
+      "ESPR_Talon": {
+        "turning_deg_s": 61,
+        "boost_m_s": 500,
+        "turn_or_run": 1.02,
+        "size_m2": 360,
+        "small_ship_damage": 2164,
+        "large_ship_damage": 1527,
+        "staying_power": 9488
+      },
+      "RSI_Meteor": {
+        "turning_deg_s": 42,
+        "boost_m_s": 570,
+        "turn_or_run": 1.02,
+        "size_m2": 510,
+        "small_ship_damage": 2740,
+        "large_ship_damage": 3813,
+        "staying_power": 16286
+      },
+      "AEGS_Gladius": {
+        "turning_deg_s": 60,
+        "boost_m_s": 520,
+        "turn_or_run": 1.0,
+        "size_m2": 368,
+        "small_ship_damage": 1300,
+        "large_ship_damage": 1350,
+        "staying_power": 11986
+      },
+      "ANVL_Arrow": {
+        "turning_deg_s": 66,
+        "boost_m_s": 515,
+        "turn_or_run": 1.1,
+        "size_m2": 211,
+        "small_ship_damage": 1245,
+        "large_ship_damage": 900,
+        "staying_power": 8518
+      },
+      "AEGS_Sabre": {
+        "turning_deg_s": 55,
+        "boost_m_s": 480,
+        "turn_or_run": 0.92,
+        "size_m2": 600,
+        "small_ship_damage": 1733,
+        "large_ship_damage": 1800,
+        "staying_power": 15260
+      },
+      "RSI_Scorpius": {
+        "turning_deg_s": 38,
+        "boost_m_s": 590,
+        "turn_or_run": 1.05,
+        "size_m2": 768,
+        "small_ship_damage": 1733,
+        "large_ship_damage": 1800,
+        "staying_power": 25700
+      },
+      "ANVL_Hurricane": {
+        "turning_deg_s": 42,
+        "boost_m_s": 480,
+        "turn_or_run": 0.86,
+        "size_m2": 444,
+        "small_ship_damage": 2164,
+        "large_ship_damage": 1527,
+        "staying_power": 35260
+      },
+      "AEGS_Vanguard": {
+        "turning_deg_s": 41,
+        "boost_m_s": 458,
+        "turn_or_run": 0.82,
+        "size_m2": 1920,
+        "small_ship_damage": 2431,
+        "large_ship_damage": 2044,
+        "staying_power": 51020
+      },
+      "CRUS_Starfighter_Inferno": {
+        "turning_deg_s": 36,
+        "boost_m_s": 385,
+        "turn_or_run": 0.69,
+        "size_m2": 810,
+        "small_ship_damage": 2653,
+        "large_ship_damage": 3685,
+        "staying_power": 47520
+      },
+      "CRUS_Starfighter_Ion": {
+        "turning_deg_s": 36,
+        "boost_m_s": 385,
+        "turn_or_run": 0.69,
+        "size_m2": 810,
+        "small_ship_damage": 1358,
+        "large_ship_damage": 3429,
+        "staying_power": 47520
+      },
+      "DRAK_Corsair": {
+        "turning_deg_s": 23,
+        "boost_m_s": 390,
+        "turn_or_run": 0.7,
+        "size_m2": 1590,
+        "small_ship_damage": 6876,
+        "large_ship_damage": 5383,
+        "staying_power": 130120
+      },
+      "AEGS_Hammerhead_GS": {
+        "turning_deg_s": 20,
+        "boost_m_s": 340,
+        "turn_or_run": 0.61,
+        "size_m2": 8640,
+        "small_ship_damage": 0,
+        "large_ship_damage": 0,
+        "staying_power": 396940
+      },
+      "RSI_Polaris": {
+        "turning_deg_s": 9,
+        "boost_m_s": 250,
+        "turn_or_run": 0.45,
+        "size_m2": 15747,
+        "small_ship_damage": 0,
+        "large_ship_damage": 0,
+        "staying_power": 1614960
+      }
+    },
+    "checked_notes": [
+      "The M80's size uses the wiki's 32 by 17.3 metres (S93).",
+      "Hammerhead and Polaris show 0 damage because the pilot fires no guns.",
+      "Scorpius and Hurricane figures are the pilot's guns only. A gunner doubles them."
+    ]
+  },
+  "minutes_to_destroy_alone": {
+    "about": "Time to destroy a target alone, worked out from the game files with every shot landing and no escorts. An estimate, in minutes.",
+    "rows": [
+      {
+        "attacker": "Gladius with the best size 3 guns",
+        "hammerhead": 4.4,
+        "polaris": 20
+      },
+      {
+        "attacker": "Ares Ion",
+        "hammerhead": 2.0,
+        "polaris": 8.0
+      },
+      {
+        "attacker": "M80 with ballistic cannons",
+        "hammerhead": 1.5,
+        "polaris": 7.0
+      },
+      {
+        "attacker": "Corsair, stock laser cannons",
+        "hammerhead": 1.6,
+        "polaris": 6.3
+      },
+      {
+        "attacker": "Corsair with ballistic cannons",
+        "hammerhead": 1.1,
+        "polaris": 5.0
+      },
+      {
+        "attacker": "Four Ares Ions",
+        "hammerhead": 0.5,
+        "polaris": 2.0
+      },
+      {
+        "attacker": "Perseus with its gunners",
+        "hammerhead": 0.35,
+        "polaris": 1.6
+      }
+    ],
+    "sources": [
+      "S50",
+      "S57"
+    ]
+  },
+  "not_in_catalogue": [
+    {
+      "name": "RSI Galaxy",
+      "report": "Arrived in 4.10.3. Owners say its pilot fires six size 5 guns, enough for low and middle AI contracts, and that it cannot dogfight.",
+      "sources": [
+        "S40",
+        "S78",
+        "S79"
+      ]
+    },
+    {
+      "name": "Anvil Liberator",
+      "report": "Arrived in 4.10.3. A carrier for ships and vehicles. No combat reports found.",
+      "sources": [
+        "S40"
+      ]
+    },
+    {
+      "name": "Drake Marauder",
+      "report": "A medium fighter with seven size 3 guns, on show this month. No reports from anyone who has flown it.",
+      "sources": [
+        "S68",
+        "S73"
+      ]
+    }
+  ],
+  "ships": {
+    "AEGS_Avenger_Stalker": {
+      "name": "Aegis Avenger Stalker",
+      "reports": "not enough reports"
+    },
+    "AEGS_Avenger_Titan": {
+      "name": "Aegis Avenger Titan",
+      "small_ai_targets": {
+        "verdict": "fair",
+        "text": "Fine for low-risk bounties, valued more for doing a bit of everything.",
+        "sources": [
+          "S37",
+          "S62",
+          "S64"
+        ],
+        "date": "2026-10-23"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "last_report": "2026-10-23"
+    },
+    "AEGS_Avenger_Warlock": {
+      "name": "Aegis Avenger Warlock",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "Fast enough to chase and to leave.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "AEGS_Eclipse": {
+      "name": "Aegis Eclipse",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "A torpedo carrier for large targets, not a duelling ship.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "large_ai_targets": {
+        "verdict": "fair",
+        "text": "Its torpedoes hit hard when they land, and reports on how often they land disagree.",
+        "sources": [
+          "S40",
+          "S60",
+          "S86"
+        ],
+        "date": "2026-11-12"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "last_report": "2026-11-12"
+    },
+    "AEGS_Gladius": {
+      "name": "Aegis Gladius",
+      "dogfight": {
+        "verdict": "good",
+        "text": "The usual first dogfighter: quick to turn, easy to handle, with three guns and two shields.",
+        "sources": [
+          "S60",
+          "S63",
+          "S65"
+        ],
+        "date": "2026-10-11"
+      },
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "A strong pick for low-risk bounties.",
+        "sources": [
+          "S62"
+        ],
+        "date": "2026-10-23"
+      },
+      "large_ai_targets": {
+        "verdict": "poor",
+        "text": "Its three size 3 guns do little to armored ships.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "tracks_small_targets": {
+        "verdict": "good",
+        "text": "Three swivelling guns on a ship that turns quickly.",
+        "sources": [
+          "S50",
+          "S63"
+        ],
+        "date": "2026-10-09"
+      },
+      "hard_to_hit": {
+        "verdict": "good",
+        "text": "Small and quick to turn.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "hurts_large_ships": {
+        "verdict": "poor",
+        "text": "Nothing above size 3, which heavy armor shrugs off.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "weighs_against": [
+        {
+          "ship": "ORIG_m80",
+          "why": "For harder contracts players move to fighters with size 4 guns.",
+          "sources": [
+            "S1"
+          ],
+          "date": "2026-11-18"
+        }
+      ],
+      "last_report": "2026-11-18"
+    },
+    "AEGS_Hammerhead_GS": {
+      "name": "Aegis Hammerhead",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Fighters hold a distance where its turret gunners cannot hit them.",
+        "sources": [
+          "S76",
+          "S84",
+          "S85"
+        ],
+        "date": "2026-11-01"
+      },
+      "large_ai_targets": {
+        "verdict": "poor",
+        "text": "Its stock guns are too small to hurt armored ships.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "alone": {
+        "verdict": "poor",
+        "text": "The pilot fires nothing: all 24 guns sit in six turrets.",
+        "sources": [
+          "S50",
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "with_friends": {
+        "verdict": "fair",
+        "text": "Six gunners make it a guard against small fighters, which mostly stay out of reach.",
+        "sources": [
+          "S60",
+          "S76",
+          "S84"
+        ],
+        "date": "2026-10-11"
+      },
+      "tracks_small_targets": {
+        "verdict": "poor",
+        "text": "Turret gunners cannot close the distance to a fighter.",
+        "sources": [
+          "S76",
+          "S84"
+        ],
+        "date": "2026-09-25"
+      },
+      "hurts_large_ships": {
+        "verdict": "poor",
+        "text": "Its stock guns do 65 a shot, and a Corsair's armor already stops 100.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "weighs_against": [
+        {
+          "ship": "RSI_Perseus",
+          "why": "Players say the Perseus outclasses it.",
+          "sources": [
+            "S76"
+          ],
+          "date": "2026-09-25"
+        }
+      ],
+      "disagreement": {
+        "text": "One October tier list puts a fully crewed Hammerhead at the top for guarding against fighters. Players' posts say its turrets are no real threat.",
+        "sources": [
+          "S60",
+          "S84"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-11-01"
+    },
+    "AEGS_Idris_P": {
+      "name": "Aegis Idris-P",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Ships this size get circled by fighters.",
+        "sources": [
+          "S79"
+        ],
+        "date": "2026-11-13"
+      },
+      "large_ai_targets": {
+        "verdict": "good",
+        "text": "Three players in one cleared the largest Vanduul contracts with the ship barely damaged.",
+        "sources": [
+          "S87"
+        ],
+        "date": "2026-11-15"
+      },
+      "alone": {
+        "verdict": "fair",
+        "text": "One person fires most of its firepower.",
+        "sources": [
+          "S77"
+        ],
+        "date": "2026-08-27"
+      },
+      "with_friends": {
+        "verdict": "good",
+        "text": "A small crew is enough for the hardest contracts.",
+        "sources": [
+          "S87"
+        ],
+        "date": "2026-11-15"
+      },
+      "note": {
+        "text": "Its shields let most laser fire through, a fault known since 4.10.2.",
+        "sources": [
+          "S61"
+        ],
+        "date": "2026-10-12"
+      },
+      "last_report": "2026-11-15"
+    },
+    "AEGS_Javelin": {
+      "name": "Aegis Javelin",
+      "reports": "not enough reports",
+      "note": {
+        "text": "Owners cannot fly it yet.",
+        "sources": [
+          "S88"
+        ],
+        "date": "2026-11-02"
+      }
+    },
+    "AEGS_Redeemer": {
+      "name": "Aegis Redeemer",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Fighters stay out of its turrets' reach.",
+        "sources": [
+          "S76"
+        ],
+        "date": "2026-09-25"
+      },
+      "alone": {
+        "verdict": "poor",
+        "text": "The pilot fires two of ten guns, behind shields that are thin for its size.",
+        "sources": [
+          "S50",
+          "S76"
+        ],
+        "date": "2026-10-09"
+      },
+      "with_friends": {
+        "verdict": "fair",
+        "text": "A full crew does well against light fighters, though each gunner would do more in a ship of their own.",
+        "sources": [
+          "S76",
+          "S82"
+        ],
+        "date": "2026-09-25"
+      },
+      "weighs_against": [
+        {
+          "ship": "RSI_Perseus",
+          "why": "Players say the Perseus outclasses it.",
+          "sources": [
+            "S76"
+          ],
+          "date": "2026-09-25"
+        }
+      ],
+      "last_report": "2026-10-09"
+    },
+    "AEGS_Retaliator": {
+      "name": "Aegis Retaliator",
+      "large_ai_targets": {
+        "verdict": "fair",
+        "text": "Its torpedoes hit hard when they land, and reports on how often they land disagree.",
+        "sources": [
+          "S40",
+          "S60",
+          "S86"
+        ],
+        "date": "2026-11-12"
+      },
+      "alone": {
+        "verdict": "poor",
+        "text": "The pilot has no guns; its ten turret guns need a crew.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "last_report": "2026-11-12"
+    },
+    "AEGS_Sabre": {
+      "name": "Aegis Sabre",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "Hard to detect, but stealth does not win a long fight and its four size 3 guns are light.",
+        "sources": [
+          "S60",
+          "S65",
+          "S97"
+        ],
+        "date": "2026-10-11"
+      },
+      "large_ai_targets": {
+        "verdict": "poor",
+        "text": "Its size 3 guns do little to armored ships.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "hurts_large_ships": {
+        "verdict": "poor",
+        "text": "Nothing above size 3, which heavy armor shrugs off.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "last_report": "2026-11-18"
+    },
+    "AEGS_Sabre_Firebird": {
+      "name": "Aegis Sabre Firebird",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "Built around missiles, which other players shake off.",
+        "sources": [
+          "S60",
+          "S61",
+          "S89"
+        ],
+        "date": "2026-10-12"
+      },
+      "last_report": "2026-10-12"
+    },
+    "AEGS_Sabre_Raven": {
+      "name": "Aegis Sabre Raven",
+      "reports": "not enough reports"
+    },
+    "AEGS_Sabre_Raven_EX": {
+      "name": "Aegis Sabre Raven EX",
+      "dogfight": {
+        "verdict": "good",
+        "text": "Players call it a good duelling ship.",
+        "sources": [
+          "S1"
+        ],
+        "date": "2026-11-18"
+      },
+      "last_report": "2026-11-18"
+    },
+    "AEGS_Tiburon": {
+      "name": "Aegis Tiburon",
+      "large_ai_targets": {
+        "verdict": "fair",
+        "text": "Built to kill large ships, but players pass it over because its main laser is unreliable.",
+        "sources": [
+          "S1"
+        ],
+        "date": "2026-11-18"
+      },
+      "weighs_against": [
+        {
+          "ship": "RSI_Perseus",
+          "why": "Players go straight to the Perseus for hunting large ships.",
+          "sources": [
+            "S1"
+          ],
+          "date": "2026-11-18"
+        }
+      ],
+      "last_report": "2026-11-18"
+    },
+    "AEGS_Vanguard": {
+      "name": "Aegis Vanguard Warden",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Big and slow to turn, so fighters get behind it.",
+        "sources": [
+          "S60",
+          "S73"
+        ],
+        "date": "2026-11-15"
+      },
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "Tough and forgiving in long fights against AI.",
+        "sources": [
+          "S62",
+          "S65"
+        ],
+        "date": "2026-10-23"
+      },
+      "large_ai_targets": {
+        "verdict": "fair",
+        "text": "Its nose cannon gets through heavy armor; its four small guns do not.",
+        "sources": [
+          "S50",
+          "S62"
+        ],
+        "date": "2026-10-23"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "The pilot fires five of its seven guns, including the big one.",
+        "sources": [
+          "S50",
+          "S65"
+        ],
+        "date": "2026-10-09"
+      },
+      "with_friends": {
+        "verdict": "fair",
+        "text": "A gunner adds two small guns.",
+        "sources": [
+          "S50",
+          "S65"
+        ],
+        "date": "2026-10-09"
+      },
+      "hard_to_hit": {
+        "verdict": "poor",
+        "text": "The largest of the fighters.",
+        "sources": [
+          "S50",
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "weighs_against": [
+        {
+          "ship": "DRAK_Corsair",
+          "why": "One owner now takes a Corsair on every contract instead.",
+          "sources": [
+            "S58"
+          ],
+          "date": "2026-10-24"
+        }
+      ],
+      "last_report": "2026-11-15"
+    },
+    "AEGS_Vanguard_Harbinger": {
+      "name": "Aegis Vanguard Harbinger",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Big and slow to turn, so fighters get behind it.",
+        "sources": [
+          "S60",
+          "S73"
+        ],
+        "date": "2026-11-15"
+      },
+      "large_ai_targets": {
+        "verdict": "fair",
+        "text": "Carries torpedoes and a nose cannon for larger targets.",
+        "sources": [
+          "S50",
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "weighs_against": [
+        {
+          "ship": "DRAK_Corsair",
+          "why": "One owner now takes a Corsair on every contract instead.",
+          "sources": [
+            "S58"
+          ],
+          "date": "2026-10-24"
+        }
+      ],
+      "last_report": "2026-11-15"
+    },
+    "AEGS_Vanguard_Sentinel": {
+      "name": "Aegis Vanguard Sentinel",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Big and slow to turn, so fighters get behind it.",
+        "sources": [
+          "S60",
+          "S73"
+        ],
+        "date": "2026-11-15"
+      },
+      "note": {
+        "text": "Its stock guns switch a target's systems off instead of destroying it.",
+        "sources": [
+          "S50",
+          "S61"
+        ],
+        "date": "2026-10-12"
+      },
+      "last_report": "2026-11-15"
+    },
+    "ANVL_Arrow": {
+      "name": "Anvil Arrow",
+      "dogfight": {
+        "verdict": "good",
+        "text": "Out-turns almost everything and is tiny; its single shield leaves no room for mistakes.",
+        "sources": [
+          "S1",
+          "S60",
+          "S65",
+          "S70"
+        ],
+        "date": "2026-11-18"
+      },
+      "large_ai_targets": {
+        "verdict": "poor",
+        "text": "Its small guns do little to armored ships.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "hard_to_hit": {
+        "verdict": "good",
+        "text": "One of the smallest fighters, and the quickest to turn.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "hurts_large_ships": {
+        "verdict": "poor",
+        "text": "Nothing above size 3, which heavy armor shrugs off.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "weighs_against": [
+        {
+          "ship": "ESPR_Talon",
+          "why": "In competitive flights players favor the Talon, whose size 4 guns hit harder.",
+          "sources": [
+            "S1"
+          ],
+          "date": "2026-11-18"
+        }
+      ],
+      "last_report": "2026-11-18"
+    },
+    "ANVL_Asgard": {
+      "name": "Anvil Asgard",
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "One of the all-rounders players use for combat contracts alone.",
+        "sources": [
+          "S1"
+        ],
+        "date": "2026-11-18"
+      },
+      "last_report": "2026-11-18"
+    },
+    "ANVL_Gladiator": {
+      "name": "Anvil Gladiator",
+      "reports": "not enough reports",
+      "note": {
+        "text": "Rated for missiles and for bombing ground targets, not for ship duels.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      }
+    },
+    "ANVL_Hawk": {
+      "name": "Anvil Hawk",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "Useful in a fight, with broader compromises than the dedicated fighters.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "ANVL_Hornet_F7A_Mk1": {
+      "name": "Anvil F7A Hornet Mk I",
+      "reports": "not enough reports"
+    },
+    "ANVL_Hornet_F7A_Mk2": {
+      "name": "Anvil F7A Hornet Mk II",
+      "dogfight": {
+        "verdict": "good",
+        "text": "Few pilots can beat a well-flown one in a duel.",
+        "sources": [
+          "S1",
+          "S60",
+          "S101"
+        ],
+        "date": "2026-11-18"
+      },
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "Kills small fighters fast.",
+        "sources": [
+          "S1"
+        ],
+        "date": "2026-11-18"
+      },
+      "large_ai_targets": {
+        "verdict": "good",
+        "text": "Its size 4 mounts take cannons that hurt the largest ships.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "hurts_large_ships": {
+        "verdict": "good",
+        "text": "Two size 4 mounts take cannons that beat heavy armor.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "note": {
+        "text": "Not on regular sale.",
+        "sources": [
+          "S65"
+        ],
+        "date": "2026-09-28"
+      },
+      "last_report": "2026-11-18"
+    },
+    "ANVL_Hornet_F7C": {
+      "name": "Anvil F7C Hornet Mk I",
+      "reports": "not enough reports"
+    },
+    "ANVL_Hornet_F7CM": {
+      "name": "Anvil F7C-M Super Hornet Mk I",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "An older Super Hornet that the Mk II has overtaken.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "ANVL_Hornet_F7CM_Mk2": {
+      "name": "Anvil F7C-M Super Hornet Mk II",
+      "dogfight": {
+        "verdict": "good",
+        "text": "A top medium fighter with six pilot guns.",
+        "sources": [
+          "S1",
+          "S60",
+          "S65"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "The pilot fires all six guns.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "last_report": "2026-11-18"
+    },
+    "ANVL_Hornet_F7CS": {
+      "name": "Anvil F7C-S Hornet Ghost Mk I",
+      "reports": "not enough reports"
+    },
+    "ANVL_Hornet_F7CS_Mk2": {
+      "name": "Anvil F7C-S Hornet Ghost Mk II",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "A stealth Hornet with narrower strengths than its sisters.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "ANVL_Hornet_F7C_Mk2": {
+      "name": "Anvil F7C Hornet Mk II",
+      "dogfight": {
+        "verdict": "good",
+        "text": "More firepower than a light fighter in a ship that is still easy to handle.",
+        "sources": [
+          "S60",
+          "S63",
+          "S64"
+        ],
+        "date": "2026-10-11"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "last_report": "2026-10-11"
+    },
+    "ANVL_Hurricane": {
+      "name": "Anvil Hurricane",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "Strong with a gunner; alone you fire two of its six guns.",
+        "sources": [
+          "S60",
+          "S63",
+          "S64"
+        ],
+        "date": "2026-10-11"
+      },
+      "alone": {
+        "verdict": "fair",
+        "text": "The pilot has two size 4 guns; the four-gun turret needs a second person.",
+        "sources": [
+          "S50",
+          "S61",
+          "S64"
+        ],
+        "date": "2026-10-12"
+      },
+      "with_friends": {
+        "verdict": "good",
+        "text": "A gunner in the turret more than doubles its firepower.",
+        "sources": [
+          "S50",
+          "S60",
+          "S63"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-12"
+    },
+    "ANVL_Lightning_F8C": {
+      "name": "Anvil F8C Lightning",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Eight small guns on a slow ship; players call it the weakest heavy fighter.",
+        "sources": [
+          "S67",
+          "S68",
+          "S73"
+        ],
+        "date": "2026-11-20"
+      },
+      "large_ai_targets": {
+        "verdict": "poor",
+        "text": "Its small guns cannot hurt larger ships.",
+        "sources": [
+          "S50",
+          "S68"
+        ],
+        "date": "2026-11-14"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "weighs_against": [
+        {
+          "ship": "ORIG_m80",
+          "why": "For fighting fighters, players point to the M80 or Guardian MX instead.",
+          "sources": [
+            "S68"
+          ],
+          "date": "2026-11-14"
+        }
+      ],
+      "disagreement": {
+        "text": "One October tier list still puts it at the top of the heavy fighters. Players' posts in November say the opposite.",
+        "sources": [
+          "S60",
+          "S73"
+        ],
+        "date": "2026-11-15"
+      },
+      "last_report": "2026-11-20"
+    },
+    "ANVL_Paladin": {
+      "name": "Anvil Paladin",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Slow to speed up, and it turns like a large ship.",
+        "sources": [
+          "S81"
+        ],
+        "date": "2026-11-02"
+      },
+      "alone": {
+        "verdict": "fair",
+        "text": "The pilot fires the four side guns; the four biggest need a gunner.",
+        "sources": [
+          "S81",
+          "S103"
+        ],
+        "date": "2026-11-02"
+      },
+      "with_friends": {
+        "verdict": "fair",
+        "text": "A gunner brings the four big guns to life, but the ship is slow and its armor thin.",
+        "sources": [
+          "S64",
+          "S81"
+        ],
+        "date": "2026-11-02"
+      },
+      "weighs_against": [
+        {
+          "ship": "RSI_Constellation_Mk5_Centaurus",
+          "why": "An owner says the Constellation Mk V does the same job with twice the shields and more guns.",
+          "sources": [
+            "S81"
+          ],
+          "date": "2026-11-02"
+        }
+      ],
+      "data_note": {
+        "text": "The game files give the pilot no guns. The pilot fires the side guns.",
+        "sources": [
+          "S50",
+          "S81",
+          "S103"
+        ],
+        "date": "2026-11-02"
+      },
+      "last_report": "2026-11-02"
+    },
+    "BANU_Defender": {
+      "name": "Banu Defender",
+      "reports": "not enough reports",
+      "note": {
+        "text": "One list files it under specialised heavy fighters.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      }
+    },
+    "CNOU_Mustang_Alpha": {
+      "name": "C.O. Mustang Alpha",
+      "small_ai_targets": {
+        "verdict": "fair",
+        "text": "A starter that leans towards fighting; fine for the easiest bounties.",
+        "sources": [
+          "S37"
+        ],
+        "date": "2026-09-21"
+      },
+      "last_report": "2026-09-21"
+    },
+    "CNOU_Mustang_Beta": {
+      "name": "C.O. Mustang Beta",
+      "reports": "not enough reports"
+    },
+    "CNOU_Mustang_Delta": {
+      "name": "C.O. Mustang Delta",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "Useful in a fight, with broader compromises than the dedicated fighters.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "CNOU_Mustang_Gamma": {
+      "name": "C.O. Mustang Gamma",
+      "reports": "not enough reports"
+    },
+    "CNOU_Mustang_Omega": {
+      "name": "C.O. Mustang Omega",
+      "reports": "not enough reports"
+    },
+    "CRUS_Spirit_A1": {
+      "name": "Crusader A1 Spirit",
+      "reports": "not enough reports",
+      "note": {
+        "text": "Rated for bombing ground targets.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      }
+    },
+    "CRUS_Starfighter_Inferno": {
+      "name": "Crusader Ares Star Fighter Inferno",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Its fixed gun sits on a ship too slow to follow a fighter.",
+        "sources": [
+          "S50",
+          "S73",
+          "S94"
+        ],
+        "date": "2026-11-15"
+      },
+      "large_ai_targets": {
+        "verdict": "fair",
+        "text": "Since August its gun gets through heavy armor again, by a narrow margin.",
+        "sources": [
+          "S50",
+          "S55",
+          "S57"
+        ],
+        "date": "2026-11-12"
+      },
+      "alone": {
+        "verdict": "fair",
+        "text": "One seat, but it cannot deal with the escorts that come with large targets.",
+        "sources": [
+          "S34",
+          "S50"
+        ],
+        "date": "2026-10-26"
+      },
+      "hard_to_hit": {
+        "verdict": "poor",
+        "text": "As big as a small gunship, with the slowest boost of any fighter.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "hurts_large_ships": {
+        "verdict": "fair",
+        "text": "Its shots clear heavy armor by a hair.",
+        "sources": [
+          "S50",
+          "S55"
+        ],
+        "date": "2026-10-09"
+      },
+      "weighs_against": [
+        {
+          "ship": "DRAK_Corsair",
+          "why": "The Corsair's six cannons hurt large ships as fast, behind nearly five times the shields.",
+          "sources": [
+            "S50",
+            "S58"
+          ],
+          "date": "2026-10-24"
+        }
+      ],
+      "last_report": "2026-11-15"
+    },
+    "CRUS_Starfighter_Ion": {
+      "name": "Crusader Ares Star Fighter Ion",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Its one big gun fires less than once a second, so small fighters step out of the way.",
+        "sources": [
+          "S50",
+          "S61",
+          "S73"
+        ],
+        "date": "2026-11-15"
+      },
+      "small_ai_targets": {
+        "verdict": "fair",
+        "text": "Its big gun lands on AI pilots that fly straight at you, but a pack gets around a ship this slow to turn.",
+        "sources": [
+          "S60",
+          "S75",
+          "S90"
+        ],
+        "date": "2026-11-04"
+      },
+      "large_ai_targets": {
+        "verdict": "fair",
+        "text": "The gun gets through heavy armor, but it must burn the whole shield down first, which takes one Ion minutes.",
+        "sources": [
+          "S50",
+          "S58",
+          "S88"
+        ],
+        "date": "2026-11-02"
+      },
+      "alone": {
+        "verdict": "fair",
+        "text": "One seat, but it cannot deal with the escorts that come with large targets.",
+        "sources": [
+          "S34",
+          "S50",
+          "S58"
+        ],
+        "date": "2026-10-26"
+      },
+      "with_friends": {
+        "verdict": "fair",
+        "text": "Several firing together strip a large ship's shields fast while escorts keep fighters off them.",
+        "sources": [
+          "S50",
+          "S60",
+          "S104"
+        ],
+        "date": "2026-10-11"
+      },
+      "tracks_small_targets": {
+        "verdict": "poor",
+        "text": "One fixed gun on a ship that turns slowly.",
+        "sources": [
+          "S50",
+          "S73"
+        ],
+        "date": "2026-11-15"
+      },
+      "hard_to_hit": {
+        "verdict": "poor",
+        "text": "As big as a small gunship, with the slowest boost of any fighter.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "hurts_large_ships": {
+        "verdict": "fair",
+        "text": "Every shot gets through, but one gun is a slow way to wear down a large ship.",
+        "sources": [
+          "S50",
+          "S58"
+        ],
+        "date": "2026-10-24"
+      },
+      "weighs_against": [
+        {
+          "ship": "DRAK_Corsair",
+          "why": "The Corsair's six cannons do the same job faster, behind nearly five times the shields.",
+          "sources": [
+            "S50",
+            "S58"
+          ],
+          "date": "2026-10-24"
+        },
+        {
+          "ship": "ORIG_m80",
+          "why": "An M80 with cannons hurts large ships as fast and can also fight small ones.",
+          "sources": [
+            "S1",
+            "S50"
+          ],
+          "date": "2026-11-18"
+        }
+      ],
+      "last_report": "2026-11-18"
+    },
+    "CRUS_Starlifter_A2": {
+      "name": "Crusader A2 Hercules Starlifter",
+      "reports": "not enough reports",
+      "note": {
+        "text": "Rated for bombing ground targets.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      }
+    },
+    "DRAK_Buccaneer": {
+      "name": "Drake Buccaneer",
+      "dogfight": {
+        "verdict": "good",
+        "text": "Common in competitive flights: very fast with five guns, and it comes apart when hit.",
+        "sources": [
+          "S1",
+          "S60",
+          "S73"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "hard_to_hit": {
+        "verdict": "good",
+        "text": "Small and among the fastest fighters.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "last_report": "2026-11-18"
+    },
+    "DRAK_Corsair": {
+      "name": "Drake Corsair",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Turns badly and has a thin hull, so fighters get around it.",
+        "sources": [
+          "S80"
+        ],
+        "date": "2026-11-10"
+      },
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "Six pilot guns clear any contract; one player now takes it on every mission.",
+        "sources": [
+          "S1",
+          "S58"
+        ],
+        "date": "2026-11-18"
+      },
+      "large_ai_targets": {
+        "verdict": "good",
+        "text": "Its six cannons get through the heaviest armor.",
+        "sources": [
+          "S50",
+          "S58",
+          "S100"
+        ],
+        "date": "2026-10-24"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "The pilot fires all six main guns while the co-pilot seat is empty.",
+        "sources": [
+          "S80"
+        ],
+        "date": "2026-11-10"
+      },
+      "with_friends": {
+        "verdict": "fair",
+        "text": "A co-pilot takes two of the pilot's guns, and the turret guns are small.",
+        "sources": [
+          "S50",
+          "S80"
+        ],
+        "date": "2026-11-10"
+      },
+      "hard_to_hit": {
+        "verdict": "poor",
+        "text": "Large and slow to turn.",
+        "sources": [
+          "S50",
+          "S80"
+        ],
+        "date": "2026-11-10"
+      },
+      "hurts_large_ships": {
+        "verdict": "good",
+        "text": "Four size 4 and two size 5 cannons beat any armor.",
+        "sources": [
+          "S50",
+          "S58"
+        ],
+        "date": "2026-10-24"
+      },
+      "last_report": "2026-11-18"
+    },
+    "DRAK_Cutlass_Black": {
+      "name": "Drake Cutlass Black",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "A gunship with cargo space, not a pure fighter.",
+        "sources": [
+          "S65"
+        ],
+        "date": "2026-09-28"
+      },
+      "small_ai_targets": {
+        "verdict": "fair",
+        "text": "Handles low-risk bounties and switches to hauling between fights.",
+        "sources": [
+          "S36",
+          "S62",
+          "S65"
+        ],
+        "date": "2026-10-24"
+      },
+      "large_ai_targets": {
+        "verdict": "poor",
+        "text": "Its size 3 guns do little to armored ships.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "The pilot fires four of its six guns.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "last_report": "2026-11-18"
+    },
+    "DRAK_Cutlass_Blue": {
+      "name": "Drake Cutlass Blue",
+      "reports": "not enough reports",
+      "note": {
+        "text": "Listed as a ship that stops others jumping away; that gear had faults in 4.10.2.",
+        "sources": [
+          "S61"
+        ],
+        "date": "2026-10-12"
+      }
+    },
+    "DRAK_Pitbull": {
+      "name": "Drake Pitbull",
+      "reports": "not enough reports"
+    },
+    "ESPR_Talon": {
+      "name": "Esperia Talon",
+      "dogfight": {
+        "verdict": "good",
+        "text": "A regular in competitive flights: it out-turns and sidesteps most ships and takes two hard-hitting size 4 guns.",
+        "sources": [
+          "S1",
+          "S69",
+          "S70",
+          "S101"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "tracks_small_targets": {
+        "verdict": "good",
+        "text": "Two swivelling guns on one of the most agile ships.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "hard_to_hit": {
+        "verdict": "good",
+        "text": "Small, and it sidesteps harder than almost any fighter.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "last_report": "2026-11-18"
+    },
+    "ESPR_Talon_Shrike": {
+      "name": "Esperia Talon Shrike",
+      "reports": "not enough reports"
+    },
+    "GLSN_Basher": {
+      "name": "Grey's Basher",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "Hits hard for its size, with defenses a good pilot can exploit.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "GLSN_Shiv": {
+      "name": "Grey's Shiv",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "A handy all-rounder, not a duelling ship.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "A common first combat ship that also carries cargo.",
+        "sources": [
+          "S1",
+          "S60",
+          "S100"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One of the all-rounders players fly on their own.",
+        "sources": [
+          "S1"
+        ],
+        "date": "2026-11-18"
+      },
+      "last_report": "2026-11-18"
+    },
+    "KRIG_L21_Wolf": {
+      "name": "Kruger L-21 Wolf",
+      "dogfight": {
+        "verdict": "good",
+        "text": "Small, agile and hard-hitting against fighters; its guns run dry in long fights.",
+        "sources": [
+          "S1",
+          "S60",
+          "S70"
+        ],
+        "date": "2026-11-18"
+      },
+      "large_ai_targets": {
+        "verdict": "poor",
+        "text": "Its two built-in guns cannot hurt a Constellation or anything tougher.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "hard_to_hit": {
+        "verdict": "good",
+        "text": "Small and very agile.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "last_report": "2026-11-18"
+    },
+    "KRIG_L22_AlphaWolf": {
+      "name": "Kruger L-22 Alpha Wolf",
+      "dogfight": {
+        "verdict": "good",
+        "text": "The laser-armed Wolf: competitive, with trade-offs.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "KRIG_P52_Merlin": {
+      "name": "Kruger P-52 Merlin",
+      "reports": "not enough reports"
+    },
+    "KRIG_S65_Stingray": {
+      "name": "Kruger S-65 Stingray",
+      "dogfight": {
+        "verdict": "good",
+        "text": "A competitive medium fighter.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "MISC_Freelancer_MIS": {
+      "name": "MISC Freelancer MIS",
+      "reports": "not enough reports"
+    },
+    "MISC_Fury": {
+      "name": "Mirai Fury",
+      "reports": "not enough reports"
+    },
+    "MISC_Fury_Miru": {
+      "name": "Mirai Fury MX",
+      "reports": "not enough reports"
+    },
+    "MISC_Razor_EX": {
+      "name": "Mirai Razor EX",
+      "reports": "not enough reports"
+    },
+    "MISC_Reliant_Tana": {
+      "name": "MISC Reliant Tana",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "Useful in a fight, with broader compromises than the dedicated fighters.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "MISC_Starlancer_TAC": {
+      "name": "MISC Starlancer TAC",
+      "alone": {
+        "verdict": "fair",
+        "text": "The pilot fires four size 4 guns; the rest sit in turrets.",
+        "sources": [
+          "S50",
+          "S79"
+        ],
+        "date": "2026-11-13"
+      },
+      "with_friends": {
+        "verdict": "good",
+        "text": "Crewed and well handled it out-fights a Constellation Mk V, and fast small guns cannot get through its armor.",
+        "sources": [
+          "S75",
+          "S83"
+        ],
+        "date": "2026-11-04"
+      },
+      "note": {
+        "text": "Manning every gun and its fighter takes seven people.",
+        "sources": [
+          "S105"
+        ],
+        "date": "2026-10-17"
+      },
+      "last_report": "2026-11-13"
+    },
+    "MRAI_Guardian": {
+      "name": "Mirai Guardian",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "Heavy weapons and staying power; agile opponents exploit its handling.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "A first pick for heavier bounties alone.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "large_ai_targets": {
+        "verdict": "good",
+        "text": "Its two size 5 guns get through heavy armor.",
+        "sources": [
+          "S50",
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "last_report": "2026-10-11"
+    },
+    "MRAI_Guardian_MX": {
+      "name": "Mirai Guardian MX",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "A heavy brawler with four size 4 guns; agile fighters get around it.",
+        "sources": [
+          "S1",
+          "S60",
+          "S68"
+        ],
+        "date": "2026-11-18"
+      },
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "A favourite for bounties alone: big guns and strong shields.",
+        "sources": [
+          "S60",
+          "S64",
+          "S100"
+        ],
+        "date": "2026-10-11"
+      },
+      "large_ai_targets": {
+        "verdict": "good",
+        "text": "Its four size 4 mounts take cannons that hurt the largest ships.",
+        "sources": [
+          "S1",
+          "S50",
+          "S72"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "hurts_large_ships": {
+        "verdict": "good",
+        "text": "Four size 4 mounts take cannons that beat heavy armor.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "weighs_against": [
+        {
+          "ship": "DRAK_Corsair",
+          "why": "One owner now takes a Corsair on every contract instead.",
+          "sources": [
+            "S58"
+          ],
+          "date": "2026-10-24"
+        }
+      ],
+      "last_report": "2026-11-18"
+    },
+    "MRAI_Guardian_QI": {
+      "name": "Mirai Guardian QI",
+      "with_friends": {
+        "verdict": "good",
+        "text": "Stops a target from jumping away so the group can catch it.",
+        "sources": [
+          "S61",
+          "S63"
+        ],
+        "date": "2026-10-12"
+      },
+      "last_report": "2026-10-12"
+    },
+    "ORIG_125a": {
+      "name": "Origin 125a",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Better for travel than for duels.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "ORIG_325a": {
+      "name": "Origin 325a",
+      "reports": "not enough reports"
+    },
+    "ORIG_m80": {
+      "name": "Origin M80",
+      "dogfight": {
+        "verdict": "good",
+        "text": "Fast enough to choose its fights, with four big guns and strong shields; its hull is thin once the shields drop.",
+        "sources": [
+          "S1",
+          "S74",
+          "S101"
+        ],
+        "date": "2026-11-18"
+      },
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "Kills small ships quickly and leaves when it wants to.",
+        "sources": [
+          "S1"
+        ],
+        "date": "2026-11-18"
+      },
+      "large_ai_targets": {
+        "verdict": "good",
+        "text": "Its four gun mounts take cannons that get through the heaviest armor.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "tracks_small_targets": {
+        "verdict": "good",
+        "text": "Four swivelling guns on a fast ship.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "hard_to_hit": {
+        "verdict": "fair",
+        "text": "A mid-sized fighter that stays out of reach by speed.",
+        "sources": [
+          "S1",
+          "S93"
+        ],
+        "date": "2026-11-18"
+      },
+      "hurts_large_ships": {
+        "verdict": "good",
+        "text": "Its size 4 and 5 mounts take cannons that beat heavy armor.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "data_note": {
+        "text": "The 4.10.2 game files give this ship the M50's size, 11.5 by 11 metres. The wiki lists 32 by 17.3 metres.",
+        "sources": [
+          "S50",
+          "S93"
+        ],
+        "date": "2026-11-13"
+      },
+      "last_report": "2026-11-18"
+    },
+    "RSI_Aurora_GS_LN": {
+      "name": "RSI Aurora Mk I LN",
+      "reports": "not enough reports"
+    },
+    "RSI_Aurora_GS_MR": {
+      "name": "RSI Aurora Mk I MR",
+      "reports": "not enough reports"
+    },
+    "RSI_Aurora_GS_SE": {
+      "name": "RSI Aurora Mk I SE",
+      "reports": "not enough reports"
+    },
+    "RSI_Aurora_Mk2": {
+      "name": "RSI Aurora Mk II",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "Useful in a fight, with broader compromises than the dedicated fighters.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "RSI_Constellation_Andromeda_GS": {
+      "name": "RSI Constellation Mk IV Andromeda",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Slow to bring its nose round, so do not fly it as a dogfighter.",
+        "sources": [
+          "S62",
+          "S78"
+        ],
+        "date": "2026-11-13"
+      },
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "Four size 5 pilot guns, missiles and strong shields for bounty contracts.",
+        "sources": [
+          "S36",
+          "S62"
+        ],
+        "date": "2026-10-24"
+      },
+      "large_ai_targets": {
+        "verdict": "good",
+        "text": "A pick for high-risk bounties on your own, against larger targets.",
+        "sources": [
+          "S50",
+          "S62"
+        ],
+        "date": "2026-10-23"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "The pilot fires four size 5 guns and the missiles.",
+        "sources": [
+          "S36",
+          "S50",
+          "S62"
+        ],
+        "date": "2026-10-24"
+      },
+      "with_friends": {
+        "verdict": "fair",
+        "text": "Two turrets give friends small guns.",
+        "sources": [
+          "S50",
+          "S62"
+        ],
+        "date": "2026-10-23"
+      },
+      "last_report": "2026-11-13"
+    },
+    "RSI_Constellation_Mk5_Centaurus": {
+      "name": "RSI Constellation Mk V Centaurus",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "An M80 or a Hornet tears it apart in seconds.",
+        "sources": [
+          "S75"
+        ],
+        "date": "2026-11-04"
+      },
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "One of the all-rounders players use for combat contracts alone.",
+        "sources": [
+          "S1"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "The pilot fires four size 5 guns; the two turrets need people.",
+        "sources": [
+          "S1",
+          "S50",
+          "S79"
+        ],
+        "date": "2026-11-18"
+      },
+      "with_friends": {
+        "verdict": "fair",
+        "text": "Its two turrets add eight size 3 guns.",
+        "sources": [
+          "S50",
+          "S79"
+        ],
+        "date": "2026-11-13"
+      },
+      "data_note": {
+        "text": "4.10.3 lowered its armor thresholds to 390 and 330. The 4.10.2 files still show 531 and 380.",
+        "sources": [
+          "S57"
+        ],
+        "date": "2026-11-12"
+      },
+      "last_report": "2026-11-18"
+    },
+    "RSI_Constellation_Taurus_GS": {
+      "name": "RSI Constellation Mk IV Taurus",
+      "small_ai_targets": {
+        "verdict": "good",
+        "text": "One of the all-rounders players use for combat contracts alone.",
+        "sources": [
+          "S1"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "The pilot fires four size 5 guns.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "last_report": "2026-11-18"
+    },
+    "RSI_Mantis": {
+      "name": "RSI Mantis",
+      "reports": "not enough reports",
+      "note": {
+        "text": "Listed as a ship that stops others jumping away; that gear had faults in 4.10.2.",
+        "sources": [
+          "S61"
+        ],
+        "date": "2026-10-12"
+      }
+    },
+    "RSI_Meteor": {
+      "name": "RSI Meteor",
+      "dogfight": {
+        "verdict": "good",
+        "text": "Fast and very hard-hitting in skilled hands; thin shields mean it dies quickly when caught.",
+        "sources": [
+          "S1",
+          "S60",
+          "S72",
+          "S73"
+        ],
+        "date": "2026-11-18"
+      },
+      "small_ai_targets": {
+        "verdict": "fair",
+        "text": "Hits hard, but its thin shields punish mistakes when a contract sends a pack.",
+        "sources": [
+          "S72"
+        ],
+        "date": "2026-08-27"
+      },
+      "large_ai_targets": {
+        "verdict": "good",
+        "text": "Players bring it to kill crewed ships: its two size 5 cannons get through heavy armor.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "good",
+        "text": "One seat, and the pilot fires every gun.",
+        "sources": [
+          "S50"
+        ],
+        "date": "2026-10-09"
+      },
+      "hurts_large_ships": {
+        "verdict": "good",
+        "text": "Its two built-in size 5 cannons beat the heaviest armor.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "weighs_against": [
+        {
+          "ship": "ORIG_m80",
+          "why": "The M80 does the same job with three times the shields.",
+          "sources": [
+            "S1",
+            "S50"
+          ],
+          "date": "2026-11-18"
+        }
+      ],
+      "last_report": "2026-11-18"
+    },
+    "RSI_Perseus": {
+      "name": "RSI Perseus",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Not suited to chasing small, agile ships.",
+        "sources": [
+          "S64"
+        ],
+        "date": "2026-09-19"
+      },
+      "large_ai_targets": {
+        "verdict": "good",
+        "text": "The ship players pick to kill large ships.",
+        "sources": [
+          "S1",
+          "S64"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "poor",
+        "text": "Very weak with one person, because the main guns need a gunner.",
+        "sources": [
+          "S77",
+          "S78"
+        ],
+        "date": "2026-11-13"
+      },
+      "with_friends": {
+        "verdict": "good",
+        "text": "One gunner brings its four big cannons to life, and a second adds a little more.",
+        "sources": [
+          "S1",
+          "S18",
+          "S76"
+        ],
+        "date": "2026-11-18"
+      },
+      "tracks_small_targets": {
+        "verdict": "poor",
+        "text": "Its big cannons are for large targets.",
+        "sources": [
+          "S64"
+        ],
+        "date": "2026-09-19"
+      },
+      "hurts_large_ships": {
+        "verdict": "good",
+        "text": "Four size 8 cannons, each shot ten times what heavy armor stops.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "last_report": "2026-11-18"
+    },
+    "RSI_Polaris": {
+      "name": "RSI Polaris",
+      "dogfight": {
+        "verdict": "poor",
+        "text": "Ships this size get circled by fighters.",
+        "sources": [
+          "S79",
+          "S96"
+        ],
+        "date": "2026-11-13"
+      },
+      "large_ai_targets": {
+        "verdict": "fair",
+        "text": "Its torpedoes are unreliable, so groups use it mostly as a tough ship that draws fire.",
+        "sources": [
+          "S1",
+          "S86",
+          "S88"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "poor",
+        "text": "The pilot fires nothing, and the torpedoes and turrets need a crew.",
+        "sources": [
+          "S50",
+          "S60",
+          "S86"
+        ],
+        "date": "2026-11-06"
+      },
+      "with_friends": {
+        "verdict": "fair",
+        "text": "Groups use it as the tough ship that draws fire while its automatic guns shoot down missiles.",
+        "sources": [
+          "S1",
+          "S86"
+        ],
+        "date": "2026-11-18"
+      },
+      "hurts_large_ships": {
+        "verdict": "fair",
+        "text": "Its torpedoes hit hard when they land, which is not often.",
+        "sources": [
+          "S86"
+        ],
+        "date": "2026-11-06"
+      },
+      "data_note": {
+        "text": "4.10.3 raised its armor thresholds to 525 and 460. The 4.10.2 files still show 495 and 418.",
+        "sources": [
+          "S57"
+        ],
+        "date": "2026-11-12"
+      },
+      "last_report": "2026-11-18"
+    },
+    "RSI_Scorpius": {
+      "name": "RSI Scorpius",
+      "dogfight": {
+        "verdict": "fair",
+        "text": "Very fast, with half of its eight guns in a turret that needs a gunner; players disagree on how good it is.",
+        "sources": [
+          "S1",
+          "S65",
+          "S73"
+        ],
+        "date": "2026-11-18"
+      },
+      "alone": {
+        "verdict": "fair",
+        "text": "The pilot fires four of eight guns, and the turret does not follow the pilot's aim.",
+        "sources": [
+          "S50",
+          "S79"
+        ],
+        "date": "2026-11-13"
+      },
+      "with_friends": {
+        "verdict": "good",
+        "text": "A gunner doubles its firepower.",
+        "sources": [
+          "S50",
+          "S60",
+          "S62"
+        ],
+        "date": "2026-10-23"
+      },
+      "large_ai_targets": {
+        "verdict": "poor",
+        "text": "Its size 3 guns do little to armored ships.",
+        "sources": [
+          "S1",
+          "S50"
+        ],
+        "date": "2026-11-18"
+      },
+      "disagreement": {
+        "text": "One veteran calls it pretty good. Another lists it as junk with the other heavy fighters. Both posts are from November.",
+        "sources": [
+          "S1",
+          "S73"
+        ],
+        "date": "2026-11-18"
+      },
+      "last_report": "2026-11-18"
+    },
+    "RSI_Scorpius_Antares": {
+      "name": "RSI Scorpius Antares",
+      "with_friends": {
+        "verdict": "fair",
+        "text": "Its second seat runs the gear that stops ships jumping away.",
+        "sources": [
+          "S61"
+        ],
+        "date": "2026-10-12"
+      },
+      "last_report": "2026-10-12"
+    },
+    "RSI_Skylark": {
+      "name": "RSI Skylark",
+      "reports": "not enough reports"
+    },
+    "VNCL_Blade": {
+      "name": "Esperia Blade",
+      "dogfight": {
+        "verdict": "good",
+        "text": "A competitive light fighter with trade-offs.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "VNCL_Glaive": {
+      "name": "Esperia Glaive",
+      "reports": "not enough reports"
+    },
+    "VNCL_Scythe": {
+      "name": "Vanduul Scythe",
+      "reports": "not enough reports"
+    },
+    "VNCL_Stinger": {
+      "name": "Esperia Stinger",
+      "reports": "not enough reports"
+    },
+    "XIAN_Scout": {
+      "name": "Aopoa Khartu-al",
+      "dogfight": {
+        "verdict": "good",
+        "text": "A competitive light fighter with trade-offs.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    },
+    "XNAA_SanTokYai": {
+      "name": "Aopoa San'tok.yāi",
+      "dogfight": {
+        "verdict": "good",
+        "text": "A competitive medium fighter with specialised strengths.",
+        "sources": [
+          "S60"
+        ],
+        "date": "2026-10-11"
+      },
+      "last_report": "2026-10-11"
+    }
+  },
+  "sources": {
+    "S1": {
+      "title": "Ships that actually see use",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/ships-that-actually-see-use",
+      "date": "2026-11-18",
+      "read_as": "Spectrum thread"
+    },
+    "S18": {
+      "title": "Multicrew Update as of November 2026",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/4/thread/multicrew-update-as-of-november-2026",
+      "date": "2026-11-01",
+      "read_as": "Spectrum thread, as read for the 19 November brief"
+    },
+    "S34": {
+      "title": "Generally Speaking, Combat Missions Pay Like Ass",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/4/thread/generally-speaking-combat-missions-pay-like-ass",
+      "date": "2026-10-26",
+      "read_as": "Spectrum thread, as read for the 19 November brief"
+    },
+    "S36": {
+      "title": "Best solo ship, Alpha 4.10.2 (timesaver.gg)",
+      "url": "https://timesaver.gg/blog/star-citizen-best-solo-ship-alpha-4-10-2",
+      "date": "2026-10-24",
+      "read_as": "Article"
+    },
+    "S37": {
+      "title": "Best starter ship, Alpha 4.10.1 (timesaver.gg)",
+      "url": "https://timesaver.gg/blog/star-citizen-best-starter-ship-alpha-4-10-1",
+      "date": "2026-09-21",
+      "read_as": "Article"
+    },
+    "S40": {
+      "title": "Alpha 4.10.3 (Star Citizen Wiki)",
+      "url": "https://starcitizen.tools/Star_Citizen_Alpha_4.10.3",
+      "date": "2026-11-12",
+      "read_as": "Wiki page"
+    },
+    "S50": {
+      "title": "CitizenSolver data export, 4.10.2",
+      "url": "../data/export-12913470/ships.json",
+      "date": "2026-10-09",
+      "read_as": "Game files"
+    },
+    "S55": {
+      "title": "Alpha 4.10.0 patch notes (Star Citizen Wiki)",
+      "url": "https://starcitizen.tools/Update:Star_Citizen_Alpha_4.10.0",
+      "date": "2026-08-26",
+      "read_as": "Wiki page"
+    },
+    "S57": {
+      "title": "4.10.3 data notes (MrKraken)",
+      "url": "https://mrkraken.space/sc/4-10-3-patch-notes/",
+      "date": "2026-11-12",
+      "read_as": "Article on values changed in the files"
+    },
+    "S58": {
+      "title": "Alpha 4.10.2 test notes, wave 1",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/190048/thread/star-citizen-alpha-4-10-2-ptu-patch-notes-1",
+      "date": "2026-10-24",
+      "read_as": "Spectrum thread: the balance test and players' replies"
+    },
+    "S59": {
+      "title": "Shields, Armour and TTK (The Impound)",
+      "url": "https://theimpound.com/blogs/guides/star-citizen-combat-shields-armour-ttk-october-2026",
+      "date": "2026-10-06",
+      "read_as": "Guide"
+    },
+    "S60": {
+      "title": "Ship tier list (ExpCarry)",
+      "url": "https://expcarry.com/star-citizen-ship-tier-list",
+      "date": "2026-10-11",
+      "read_as": "Article by a boosting service; its tiers are editorial"
+    },
+    "S61": {
+      "title": "PvP guide (ExpCarry)",
+      "url": "https://expcarry.com/star-citizen-pvp-guide",
+      "date": "2026-10-12",
+      "read_as": "Article"
+    },
+    "S62": {
+      "title": "Best ships for missions (ExpCarry)",
+      "url": "https://expcarry.com/star-citizen-best-ships-for-missions",
+      "date": "2026-10-23",
+      "read_as": "Article"
+    },
+    "S63": {
+      "title": "Best PvP ships (LTI Hangar)",
+      "url": "https://www.ltihangar.com/blogs/star-citizen-ships-guide/best-pvp-ships-star-citizen",
+      "date": "2026-10-07",
+      "read_as": "Article"
+    },
+    "S64": {
+      "title": "Best combat ships (LTI Hangar)",
+      "url": "https://www.ltihangar.com/blogs/star-citizen-ships-guide/best-combat-ships-star-citizen",
+      "date": "2026-09-19",
+      "read_as": "Article"
+    },
+    "S65": {
+      "title": "Best combat ship, Alpha 4.10.1 (timesaver.gg)",
+      "url": "https://timesaver.gg/blog/star-citizen-best-combat-ship-alpha-4-10-1",
+      "date": "2026-09-28",
+      "read_as": "Article"
+    },
+    "S66": {
+      "title": "4.10 best ship weapons (GGWTB)",
+      "url": "https://ggwtb.com/blog/star-citizen-4-10-best-ship-weapons-meta-picks-for-size-1-5-hardpoints",
+      "date": "2026-09-01",
+      "read_as": "Article, read as a search excerpt"
+    },
+    "S67": {
+      "title": "5.0 PTU feedback: ship balancing update 5",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/4/thread/5-0-ptu-feedback-ship-ttk-balancing-update-5",
+      "date": "2026-11-20",
+      "read_as": "Spectrum thread; players compare the test with the live game"
+    },
+    "S68": {
+      "title": "Many small guns on a heavy fighter, why?",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/many-small-guns-on-a-heavy-fighter-why",
+      "date": "2026-11-14",
+      "read_as": "Spectrum thread"
+    },
+    "S69": {
+      "title": "Fighter Combat Feedback: LIVE vs. TECH PREVIEW",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/fighter-combat-feedback-live-vs-tech-preview",
+      "date": "2026-09-20",
+      "read_as": "Spectrum thread"
+    },
+    "S70": {
+      "title": "Balance test, tech preview 3",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/190048/thread/ttk-tdd-balance-test-tech-preview-3",
+      "date": "2026-09-24",
+      "read_as": "Spectrum thread on a test build"
+    },
+    "S72": {
+      "title": "Meteor vs Guardian MX vs M80",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/meteor-vs-guardian-mx-vs-m80",
+      "date": "2026-08-27",
+      "read_as": "Spectrum thread"
+    },
+    "S73": {
+      "title": "CIG, please help me understand why we couldn't have the F8A",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/cig-please-help-me-understand-why-we-couldn-t-have",
+      "date": "2026-11-15",
+      "read_as": "Spectrum thread"
+    },
+    "S74": {
+      "title": "Getting jousted by a ballistic m80",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/getting-jousted-by-a-ballistic-m80-show-how-much-t",
+      "date": "2026-09-17",
+      "read_as": "Spectrum thread"
+    },
+    "S75": {
+      "title": "4.10.2 LIVE feedback: Constellation Mk V Centaurus",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/4/thread/4-10-2-live-feedback-rsi-centaurus",
+      "date": "2026-11-04",
+      "read_as": "Spectrum thread"
+    },
+    "S76": {
+      "title": "Ship Showdown 2956: the Perseus replies",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/1/thread/ship-showdown-2956-and-the-winner-is",
+      "date": "2026-09-25",
+      "read_as": "Spectrum thread"
+    },
+    "S77": {
+      "title": "Would You Rather Crew a Perseus or an Idris?",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/would-you-rather-crew-a-perseus-or-an-idris",
+      "date": "2026-08-27",
+      "read_as": "Spectrum thread"
+    },
+    "S78": {
+      "title": "Pilot-Controlled Weapons Make Sense for the Galaxy",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/pilot-controlled-weapons-make-sense-for-the-galaxy",
+      "date": "2026-11-13",
+      "read_as": "Spectrum thread"
+    },
+    "S79": {
+      "title": "Galaxy Guns Controversy",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/galaxy-guns-controversy",
+      "date": "2026-11-13",
+      "read_as": "Spectrum thread"
+    },
+    "S80": {
+      "title": "RSI Galaxy: Not a Corsair story?",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/rsi-galaxy-not-a-corsair-story",
+      "date": "2026-11-10",
+      "read_as": "Spectrum thread"
+    },
+    "S81": {
+      "title": "The Poor Paladin",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/the-poor-paladin",
+      "date": "2026-11-02",
+      "read_as": "Spectrum thread"
+    },
+    "S82": {
+      "title": "Open letter to John Crewe on the Redeemer",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/open-letter-to-john-crewe-thanks-for-answering-on-",
+      "date": "2026-08-30",
+      "read_as": "Spectrum thread"
+    },
+    "S83": {
+      "title": "The MKV is not broken",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/the-mkv-is-not-broken",
+      "date": "2026-10-17",
+      "read_as": "Spectrum thread"
+    },
+    "S84": {
+      "title": "The TTK thing is causing drama",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/the-ttk-thing-is-causing-drama-and-rightfully-so-b",
+      "date": "2026-09-09",
+      "read_as": "Spectrum thread"
+    },
+    "S85": {
+      "title": "Alpha 4.10.2 release-candidate notes",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/190048/thread/all-backer-star-citizen-alpha-4-10-2-ptu-rc2-patch",
+      "date": "2026-11-01",
+      "read_as": "Spectrum thread, replies"
+    },
+    "S86": {
+      "title": "The Mauler: When Your Endgame Strategy Is Hoping the Torpedoes Work",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/the-mauler-when-your-endgame-strategy-is-hoping-th",
+      "date": "2026-11-06",
+      "read_as": "Spectrum thread"
+    },
+    "S87": {
+      "title": "Vanduul Missions",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/vanduul-missions",
+      "date": "2026-11-15",
+      "read_as": "Spectrum thread"
+    },
+    "S88": {
+      "title": "So, Mauler was buffed 1200+%",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/so-mauler-was-buffed-1200-this-is-good-but",
+      "date": "2026-11-02",
+      "read_as": "Spectrum thread on a test build"
+    },
+    "S89": {
+      "title": "PVP or Seal Clubbing",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/pvp-or-seal-clubbing-i-m-almost-done-with-this-pro",
+      "date": "2026-10-12",
+      "read_as": "Spectrum thread"
+    },
+    "S90": {
+      "title": "I don't like the idea of a de-buff for NPC ships",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/i-don-t-like-the-idea-of-a-de-buff-for-npc-ships",
+      "date": "2026-09-25",
+      "read_as": "Spectrum thread"
+    },
+    "S91": {
+      "title": "I am really trying hard",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/i-am-really-trying-hard-but-my-anger-is-rising-con",
+      "date": "2026-09-29",
+      "read_as": "Spectrum thread"
+    },
+    "S92": {
+      "title": "Alpha 4.10.2 LIVE release notes",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/190048/thread/star-citizen-alpha-4-10-2-live-release-notes",
+      "date": "2026-11-03",
+      "read_as": "Spectrum thread, replies"
+    },
+    "S93": {
+      "title": "M80 (Star Citizen Wiki)",
+      "url": "https://starcitizen.tools/M80",
+      "date": "2026-11-13",
+      "read_as": "Wiki page"
+    },
+    "S94": {
+      "title": "Ares Inferno, more like Ares Dogwater",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/ares-inferno-more-like-ares-dogwater",
+      "date": "2026-06-22",
+      "read_as": "Spectrum thread, older",
+      "older": true
+    },
+    "S96": {
+      "title": "There Are Only Four MC Ships In The Game",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/there-are-only-four-mc-ships-in-the-game",
+      "date": "2026-07-17",
+      "read_as": "Spectrum thread, older",
+      "older": true
+    },
+    "S97": {
+      "title": "Light fighters shouldn't be \"starter\" combat ships",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/4/thread/light-fighters-shouldn-t-be-starter-combat-ships",
+      "date": "2026-07-17",
+      "read_as": "Spectrum thread, older",
+      "older": true
+    },
+    "S100": {
+      "title": "4.10 best solo ships (GGWTB)",
+      "url": "https://ggwtb.com/blog/star-citizen-4-10-best-solo-ships-combat--cargo--mining--salvage--and-stealth",
+      "date": "2026-08-30",
+      "read_as": "Article, read as a search excerpt"
+    },
+    "S101": {
+      "title": "My Top 3 PvP Ships in Star Citizen Right Now",
+      "url": "https://www.youtube.com/watch?v=0ZLri0ga80Y",
+      "date": "2026-11-09",
+      "read_as": "Video, read as a search listing"
+    },
+    "S103": {
+      "title": "Paladin (RSI ship page)",
+      "url": "https://robertsspaceindustries.com/en/pledge/ships/paladin/Paladin",
+      "date": null,
+      "read_as": "Official ship page"
+    },
+    "S104": {
+      "title": "Ares Ion (RSI ship page)",
+      "url": "https://robertsspaceindustries.com/en/pledge/ships/crusader-ares/Ares-Ion",
+      "date": null,
+      "read_as": "Official ship page"
+    },
+    "S105": {
+      "title": "But it's not power creep?",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/but-it-s-not-power-creep",
+      "date": "2026-10-17",
+      "read_as": "Spectrum thread"
+    },
+    "S106": {
+      "title": "Alpha 5.0 test notes, wave 1",
+      "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/190048/thread/star-citizen-alpha-5-0-ptu-patch-notes",
+      "date": "2026-11-19",
+      "read_as": "Spectrum thread: official test notes"
+    }
+  }
+}

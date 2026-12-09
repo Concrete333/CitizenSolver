@@ -24,9 +24,11 @@ jobs:
       - run: node tests/test_share_links.js
       - run: node tests/test_editor_state.js
       - run: node tests/test_ranking.js
+      - run: node tests/test_session.js
       - run: node --check citizensolver/static/editor.js
       - run: node --check citizensolver/static/saved.js
       - run: node --check citizensolver/static/library.js
       - run: node --check citizensolver/static/ship-ui.js
       - run: node --check citizensolver/static/priorities.js
       - run: node --check citizensolver/static/ranking.js
+      - run: node --check citizensolver/static/session.js

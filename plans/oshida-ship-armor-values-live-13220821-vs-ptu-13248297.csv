@@ -1,0 +1,252 @@
+Vehicle Name,Old Armor HP,New Armor HP,Old Physical Threshold,New Physical Threshold,Old Energy Threshold,New Energy Threshold
+Aegis Avenger Stalker,1232,1133,11,18,9,16
+Aegis Avenger Titan,2640,2429,11,18,9,16
+Aegis Avenger Titan Renegade,2640,2429,11,18,9,16
+Aegis Avenger Warlock,2640,2429,11,18,9,16
+Aegis Eclipse,2464,2267,11,18,9,16
+Aegis Gladius,3300,3036,11,18,9,16
+Aegis Gladius Dunlevy,3300,3036,11,18,9,16
+Aegis Gladius Pirate,3300,3036,11,18,9,16
+Aegis Gladius Valiant,3300,3036,11,18,9,16
+Aegis Hammerhead,25740,102960,531,871,380,684
+Aegis Idris-M,87516,3019302,554,909,485,873
+Aegis Idris-P,72930,2516085,528,866,462,832
+Aegis Idris-P Wikelo War Special,72930,2516085,528,866,462,832
+Aegis Reclaimer,32912,378488,495,812,418,752
+Aegis Reclaimer Teach's Special,32912,378488,495,812,418,752
+Aegis Redeemer,21120,48576,116,190,110,198
+Aegis Retaliator,18480,42504,116,190,110,198
+Aegis Sabre,2772,3354,20,33,16,29
+Aegis Sabre Comet,2772,3354,20,33,16,29
+Aegis Sabre Firebird,4752,5750,20,33,16,29
+Aegis Sabre Firebird Wikelo War Special,4752,5750,20,33,16,29
+Aegis Sabre Peregrine,1584,1917,20,33,16,29
+Aegis Sabre Peregrine Wikelo Speedy Special,1584,1917,20,33,16,29
+Aegis Sabre Raven,2218,2684,20,33,16,29
+Aegis Sabre Raven EX,3762,4552,20,33,16,29
+Aegis Tiburon,25740,102960,531,871,380,684
+Aegis Vanguard Warden,9900,22770,50,82,40,72
+Aegis Vanguard Harbinger,9900,22770,50,82,40,72
+Aegis Vanguard Hoplite,14850,34155,50,82,40,72
+Aegis Vanguard Sentinel,9900,22770,50,82,40,72
+Anvil Arrow,3300,3036,12,20,6,11
+Anvil Asgard,23760,28750,139,228,88,158
+Anvil Asgard Wikelo War Special,23760,28750,139,228,88,158
+Anvil C8R Pisces Rescue,2420,2226,12,20,6,11
+Anvil C8X Pisces Expedition,2420,2226,12,20,6,11
+Anvil C8 Pisces,2420,2226,12,20,6,11
+Anvil Carrack,18700,74800,420,689,240,432
+Anvil Carrack Expedition,18700,74800,420,689,240,432
+Anvil Gladiator,10560,12778,24,39,13,23
+Anvil Hawk,3300,3036,12,20,6,11
+Anvil F7A Hornet Mk II,6600,7986,24,39,13,23
+Anvil F7A Hornet Mk I,6600,7986,24,39,13,23
+Anvil F7C Hornet Mk I,6600,7986,24,39,13,23
+Anvil F7C-M Super Hornet Mk I,6600,7986,24,39,13,23
+Anvil F7C-M Hornet Heartseeker Mk I,6600,7986,24,39,13,23
+Anvil F7C-M Super Hornet Mk II,6600,7986,24,39,13,23
+Anvil F7C-M Hornet Heartseeker Mk II,6600,7986,24,39,13,23
+Anvil F7C-R Hornet Tracker Mk I,6600,7986,24,39,13,23
+Anvil F7C-R Hornet Tracker Mk II,3080,3727,24,39,13,23
+Anvil F7C-S Hornet Ghost Mk I,6600,7986,24,39,13,23
+Anvil F7C-S Hornet Ghost Mk II,6600,7986,24,39,13,23
+Anvil F7C Hornet Mk II,6600,7986,24,39,13,23
+Anvil F7C Hornet Wildfire Mk I,6600,7986,24,39,13,23
+Anvil F7 Hornet Mk Wikelo,6600,7986,24,39,13,23
+Anvil Hurricane,9900,11979,54,89,29,52
+Anvil Liberator,38000,74800,450,689,380,432
+Anvil F8C Lightning,10890,25047,54,89,29,52
+Anvil F8C Lightning Wikelo War Special,10890,25047,54,89,29,52
+Anvil F8C Lightning Wikelo Sneak Special,10890,25047,54,89,29,52
+Anvil F8C Lightning Executive Edition,10890,25047,54,89,29,52
+Anvil Paladin,18480,42504,139,228,88,158
+Anvil Terrapin,9900,11979,62,102,33,59
+Anvil Terrapin Medic,9900,11979,62,102,33,59
+Anvil Terrapin Medic Wikelo Savior Special,9900,11979,62,102,33,59
+Anvil Valkyrie,23760,54648,139,228,88,158
+Anvil Valkyrie Liberator,23760,54648,139,228,88,158
+Argo MOLE,11220,13576,45,74,40,72
+ARGO MOLE Alliance,11220,13576,45,74,40,72
+Argo MOLE Teach's Special,11220,13576,45,74,40,72
+Argo MOTH,11220,13576,45,74,40,72
+Argo MPUV Cargo,1100,1012,5,8,4,7
+Argo MPUV Tractor,1100,1012,5,8,4,7
+Argo MPUV Personnel,1100,1012,5,8,4,7
+Argo RAFT,6600,7986,45,74,40,72
+Argo RAFT Wikelo Work Special,6600,7986,45,74,40,72
+Argo SRV,3740,3441,10,16,9,16
+Banu Defender,5400,6534,20,33,16,29
+C.O. HoverQuad,1300,1196,5,8,4,7
+C.O. Mustang Alpha,2000,1840,10,16,9,16
+C.O. Mustang CitizenCon 2948 Edition,2000,1840,10,16,9,16
+C.O. Mustang Beta,2000,1840,10,16,9,16
+C.O. Mustang Delta,2000,1840,10,16,9,16
+C.O. Mustang Gamma,2000,1840,10,16,9,16
+C.O. Mustang Omega,2000,1840,10,16,9,16
+C.O. Nomad,2200,2024,10,16,9,16
+C.O. Nomad Teach's Special,2200,2024,10,16,9,16
+Crusader Intrepid,3200,2944,11,18,8,14
+Crusader Intrepid Wikelo Work Special,3200,2944,11,18,8,14
+Crusader A1 Spirit,9600,8832,50,82,36,65
+Crusader C1 Spirit,9600,8832,50,82,36,65
+Crusader C1 Spirit Wikelo Special,9600,8832,50,82,36,65
+Crusader Ares Star Fighter Inferno,14400,17424,50,82,36,65
+Crusader Ares Star Fighter Inferno Wikelo War Special,14400,17424,50,82,36,65
+Crusader Ares Star Fighter Ion,14400,17424,50,82,36,65
+Crusader Ares Star Fighter Ion Wikelo Sneak Special,14400,17424,50,82,36,65
+Crusader A2 Hercules Starlifter,25350,101400,385,631,300,540
+Crusader A2 Hercules Starlifter Wikelo War Special,25350,101400,385,631,300,540
+Crusader C2 Hercules Starlifter,13000,52000,385,631,300,540
+Crusader M2 Hercules Starlifter,23400,93600,385,631,300,540
+Crusader Mercury Star Runner,14560,33488,127,208,110,198
+Drake Buccaneer,2160,1987,9,15,8,14
+Drake Caterpillar,16830,67320,315,517,300,540
+Drake Caterpillar Pirate,16830,67320,315,517,300,540
+Drake Clipper,2880,2650,9,15,8,14
+Drake Clipper Wikelo War Special,2880,2650,9,15,8,14
+Drake Corsair,15120,34776,95,156,100,180
+Drake Cutlass Black,7290,8821,32,52,29,52
+Drake Cutlass Blue,4860,5881,32,52,29,52
+Drake Cutlass Red,4860,5881,32,52,29,52
+Drake Cutlass Steel,10935,13231,32,52,29,52
+Drake Cutter,1980,1822,9,15,8,14
+Drake Cutter Rambler,1980,1822,9,15,8,14
+Drake Cutter Scout,1980,1822,9,15,8,14
+Drake Dragonfly,1170,1076,5,8,4,7
+Drake Dragonfly Star Kitten,1170,1076,5,8,4,7
+Drake Dragonfly Yellowjacket,1170,1076,5,8,4,7
+Drake Golem,6732,8146,18,30,16,29
+Drake Golem Alliance,6732,8146,18,30,16,29
+Drake Golem Wikelo Work Special,6732,8146,18,30,16,29
+Drake Golem OX,6732,8146,18,30,16,29
+Drake Golem Teach's Special,6732,8146,18,30,16,29
+Drake Herald,4896,5924,18,30,16,29
+Drake Ironclad,26010,104040,315,517,300,540
+Drake Ironclad Assault,20790,83160,331,543,315,567
+Drake Marauder,4100,3772,22,36,12,22
+Drake Pitbull,1350,1242,5,8,4,7
+Drake Vulture,6732,8146,18,30,16,29
+Drake Vulture Teach's Special,6732,8146,18,30,16,29
+Esperia Prowler,12150,27945,32,52,39,70
+Esperia Prowler Utility,12150,27945,32,52,39,70
+Esperia Prowler Utility Wikelo Work Special,12150,27945,32,52,39,70
+Esperia Talon,3000,2760,8,13,10,18
+Esperia Talon Shrike,3000,2760,8,13,10,18
+Gatac Hyun,8500,8500,41,41,36,36
+Gatac Railen,11968,27526,116,190,110,198
+Gatac Syulen,4352,4004,11,18,9,16
+Gatac Tyilui,10560,24288,116,190,110,198
+Grey's Basher,1600,1472,8,13,6,11
+Grey's Shiv,8100,7452,29,48,23,41
+Kruger L-21 Wolf,2700,2484,10,16,8,14
+Kruger L-21 Wolf Wikelo War Special,2700,2484,10,16,8,14
+Kruger L-21 Wolf Wikelo Sneak Special,2700,2484,10,16,8,14
+Kruger L-22 Alpha Wolf,2700,2484,10,16,8,14
+Kruger L-22 Alpha Wolf Wikelo War Special,2700,2484,10,16,8,14
+Kruger P-52 Merlin,360,331,5,8,4,7
+Kruger P-72 Archimedes,360,331,5,8,4,7
+Kruger P-72 Archimedes Emerald,360,331,5,8,4,7
+Kruger S-65 Stingray,3512,3231,24,8,19.2,7
+MISC Fortune,4114,3785,9,15,10,18
+MISC Fortune Wikelo Special,4114,3785,9,15,10,18
+MISC Fortune Teach's Special,4114,3785,9,15,10,18
+MISC Freelancer,10560,12778,41,67,43,77
+MISC Freelancer DUR,10560,12778,41,67,43,77
+MISC Freelancer MAX,10560,12778,41,67,43,77
+MISC Freelancer MIS,15840,19166,41,67,43,77
+Mirai Fury,1650,1518,5,8,5,9
+Mirai Fury LX,550,506,5,8,5,9
+Mirai Fury MX,1650,1518,5,8,5,9
+MISC Hull A,4840,5856,18,30,19,34
+MISC Hull B,7260,8785,41,67,43,77
+MISC Hull C,12100,27830,315,517,360,648
+MISC Prospector,8228,9956,18,30,19,34
+MISC Prospector Alliance,8228,9956,18,30,19,34
+MISC Prospector Wikelo Work Special,8228,9956,18,30,19,34
+Mirai Razor,1320,1214,5,8,5,9
+Mirai Razor EX,1320,1214,5,8,5,9
+Mirai Razor LX,440,405,5,8,5,9
+MISC Reliant Kore,2200,2024,9,15,10,18
+MISC Reliant Mako,2200,2024,9,15,10,18
+MISC Reliant Sen,2200,2024,9,15,10,18
+MISC Reliant Tana,3300,3036,9,15,10,18
+MISC Starfarer,12100,48400,315,517,360,648
+MISC Starfarer Gemini,18150,72600,331,543,378,680
+MISC Starfarer Teach's Special,12100,48400,315,517,360,648
+MISC Starlancer MAX,12100,48400,315,517,360,648
+MISC Starlancer MAX Wikelo Work Special,12100,48400,315,517,360,648
+MISC Starlancer TAC,18150,72600,347,569,396,713
+MISC Starlancer TAC Wikelo War Special,18150,72600,347,569,396,713
+MISC Starlite,4114,3785,9,15,10,18
+Mirai Guardian,9000,20700,54,89,40,72
+Mirai Guardian Wikelo War Special,9000,20700,54,89,40,72
+Mirai Guardian MX,10800,24840,54,89,40,72
+Mirai Guardian MX Wikelo War Special,10800,24840,54,89,40,72
+Mirai Guardian QI,9000,20700,54,89,40,72
+Mirai Guardian QI Wikelo Special,9000,20700,54,89,40,72
+Mirai Pulse,1300,1196,6,10,4,7
+Mirai Pulse Wikelo Special,1300,1196,6,10,4,7
+Mirai Pulse LX,650,598,6,10,4,7
+Origin 100i,1920,1766,9,15,7,13
+Origin 125a,1920,1766,9,15,7,13
+Origin 135c,1920,1766,9,15,7,13
+Origin 300i,1920,1766,9,15,7,13
+Origin 315p,1920,1766,9,15,7,13
+Origin 325a,1920,1766,9,15,7,13
+Origin 350r,1920,1766,9,15,7,13
+Origin 400i,13440,16262,95,156,90,162
+Origin 600i,15600,35880,315,517,270,486
+Origin 600i Executive Edition,15600,35880,315,517,270,486
+Origin 600i Touring,15600,35880,315,517,270,486
+Origin 85X Limited,2400,2208,9,15,7,13
+Origin 890 Jump,32640,375360,405,664,342,616
+Origin M50 Interceptor,960,883,9,15,7,13
+Origin M80,7200,6624,41,67,32,58
+Origin X1,1560,1435,5,8,4,7
+Origin X1 Force,1560,1435,5,8,4,7
+Origin X1 Velocity,1560,1435,5,8,4,7
+RSI Apollo Medivac,17424,21083,121,198,116,209
+RSI Apollo Triage,15840,19166,116,190,110,198
+RSI Apollo Triage Wikelo Sneak Special,15840,19166,116,190,110,198
+RSI Aurora Mk I CL,3840,3533,11,18,9,16
+RSI Aurora Mk I ES,3840,3533,11,18,9,16
+RSI Aurora Mk I LN,3840,3533,11,18,9,16
+RSI Aurora Mk I  LX,3840,3533,11,18,9,16
+RSI Aurora Mk I MR,3840,3533,11,18,9,16
+RSI Aurora Mk I SE,3840,3533,11,18,9,16
+RSI Aurora Mk II,3840,3533,11,18,9,16
+RSI Constellation Mk IV Andromeda,20160,46368,116,190,110,198
+RSI Constellation Mk IV Aquila,20160,46368,116,190,110,198
+RSI Constellation Mk V Centaurus,30740,70702,390,631,330,594
+RSI Constellation Mk IV Phoenix,13440,30912,116,190,110,198
+RSI Constellation Mk IV Taurus,13440,30912,116,190,110,198
+RSI Constellation Mk IV Taurus Wikelo War Special,13440,30912,116,190,110,198
+RSI Galaxy,33200,76360,430,705,380,684
+RSI Hermes,15840,36432,116,190,110,198
+RSI Mantis,5760,6970,22,36,18,32
+RSI Meteor,7200,8712,22,36,18,32
+RSI Meteor PYAM Exec,7200,8712,22,36,18,32
+RSI Meteor Wikelo Sneak Special,7200,8712,22,36,18,32
+RSI Perseus,48672,559728,495,812,418,752
+RSI Polaris,48960,563040,525,812,460,752
+RSI Polaris Wikelo Special,48960,563040,525,812,460,752
+RSI Salvation,4488,4129,11,18,9,16
+RSI Scorpius,8640,7949,50,82,40,72
+RSI Scorpius Antares,8640,7949,50,82,40,72
+RSI Scorpius Wikelo Sneak Special,8640,7949,50,82,40,72
+RSI Skylark,1800,1656,6,10,4,7
+RSI Zeus Mk II CL,11520,26496,50,82,40,72
+RSI Zeus Mk II ES,11520,26496,50,82,40,72
+RSI Zeus Mk II ES Wikelo Work Special,11520,26496,50,82,40,72
+Esperia Blade,3300,3036,11,18,7,13
+Vanduul Blade,3300,3036,11,18,7,13
+Esperia Glaive,6600,7986,22,36,14,25
+Vanduul Glaive,6600,7986,22,36,14,25
+Vanduul Scythe,6600,7986,22,36,14,25
+Esperia Stinger,9900,22770,50,82,32,58
+Vanduul Stinger,9900,22770,50,82,32,58
+Aopoa Nox,1560,1435,5,8,4,7
+Aopoa Nox Wikelo Special,1560,1435,5,8,4,7
+Aopoa Nox Kue,1560,1435,5,8,4,7
+Aopoa Khartu-al,2400,2208,10,16,9,16
+Aopoa San'tok.yāi,6000,7260,20,33,16,29

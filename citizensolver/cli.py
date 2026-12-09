@@ -65,6 +65,7 @@ def parser():
     comparison.set_defaults(goal="pve")
     serving = sub.add_parser("serve", help="Run the local browser workbench and JSON API")
     serving.add_argument("--port", type=int, default=8765)
+    serving.add_argument("--preview", action="store_true", help="Use the installed snapshot and skip automatic background maintenance")
     for cmd in (listing, components, evaluate, solving, comparison):
         cmd.add_argument("--out", type=Path, help="Save the complete JSON result")
         cmd.add_argument("--json", action="store_true", help="Print full JSON instead of a concise summary")
@@ -165,7 +166,7 @@ def main(argv=None):
             return 0
         if args.command == "serve":
             from .server import serve
-            serve(catalogue, args.port, args.data)
+            serve(catalogue, args.port, args.data, preview=args.preview)
             return 0
         if args.command == "ships":
             result = catalogue.list_ships(args.role)

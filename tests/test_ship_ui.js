@@ -15,21 +15,35 @@ assert.equal(ui.headlines(report).length,3);
 assert.deepEqual(ui.headlines(report).map(s=>s[0]),['reference_duration_dps','shield_hp','maneuverability_score']);
 assert.equal(ui.headlines({goal:'shield_regen'})[0][0],'shield_regen');
 assert.deepEqual(ui.headlines({goal:'cargo'}).map(s=>s[0]),['cargo_scu','shield_hp','max_speed']);
-assert.match(ui.reason(build,0,report),/39 of its 60 preference points/);
+assert.equal(ui.reason(build,0,report),'Its strongest point for you: average damage per second across three target sizes, 123.');
 assert.match(ui.reason({...build,alternative:'12% less damage; 40% cheaper'},1,report),/12% less damage; 40% cheaper/);
 const html=ui.cardHTML(build,0,report,'<p>Full equipment evidence</p>');
 assert.equal((html.match(/class="metric"/g)||[]).length,3);
-for(const value of ['Small <strong>300','Medium <strong>69','Large <strong>0','Full equipment evidence','50 aUEC / day rental','Purchase price unknown','Purchase budget not verified']) assert.ok(html.includes(value),value);
+for(const value of ['Small ships <strong>300','Medium ships <strong>69','Large ships <strong>0','Full equipment evidence','Rent for 50 aUEC a day','MATCH / 100','Nothing to buy.']) assert.ok(html.includes(value),value);
+const words=html.replace(/<[^>]+>/g,' ');
+assert.doesNotMatch(words,/\b(DPS|HP|SCM|preference|reference|stock|unverified|modell?ed|recorded|pips?|unknown)\b/i,'Cards use plain words and leave missing facts out');
 assert.ok(html.includes('Test &lt;ship&gt;'));
 assert.ok(!html.includes('All hits'));
 assert.ok(!html.includes('class="card-details" open'));
 assert.equal(JSON.stringify(build),original,'Presentation must not mutate scores, metrics or the saved build');
-report.results=[build,{...build,explanation:{unknowns:['All hits','Crew unknown','Budget cannot be checked: AUEC']}}];
-const limits=ui.limitsHTML(report);
-assert.equal((limits.match(/All hits/g)||[]).length,1);
-assert.equal((limits.match(/Crew unknown/g)||[]).length,1);
-assert.ok(!limits.includes('Budget cannot be checked:'));
-assert.ok(ui.cardHTML({...build,reference_damage:undefined},0,report,'').includes('Small <strong>—'));
+assert.ok(!ui.cardHTML({...build,reference_damage:undefined},0,report,'').includes('Damage per second against'),'No ship-size damage, no line');
+const upgrade={...report,request:{...request,upgrade:true}};
+const fightCard=ui.cardHTML({...build,combat_outcome:{opponent:'players',wins:45,trials:54,baseline_wins:31,baseline_stock:true},shopping:{items:[{quantity:4}],total:null}},0,upgrade,'');
+assert.match(fightCard,/Wins 45 of 54 duels, up from 31 with its standard parts\./);
+assert.doesNotMatch(fightCard,/fight score|price incomplete|price isn't known/i);
+const crewSummary=ui.combatSummary({people:2,baseline_stock:true,wins:42,trials:54,baseline_wins:42,
+  alone:{wins:36,trials:54,baseline_wins:30}});
+assert.equal(crewSummary,'With 2 aboard, it wins 42 of 54 duels, the same as with its standard parts. Alone, it wins 36 of 54 duels, up from 30 with its standard parts.');
+const stock={metrics:{...build.metrics,reference_duration_dps:100}};
+const better=ui.cardHTML({...build,stock_comparison:{result:stock},upgrade_baseline_score:.5,swaps:{a:'x'},shopping:{total:2500,items:[{id:'x',quantity:1}]},upgrade_offer:'Lowest complete parts cost found at this score'},0,upgrade,'');
+assert.match(better,/Cheapest way to get this/);
+assert.match(better,/Match: 50 with standard parts, 60 with these\./);
+assert.match(better,/Parts to buy: 1 · 2,500 aUEC/);
+assert.match(better,/\+23 vs standard parts/);
+assert.equal(ui.portLabel({path:['hardpoint_shield_generator_A']}),'Shield generator A');
+assert.equal(ui.portLabel({path:['hardpoint_powerplant_02']}),'Power plant 2');
+assert.equal(ui.partKind('WeaponGun',3),'Gun, size 3');
+assert.equal(ui.plainAlternative('Lower purchase budget · 30% less ship price (aUEC) (10 → 7); preference score 5.1% below best'),'Costs less: 30% less price (10 → 7), scores 5.1% lower');
 const ships=[{id:'RSI_Meteor_TEMP_LaserRepeater',name:'RSI Meteor',role:'Medium Fighter',review_status:'unknown'},
   {id:'RSI_Meteor',name:'RSI Meteor',role:'Medium Fighter',review_status:'player'},
   {id:'ANVL_Hornet',name:'Hornet',role:'Fighter',review_status:'player'}];
@@ -38,35 +52,51 @@ const rows=ui.pickerRows(ships,market,'medium fighter');
 assert.deepEqual(rows.map(s=>s.id),['RSI_Meteor','RSI_Meteor_TEMP_LaserRepeater']);
 assert.match(rows[0].label,/RSI Meteor.*Medium Fighter.*1,234,567 aUEC/);
 assert.ok(!rows[0].label.includes('RSI_Meteor'));
-assert.match(rows[1].label,/TEMP Laser Repeater.*Price unknown/);
+assert.match(rows[1].label,/TEMP Laser Repeater · Medium Fighter$/,'A missing price is left out');
 assert.equal(ui.pickerRows(ships,market,'RSI_Meteor_TEMP')[0].id,ships[0].id);
 assert.equal(ui.pickerRows(ships,market,'no such ship').length,0);
 for(const url of ['javascript:alert(1)','https://evil.example/image.jpg','http://api.fleetyards.net/x','https://user:pass@api.fleetyards.net/x']) assert.equal(ui.imageURL(url),null);
-assert.match(ui.previewHTML(ships[1],{}),/Picture unavailable/);
-assert.match(ui.previewHTML(ships[1],{image_url:'https://api.fleetyards.net/picture.webp'}),/alt="RSI Meteor".*referrerpolicy="no-referrer"/);
+assert.match(ui.previewHTML(ships[1],{}),/ship-pic-none.*<span>Meteor<\/span>/);
+assert.match(ui.previewHTML(ships[1],{image_url:'https://api.fleetyards.net/picture.webp'}),/alt="Meteor".*referrerpolicy="no-referrer"/);
+const art=ui.previewHTML({...ships[1],art:'meteor'},{image_url:'https://api.fleetyards.net/picture.webp'});
+assert.match(art,/src="https:\/\/theconcretefoundry\.com\/img\/ships\/meteor-800\.webp"/,'The shop\'s own picture comes first');
+assert.match(art,/meteor-400\.webp 400w/);
+assert.doesNotMatch(ui.previewHTML({...ships[1],art:'"><script>'},{}),/<script>/,'Only plain slugs become picture addresses');
 const page=fs.readFileSync(path.join(__dirname,'../citizensolver/static/index.html'),'utf8');
 assert.ok(page.indexOf('class="panel library-panel"')>page.indexOf('id="results"'));
 assert.ok(page.indexOf('/ship-ui.js')<page.indexOf('/app.js'));
-console.log('Ship UI: compact cards, unchanged values, shared caveats, exact picker identities, missing/unsafe images and library order passed.');
+console.log('Ship UI: plain cards, unchanged values, exact picker identities, missing/unsafe images and library order passed.');
 
-const activities={combat:{goal:'custom'},mining:{goal:'catalogue'}};
-const guided=ui.guidedRequest({data:{revision:'r'},model_version:'m',activities},'combat',{max_auec:5000000,ship_size:'small'});
-assert.equal(guided.search.equipment_mode,'stock');
-assert.equal(guided.search.limit,5);
-assert.equal(guided.role_first,true);
-assert.equal(ui.guidedRequest({data:{revision:'r'},activities},'mining').goal,'catalogue');
-const stockHTML=ui.cardHTML({...build,explanation:{crew:{rated_capacity:1}},market:{image_url:'https://api.fleetyards.net/ship.png',auec:5000}},0,{...report,request:guided},'Stock details');
-assert.match(stockHTML,/STOCK EQUIPMENT/);
-assert.match(stockHTML,/Choose ship &amp; see upgrades|Choose ship & see upgrades/);
-assert.match(stockHTML,/rated capacity 1/);
-assert.ok(!stockHTML.includes('Rated handling'));
-assert.match(stockHTML,/img .*alt="Test &lt;ship&gt;"/);
+const miningNote=ui.miningNote({role:'Light Mining',role_facts:['Pitman Mining Laser','Drake Ore Pod']},['Light Mining']);
+assert.match(miningNote,/Pitman Mining Laser.*Drake Ore Pod/);
+assert.match(miningNote,/mining parts stay as they are/);
+const stats=ui.comparisonRows([{metrics:{duration_dps:200,reference_duration_dps:150,em:1200,ir:900,signature:1400}}]);
+assert.match(stats,/Gun damage per second, before armor<\/th><td>200/);
+assert.match(stats,/>Average damage per second across three target sizes<\/th><td>150/);
+assert.match(stats,/Power signature<\/th><td>1,200/);
+assert.match(stats,/Heat signature<\/th><td>900/);
+assert.match(stats,/Radar signature<\/th><td>1,400/);
+assert.doesNotMatch(stats,/Shield strength/,'Numbers no build has are left out');
+assert.equal(ui.comparisonLimits,'');
+const comparisonOptions={data:{revision:'current'},model_version:'model',market:{ships:{exact:{auec:4309200,usd:90}}}};
+const openedStock={...build,market:undefined,data:comparisonOptions.data,model_version:'model'};
+assert.deepEqual(ui.comparisonMarket(openedStock,comparisonOptions),{auec:4309200,usd:90});
+assert.deepEqual(ui.comparisonMarket({...openedStock,data:{revision:'archived'}},comparisonOptions),{});
+assert.deepEqual(ui.comparisonMarket({...openedStock,market:{auec:null,usd:null}},comparisonOptions),{auec:null,usd:null});
+assert.deepEqual(ui.comparisonMarket({...openedStock,market:{auec:1000,usd:25}},comparisonOptions),{auec:1000,usd:25});
+const mounts=['loadout.38.loadout.0','loadout.39.loadout.0'];
+assert.deepEqual(ui.ammunitionColumns(Object.fromEntries(mounts.map(port=>[port,12])),
+  mounts.map(port=>({port,name:'Mantis GT-220'})),
+  [{port:mounts[0],path:['hardpoint_left_wing']},{port:mounts[1],path:['hardpoint_right_wing']}]),[
+  {port:mounts[0],label:'Mantis GT-220 · Gun 1 · Left wing'},
+  {port:mounts[1],label:'Mantis GT-220 · Gun 2 · Right wing'},
+]);
 const mixed=ui.pickerRows([{id:'mission',name:'A Cutlass mission',role:'Military',review_status:'unknown'},
   {id:'player',name:'Z Cutlass',role:'Freight',review_status:'player'}],{ships:{player:{auec:100,in_game_listing:true}}},'cutlass');
 assert.equal(mixed[0].id,'player','Reviewed purchasable records sort first across different display names');
 (async()=>{
-  await assert.rejects(()=>ui.responseJSON({ok:false,status:404,json:async()=>{throw SyntaxError('HTML');}}),/HTTP 404/);
-  await assert.rejects(()=>ui.responseJSON({ok:true,json:async()=>{throw SyntaxError('HTML');}}),/unreadable/);
+  await assert.rejects(()=>ui.responseJSON({ok:false,status:404,json:async()=>{throw SyntaxError('HTML');}}),/error 404/);
+  await assert.rejects(()=>ui.responseJSON({ok:true,json:async()=>{throw SyntaxError('HTML');}}),/could not be read/);
   await assert.rejects(()=>ui.responseJSON({ok:false,status:409,json:async()=>({error:'A search is running'})}),/A search is running/);
-  console.log('Guided stock requests, role browsing, plain cards, global picker priority and file-error messages passed.');
+  console.log('Plain cards, slot names, global picker priority and file-error messages passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

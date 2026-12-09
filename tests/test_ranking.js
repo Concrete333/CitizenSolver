@@ -39,4 +39,37 @@ trading.ships[0].quantum_drive=true;
 trading.ships[0].combat_unavailable='No verified pilot guns with positive modeled damage';
 trading.ships[0].candidates[0].metrics.reference_duration_dps=0;
 assert.match(Ranking.rank(trading,body).skipped[0].reason,/No verified pilot guns/);
+const purchase={...index,activities:{combat:{roles:['Light Fighter']}},ships:[
+  ['best',1800,true],['middle',950,true],['lower',300,true],['carrier',200,false],
+].map(([id,dps,quantum_drive])=>({...trading.ships[0],ship:{id,name:id,role:'Light Fighter'},
+  quantum_drive,candidates:[{id,metric_key:id,modes:['stock'],metrics:{reference_duration_dps:dps,shield_hp:1000}}]})),
+market:{ships:{best:{auec:1000,in_game_listing:true},middle:{auec:750,in_game_listing:true},
+  lower:{auec:400,in_game_listing:true},carrier:{auec:100,in_game_listing:true}}}};
+const discovery={...body,guided:true,role_first:true,activity:'combat',search:{...body.search,equipment_mode:'stock'}};
+const shortlist=Ranking.rank(purchase,discovery);
+assert.deepEqual(shortlist.results.map(r=>r.id),['best','lower']);
+assert.deepEqual(shortlist.remaining.map(r=>r.id),['middle']);
+assert.equal(shortlist.ships_qualified,3);
+const empty=Ranking.rank(purchase,{...discovery,max_auec:200});
+assert.equal(empty.ships_qualified,0);
+assert.deepEqual(empty.suggestion,{filter:'max_auec',ship:'lower',amount:400});
+assert.deepEqual(empty.carrier,{name:'carrier',price:100});
+const recordedStock={...changed.builds.build,feasible:true,metrics:{...metrics,max_speed:1010,reference_duration_dps:60},loadout:[]};
+const paidSameSpeed={...changed.builds.build,metrics:{...changed.builds.build.metrics,max_speed:1010}};
+const fixedIndex={...trading,objectives:[...index.objectives,{id:'speed',metric:'max_speed'}],ships:[
+  {...trading.ships[0],candidates:[recordedStock,paidSameSpeed].map((r,i)=>({
+    id:String(i),metric_key:String(i),metrics:r.metrics,modes:['shop'],
+  }))},
+]};
+const fixed=Ranking.rank(fixedIndex,{...body,scope:'ship',ship:'ship',goal:'speed',upgrade:true,search:{...body.search,equipment_mode:'shop'}});
+const [stockChoice]=Ranking.hydrate(fixedIndex,fixed,{ship:{...detail,baseline:recordedStock,builds:{0:recordedStock,1:paidSameSpeed}}}).results;
+assert.equal(stockChoice.shopping.total,0);
+assert.equal(stockChoice.upgrade_improves_stock,false);
+const duelRequest={...body,scope:'ship',ship:'ship',goal:'pvp',upgrade:true,combat:{opponent:'players',people:1},search:{...body.search,equipment_mode:'shop'}};
+const duelIndex={...fixedIndex,objectives:[...fixedIndex.objectives,{id:'pvp'}],ships:[{...fixedIndex.ships[0],
+  candidates:fixedIndex.ships[0].candidates.map((c,i)=>({...c,changed_items:i?['gun']:[],
+    combat:{'players/0':{version:2,score:i ? 28/54 : 27/54,baseline_score:.5}}}))}]};
+assert.deepEqual(Ranking.rank(duelIndex,duelRequest).results.map(r=>r.id),['1'],'A measurable improvement cannot lose to a cheaper build with a lower fight score');
+duelIndex.ships[0].candidates.forEach(row=>row.combat['players/0'].version=1);
+assert.throws(()=>Ranking.rank(duelIndex,duelRequest),/not prepared/,'Old weighted duel scores cannot rank a new upgrade');
 console.log('Browser ranking, seller-refresh overlays, carrier exclusions, no-gun reasons and exact replay passed');

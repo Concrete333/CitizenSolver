@@ -1,6 +1,7 @@
 import copy
 import gzip
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,7 +15,7 @@ from urllib.error import HTTPError
 
 from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.optimizer import Search, optimize, meets, score
-from citizensolver.precompute import compile_catalogue, descriptor, export_site, identity, encode_index, RECIPES
+from citizensolver.precompute import compact_write, compile_catalogue, descriptor, export_site, identity, encode_index, options_payload, read_fight, RECIPES
 from citizensolver.server import handler
 from citizensolver.workbench import OBJECTIVES
 from tests.helpers import fixture, market_fixture
@@ -36,6 +37,18 @@ class Precompute(unittest.TestCase):
         index = compile_catalogue(self.catalogue, self.market, self.equipment, self.root)
         directory = self.root / 'precomputed' / index['generation']
         return index, {e['ship']['id']: json.loads((directory / e['file']).read_text(encoding='utf-8')) for e in index['ships']}
+
+    def test_owned_picker_reports_stock_mining_equipment_before_a_search(self):
+        self.ship['Role'] = 'Starter / Light Mining'
+        self.ship['Loadout'].extend([
+            {'ClassName':'stock_laser', 'Type':'WeaponMining.Gun', 'Name':'Fixture mining laser'},
+            {'ClassName':'stock_pod', 'Type':'Container.Cargo', 'Name':'Fixture ore pod'},
+            {'ClassName':'stock_pod_Collapsed', 'Type':'Container.Cargo', 'Name':'Fixture ore pod collapsed'},
+        ])
+        for local_api in (True, False):
+            options = options_payload(self.catalogue, self.market, self.equipment, {},
+                                      local_api=local_api)
+            self.assertEqual(options['ships'][0]['role_facts'], ['Fixture mining laser', 'Fixture ore pod'])
 
     def test_exact_equipment_and_power_replay_unchanged_and_completed_cache_reused(self):
         index, details = self.compile()
@@ -82,6 +95,63 @@ class Precompute(unittest.TestCase):
         self.assertEqual(options['model_version'], MODEL_VERSION)
         self.assertTrue((site / options['precomputed']['url'].lstrip('/')).exists())
         self.assertTrue((site / 'ranking.js').exists())
+        stock = json.loads((site / 'stock.json').read_text(encoding='utf-8'))
+        self.assertEqual(stock['generation'], index['generation'])
+        self.assertFalse(stock['dynamic'])
+
+    def test_cold_stock_document_and_detail_work_without_a_precomputed_bank(self):
+        self.ship['Role'] = 'Light Fighter'
+        server = ThreadingHTTPServer(('127.0.0.1', 0), handler(self.catalogue, self.market, self.root))
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f'http://127.0.0.1:{server.server_port}'
+            with patch('citizensolver.server.compile_catalogue', side_effect=AssertionError('Stock cannot require a bank')):
+                with urlopen(base + '/stock.json', timeout=5) as response:
+                    stock = json.load(response)
+                self.assertTrue(stock['dynamic'])
+                entry = stock['ships'][0]
+                self.assertEqual(entry['ship']['id'], 'TEST_Ship')
+                self.assertTrue(entry['candidates'])
+                url = base + '/api/stock-detail?ship=TEST_Ship&generation=' + stock['generation']
+                with urlopen(url, timeout=5) as response:
+                    detail = json.load(response)
+                self.assertIn(entry['candidates'][0]['id'], detail['builds'])
+            self.assertFalse((self.root / 'precomputed').exists())
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(5)
+
+    def test_fight_measure_is_kept_beside_the_builds_and_reaches_find_a_ship(self):
+        server = ThreadingHTTPServer(('127.0.0.1', 0), handler(self.catalogue, self.market, self.root))
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        stock = lambda: json.load(urlopen(f'http://127.0.0.1:{server.server_port}/stock.json', timeout=5))['ships'][0]['ship']
+        try:
+            self.assertNotIn('fight', stock(), 'Until it is worked out, fighting ships keep the score order')
+            self.compile()
+            path = self.root / 'precomputed' / 'fight.json'
+            kept = json.loads(path.read_text(encoding='utf-8'))
+            self.assertEqual((kept['revision'], kept['model_version']), (self.catalogue.manifest['revision'], MODEL_VERSION))
+            stamp = path.stat().st_mtime_ns
+            with patch('citizensolver.fight.measure', side_effect=AssertionError('Unchanged inputs reuse the kept measure')):
+                self.compile()
+            self.assertEqual(path.stat().st_mtime_ns, stamp)
+            row = {'band': 2, 'place': 1, 'why': 'Few fighters can turn inside it.'}
+            kept['ships'] = {'TEST_Ship': {'players': {'good': True, 'rows': [row, None, None]}}}
+            compact_write(path, kept)
+            stamp = path.stat()
+            self.assertEqual(stock()['fight']['players']['rows'][0], row, 'A newly kept measure reaches the next page load')
+            kept['model_version'] = 'an older model'
+            compact_write(path, kept)
+            os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+            self.assertIsNone(read_fight(self.root, self.catalogue))
+            self.assertNotIn('fight', stock())
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(5)
 
     def test_price_refresh_reuses_fits_and_updates_prices_and_routes(self):
         self.catalogue.items['quiet']['UUID'] = 'quiet-uuid'
@@ -161,7 +231,7 @@ assert.deepEqual(R.decode(p.legacy),p.legacy);
 assert.throws(()=>R.decode({encoding:'unknown'}),/Unsupported catalogue/);
 const broken=JSON.parse(JSON.stringify(p.broken));
 broken.ships[0].candidates[0].metrics[0]=999999;
-assert.throws(()=>R.decode(broken),/Invalid catalogue metric/);
+assert.throws(()=>R.decode(broken),/ready-made builds could not be read/);
 """
         result = subprocess.run(['node', '-e', script], input=json.dumps(
             {'index':index, 'encoded':encoded, 'legacy':original, 'broken':encoded}),

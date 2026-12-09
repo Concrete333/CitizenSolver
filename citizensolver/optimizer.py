@@ -6,8 +6,8 @@ import math
 import time
 
 from .engine import ModelError, ShipModel, validate_component
-from .catalogue import display_name
-from .equipment import offers_for
+from .catalogue import display_name, kind
+from .equipment import offers_for, reported_unit_price
 
 GOALS = ("damage", "burst", "alpha", "stealth", "balanced", "pve", "pvp", "shields", "shield_regen", "handling", "speed", "scm_speed", "custom")
 PRIORITIES = {"firepower": ("reference_duration_dps", 1500), "shields": ("shield_hp", 10000),
@@ -140,7 +140,7 @@ def dominates(a, b):
     return all(x >= y for x, y in zip(va, vb)) and any(x > y for x, y in zip(va, vb))
 
 
-def optimize(catalogue, ship, request=None, component_market=None):
+def optimize(catalogue, ship, request=None, component_market=None, *, purchase=False):
     request = request or Search()
     started = time.monotonic()
     model = ShipModel(catalogue, ship, request.mounts)
@@ -237,6 +237,20 @@ def optimize(catalogue, ship, request=None, component_market=None):
         return chosen
 
     beam = beam_from(evaluate(seed))
+    if purchase:
+        # Include isolated changes so the best shield or gun can stand on its own
+        # even if the beam keeps a more expensive combination for its other stats.
+        relevant = {'shields':'Shield', 'shield_regen':'Shield', 'damage':'WeaponGun',
+                    'burst':'WeaponGun', 'alpha':'WeaponGun'}.get(request.goal)
+        for port, choices in variables:
+            if relevant and kind(model.active[port]) != relevant:
+                continue
+            for choice in choices:
+                evaluate({**seed, port:choice})
+                if exhausted:
+                    break
+            if exhausted:
+                break
     # First pass changes interchangeable slots together; following passes allow mixed fits.
     groups = {}
     for port, choices in variables:
@@ -260,8 +274,19 @@ def optimize(catalogue, ship, request=None, component_market=None):
         if exhausted:
             break
         completed_passes += 1
+    prices = {}
+
+    def purchase_cost(state):
+        costs = []
+        for name in state['swaps'].values():
+            if name not in prices:
+                prices[name] = reported_unit_price(offers_for(catalogue.items[name], component_market))
+            costs.append(prices[name])
+        return math.inf if None in costs else sum(costs)
+
     selected, best_damage = select_results(archive.values(), request, lambda state: model.evaluate(
-        state["swaps"], profile=state["profile"], duration=request.duration, full_flight_power=request.full_flight_power))
+        state["swaps"], profile=state["profile"], duration=request.duration, full_flight_power=request.full_flight_power),
+        purchase_cost=purchase_cost if purchase else None, baseline=baseline if purchase else None)
     return {"request": asdict(request), "baseline": baseline, "baseline_unavailable": baseline_unavailable, "results": selected,
             "search": {"algorithm": "deterministic beam, grouped then individual slots; three power profiles",
                        "globally_optimal": False, "evaluations": len(archive),
@@ -274,7 +299,7 @@ def optimize(catalogue, ship, request=None, component_market=None):
             "message": "Candidates found" if selected else "No modeled feasible build satisfies the constraints, scattergun policy and required reference damage"}
 
 
-def select_results(states, request, evaluate):
+def select_results(states, request, evaluate, *, purchase_cost=None, baseline=None):
     """Shared final candidate selection for live searches and bank parity checks."""
     feasible = [s for s in states if s["feasible"] and meets(s["metrics"], request)]
     if request.goal == "custom":
@@ -290,6 +315,30 @@ def select_results(states, request, evaluate):
     if request.goal in {"stealth", "balanced"}:
         feasible = [s for s in feasible if s["metrics"]["reference_duration_dps"] >= request.damage_floor * best_damage - 1e-8]
     ranked = sorted(feasible, key=lambda s: (score(s["metrics"], request.goal, request.weights), (s["metrics"].get("reference_duration_dps") or 0)), reverse=True)
+    labels = {}
+    baseline_score = None
+    if purchase_cost and ranked:
+        best = ranked[0]
+        highest = score(best['metrics'], request.goal, request.weights)
+        if baseline and baseline['feasible']:
+            baseline_score = score(baseline['metrics'], request.goal, request.weights)
+        improves_stock = baseline_score is None or highest > baseline_score + 1e-8
+        mixed = request.goal in {'balanced', 'custom', 'pve', 'pvp'}
+        lowest = min((s for s in ranked if math.isclose(score(s['metrics'], request.goal, request.weights),
+                                                       highest, rel_tol=0, abs_tol=1e-8)), key=purchase_cost)
+        if math.isfinite(purchase_cost(lowest)):
+            if not improves_stock:
+                labels[lowest['key']] = ('No gain over stock found for this goal' if purchase_cost(lowest) == 0
+                                          else 'Meets the search requirements with no gain in this goal')
+            else:
+                labels[lowest['key']] = ('Lowest complete parts cost found at this score' if mixed
+                                          else 'Lowest complete parts cost found for this benefit')
+            ranked = [lowest]
+            if improves_stock and request.limit > 1 and best is not lowest:
+                ranked.append(best)
+                labels[best['key']] = 'Optional extras at the same score' if mixed else 'Optional extras for the same main benefit'
+        else:
+            ranked = [best]
     selected = []
     seen_results = set()
     seen_metrics = set()
@@ -307,6 +356,11 @@ def select_results(states, request, evaluate):
         if request.goal == "custom":
             result["priority_scores"] = {k: utility(result["metrics"], k) * 100 for k, w in request.weights.items() if w}
         result["nondominated_in_searched_candidates"] = not any(dominates(s["metrics"], state["metrics"]) for s in feasible)
+        if labels and state['key'] in labels:
+            result['upgrade_offer'] = labels[state['key']]
+            result['upgrade_improves_stock'] = improves_stock
+            if baseline_score is not None and math.isfinite(baseline_score):
+                result['upgrade_baseline_score'] = baseline_score
         selected.append(result)
         if len(selected) == request.limit:
             break

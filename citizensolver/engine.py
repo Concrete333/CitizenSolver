@@ -8,7 +8,7 @@ from .catalogue import display_name, kind, walk_ports
 from .insights import finite, stealth_profile, handling_profile
 from .combat import weapon_references, aggregate_references, missile_inventory
 
-MODEL_VERSION = "scm-estimate-7"
+MODEL_VERSION = "scm-estimate-10"
 ASSUMPTIONS = [
     "Experimental model; same-build manual Erkul reference checks on 4.10.2-LIVE.12913470, not validated in game.",
     "SCM, stationary, primary firing mode, all shots hit. Raw DPS is separate from healthy-armor reference damage; no shield traversal or armor wear simulation.",
@@ -44,7 +44,9 @@ def validate_component(item):
     if typ == "PowerPlant":
         required_number(item, "ResourceNetwork", "Generation", "Power")
         required_number(item, "Size")
-    else:
+    # The self-contained rocket pods have a finite magazine and no network consumer.
+    elif not (typ == "WeaponGun" and (item.get("Weapon") or {}).get("WeaponClass") == "Rocket"
+              and "ResourceNetwork" not in item and not item["Weapon"].get("Capacitor")):
         for bound in ("Minimum", "Maximum"):
             required_number(item, "ResourceNetwork", "Usage", "Power", bound)
     if typ == "Cooler":
@@ -96,6 +98,10 @@ def firing_rate(mode):
             raise ModelError("Mixed projectiles or damage within a sequence are not modeled")
         payload = signature
         delay, repeats = number(entry.get("Delay")), entry.get("Repetitions")
+        # Jericho pods have one single-fire action and zero inter-action delay.
+        if (len(entries) == 1 and entry.get("Delay") == 0 and entry.get("Unit") == "Seconds"
+                and type(repeats) is int and repeats == 1 and number(mode.get("RoundsPerMinute")) > 0):
+            return mode["RoundsPerMinute"] / 60
         if delay <= 0 or type(repeats) is not int or repeats <= 0:
             raise ModelError("Invalid sequence delay or repetition count")
         if entry.get("Unit") == "RPM":
@@ -106,6 +112,9 @@ def firing_rate(mode):
             raise ModelError("Unsupported sequence delay unit")
         shots += repeats
         seconds += interval * repeats
+    # A sequence of one action fires at that action's own rate, as the game shows (Ares Ion SF7E 55 a minute).
+    if len(entries) == 1 and number(mode.get("RoundsPerMinute")) > 0:
+        return number(mode["RoundsPerMinute"]) / 60
     return shots / seconds
 
 
@@ -204,7 +213,7 @@ def weapon_stats(item, power_ratio=1.0, duration=120.0):
 
 
 class ShipModel:
-    def __init__(self, catalogue, ship, mounts=None):
+    def __init__(self, catalogue, ship, mounts=None, *, fight_ports=None):
         from .mounts import configured_ship
         self.mounts = mounts if mounts is not None else {}
         ship = configured_ship(catalogue, ship, self.mounts)
@@ -212,19 +221,32 @@ class ShipModel:
         self.catalogue, self.ship = catalogue, ship
         self.ports = dict((p["PortId"], (p, editable)) for p, editable in walk_ports(ship["Loadout"]))
         self.stock = {key: p["ClassName"] for key, (p, _) in self.ports.items() if p.get("ClassName")}
-        # The export's slaveable flag means bridge-controllable, not necessarily
-        # fired from the pilot seat. RemoteTurrets supplies explicit mount identities.
-        remote_roots = {t["HardpointName"] for t in ship.get("RemoteTurrets", [])}
-        remote_roots -= set(catalogue.reviewed_ships.get(ship['ClassName'], {}).get('pilot_remote_mounts', []))
-        self.pilot_ports, self.controllable_turret_ports = set(), set()
-        def guns(ports, blocked=False, remote=False):
-            for p in ports:
-                blocked_here = blocked or p.get("IsPilotSlaveable") is False
-                remote_here = remote or p.get("HardpointName") in remote_roots
-                if kind(p) == "WeaponGun" and not blocked_here:
-                    (self.controllable_turret_ports if remote_here else self.pilot_ports).add(p['PortId'])
-                guns(p.get("Loadout", []), blocked_here, remote_here)
-        guns(ship["Loadout"])
+        from .ship_facts import gun_ports, load_facts, recorded, seat_assignment
+        kept = recorded(catalogue, ship["ClassName"], load_facts())
+        ownership = gun_ports(catalogue, ship, kept)
+        self.pilot_ports = {chain[-1]['PortId'] for chain, who in ownership if who == 'pilot'}
+        self.controllable_turret_ports = {chain[-1]['PortId'] for chain, who in ownership if who == 'remote'}
+        # Keep the export's own definition for snapshot validation.
+        self.exported_control_ports = {chain[-1]['PortId'] for chain, _ in ownership
+                                       if all(p.get('IsPilotSlaveable') is not False for p in chain)}
+        self.fight_ports = None
+        self.unoccupied_gun_ports = set()
+        active_guns = self.pilot_ports
+        if fight_ports is not None:
+            permitted = {chain[-1]['PortId'] for chain, who in ownership if who != 'auto' and chain[-1].get('ClassName')}
+            if not isinstance(fight_ports, list) or any(not isinstance(p,str) or p not in permitted for p in fight_ports):
+                raise ValueError('Invalid gun port for this fight configuration')
+            self.fight_ports = sorted(set(fight_ports))
+            active_guns = set(self.fight_ports)
+            self.unoccupied_gun_ports = permitted - active_guns
+            controls = kept.get('crew_guns', {})
+            if controls.get('seats'):
+                aiming = {}
+                for chain, _ in ownership:
+                    if chain[-1]['PortId'] in active_guns and (assignment := seat_assignment(controls, chain)):
+                        seat, group = assignment
+                        if aiming.setdefault(seat, group) != group:
+                            raise ModelError('The same gunner seat cannot aim both selected weapon groups')
         shields = [k for k, (p, _) in self.ports.items() if kind(p) == "Shield"]
         limit = (ship.get("PowerPools") or {}).get("Shield", {}).get("Size")
         if limit is not None and type(limit) is not int:
@@ -241,7 +263,7 @@ class ShipModel:
         missing = []
         for key, (port, _) in self.ports.items():
             k = kind(port)
-            if key in self.spare_shields or (k == "WeaponGun" and key not in self.pilot_ports):
+            if key in self.spare_shields or (k == "WeaponGun" and key not in active_guns):
                 continue
             if k in {"WeaponGun", "Shield", "PowerPlant", "Cooler", "Radar", "FlightController", "LifeSupportGenerator"}:
                 item = catalogue.items.get(port.get("ClassName"))
@@ -249,12 +271,15 @@ class ShipModel:
                     missing.append(port.get("ClassName", key))
                 else:
                     self.active[key] = item
+        remote_roots = {t['HardpointName'] for t in ship.get('RemoteTurrets', [])}
+        unknown_mounts = {p['PortId'] for chain, who in ownership if who == 'remote'
+                          for p in chain if p.get('HardpointName') in remote_roots}
         self.pilot_controllable_turrets = [
             {"port":k, "name":display_name(p), "export_burst_dps":p.get("DpsTotal"),
              "guns":[g for g in sorted(self.controllable_turret_ports)
                      if k == g or g.startswith(k + '.loadout.')], "pilot_control":"unverified"}
             for k, (p, _) in self.ports.items()
-            if p.get('ClassName') and p.get('HardpointName') in remote_roots and p.get('IsPilotSlaveable') is True]
+            if k in unknown_mounts and p.get('ClassName') and p.get('IsPilotSlaveable') is True]
         if missing:
             raise ModelError("Missing component records: " + ", ".join(missing))
         if not any(kind(x) == "PowerPlant" for x in self.active.values()):
@@ -289,11 +314,12 @@ class ShipModel:
             if key not in self.ports:
                 raise ValueError(f"Unknown port: {key}")
             p, editable = self.ports[key]
-            if key not in self.active:
+            if key not in self.active and key not in self.unoccupied_gun_ports:
                 raise ValueError(f"Swaps for this subsystem are not modeled: {key}")
             if name not in self.catalogue.options(self.ship, p, editable):
                 raise ValueError(f"Incompatible or locked component: {name} on {key}")
-            selected[key] = self.catalogue.items[name]
+            if key in self.active:
+                selected[key] = self.catalogue.items[name]
         return selected
 
     @staticmethod
@@ -317,7 +343,7 @@ class ShipModel:
         pool = (self.ship.get("PowerPools") or {}).get("WeaponGun", {}).get("Size", raw_weapons)
         if pool < 0:
             pool = raw_weapons
-        if any(kind(i) == "WeaponGun" for i in items.values()):
+        if raw_weapons > 0:
             limits["weapons"] = (1, max(1, math.ceil(min(raw_weapons, pool))))
         return limits
 
@@ -378,16 +404,22 @@ class ShipModel:
             raise ValueError("Duration must be between 1 and 3600 seconds")
         swaps = swaps or {}
         items = self.selection(swaps)
+        fitted = {**items, **{p: self.catalogue.items[swaps[p]] for p in self.unoccupied_gun_ports & swaps.keys()}}
         for item in items.values():
             self._validate_cached(item['ClassName'])
         bounds = self.bounds(items)
         if pips is None:
             pips = self.allocate(items, profile, full_flight_power)
         else:
+            label = lambda key: 'Shared weapons' if key == 'weapons' else display_name(items[key])
             if set(pips) != set(bounds):
-                raise ValueError("Explicit pips must specify every powered port and 'weapons'")
-            if any(type(v) is not int or not bounds[k][0] <= v <= bounds[k][1] for k, v in pips.items()):
-                raise ValueError("Pips must be integers within each subsystem's bounds")
+                limits = ', '.join(f'{label(key)} {low}–{high}' for key, (low, high) in bounds.items())
+                raise ValueError(f'Explicit pips must specify exactly the powered subsystems. Current bounds: {limits or "none"}')
+            invalid = [f'{label(key)} allows {low}–{high} pips'
+                       for key, (low, high) in bounds.items()
+                       if type(pips[key]) is not int or not low <= pips[key] <= high]
+            if invalid:
+                raise ValueError('Enter whole pips within the current bounds. ' + '. '.join(invalid) + '.')
         available = self.available_power(items)
         used = sum(pips.values())
         cooling_load, cooling_output = self.cooling(items, pips)
@@ -458,7 +490,7 @@ class ShipModel:
         return {"ship": {"id": self.ship["ClassName"], "name": self.ship["Name"], "role": self.ship.get("Role")},
                 "model_version": MODEL_VERSION, "data": self.catalogue.manifest,
                 "status": "experimental", "feasible": not violations, "violations": violations,
-                "scenario": {"mode": "SCM", "duration_seconds": duration, "power_profile": profile, "crew": "pilot only"},
+                "scenario": {"mode": "SCM", "duration_seconds": duration, "power_profile": profile, "crew": "selected gun stations" if self.fight_ports is not None else "pilot only"},
                 "metrics": metrics, "weapons": weapons, "reference_damage": reference_damage, "missiles": self.missiles,
                 "pilot_controllable_turrets": self.pilot_controllable_turrets,
                 "shield_configuration": {
@@ -477,7 +509,8 @@ class ShipModel:
                 "loadout": [{"port": k, "hardpoint": self.ports[k][0]["HardpointName"],
                              "path": self.ports[k][0].get("Path", [self.ports[k][0]["HardpointName"]]), "size": i.get("Size"),
                              "id": i["ClassName"], "name": display_name(i), "type": kind(i),
-                             "changed": i["ClassName"] != self.stock.get(k)} for k, i in items.items()],
-                "swaps": {k: i["ClassName"] for k, i in items.items() if i["ClassName"] != self.stock.get(k)},
+                             "changed": i["ClassName"] != self.stock.get(k)} for k, i in fitted.items()],
+                "swaps": {k: i["ClassName"] for k, i in fitted.items() if i["ClassName"] != self.stock.get(k)},
                 "equipment": {**self.stock, **swaps}, "mounts": dict(self.mounts),
+                **({"fight_ports":self.fight_ports} if self.fight_ports is not None else {}),
                 "assumptions": list(ASSUMPTIONS)}

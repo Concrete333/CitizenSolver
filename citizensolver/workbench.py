@@ -6,39 +6,43 @@ from .engine import ModelError, required_number, ShipModel
 from .combat import missile_inventory
 from .catalogue import walk_ports, kind
 from .ship_roster import exclusion as roster_exclusion
-from .market import BANDS, limits, exclusion, missing_budget_prices
+from .market import BANDS, limits, exclusion, missing_budget_prices, landing_market
 from .equipment import annotate_equipment
+from .ship_facts import profile as ship_profile
 
 OBJECTIVES = [
-    {"id": "catalogue", "name": "Known ship facts", "category": "Browse", "detail": "Purchase-price order. Activity performance is not modeled.", "metric": "cargo_scu", "unit": "SCU"},
-    {"id": "custom", "name": "My priorities", "category": "Priorities", "detail": "Split 100% across the stats you care about. Higher priority gives a stat more influence on the ranking, not a promised percentage improvement.", "metric": "reference_duration_dps", "unit": "DPS"},
-    {"id": "balanced", "name": "Damage + stealth", "category": "Combat", "detail": "Keep most of your firepower while reducing signatures, including hull cross-section.", "metric": "reference_duration_dps", "unit": "DPS"},
-    {"id": "damage", "name": "Sustained damage", "category": "Combat", "detail": "Maximize repeating gun damage before ballistic ammo runs out.", "metric": "reference_sustained_dps", "unit": "DPS"},
-    {"id": "burst", "name": "Burst damage", "category": "Combat", "detail": "Maximize damage while all guns are firing.", "metric": "reference_burst_dps", "unit": "DPS"},
-    {"id": "alpha", "name": "First-strike damage", "category": "Combat", "detail": "Maximize the damage of one complete salvo.", "metric": "reference_alpha", "unit": "damage"},
-    {"id": "stealth", "name": "Lowest signatures", "category": "Combat", "detail": "Minimize the axis-average strongest EM, IR or cross-section signal while retaining your chosen damage. This is not detection distance.", "metric": "signature", "unit": "signal"},
-    {"id": "shields", "name": "Shield capacity", "category": "Defense", "detail": "Maximize shield HP with a power- and cooling-feasible loadout.", "metric": "shield_hp", "unit": "HP"},
-    {"id": "shield_regen", "name": "Shield regeneration", "category": "Defense", "detail": "Maximize modeled shield regeneration per second.", "metric": "shield_regen", "unit": "HP/s"},
-    {"id": "handling", "name": "Maneuverability", "category": "Flight", "detail": "Favor rated pitch/yaw (70%), braking (20%) and forward acceleration (10%). Power and atmospheric effects are not simulated.", "metric": "maneuverability_score", "unit": "score"},
-    {"id": "speed", "name": "Straight-line speed", "category": "Flight", "detail": "Maximize the exported maximum speed rating. This is not quantum travel speed or loaded atmospheric performance.", "metric": "max_speed", "unit": "m/s"},
-    {"id": "scm_speed", "name": "Combat speed", "category": "Flight", "detail": "Maximize the unboosted SCM speed rating.", "metric": "scm_speed", "unit": "m/s"},
-    {"id": "cargo", "name": "Cargo capacity", "category": "Utility", "detail": "Compare cargo-grid SCU between ships. Ore bags and personal storage are separate; this does not change the cargo grid.", "metric": "cargo_scu", "unit": "SCU"},
-    {"id": "pve", "name": "PvE combat", "category": "Activity presets", "detail": "Favor damage over the engagement and shield capacity, with a small handling preference.", "metric": "reference_duration_dps", "unit": "DPS", "weights": "Damage 70% · shields 25% · handling 5% (normalized stats)"},
-    {"id": "pvp", "name": "PvP combat", "category": "Activity presets", "detail": "Handling comes first, followed by engagement damage and shields. An initial preference model, not a prediction of duel outcomes.", "metric": "handling", "unit": "°/s", "weights": "Handling 75% · damage 20% · shields 5% (bounded utility scores)"},
+    {"id": "catalogue", "name": "Ship facts and prices", "category": "Browse", "detail": "Cheapest first.", "metric": "cargo_scu", "unit": "SCU"},
+    {"id": "custom", "name": "My priorities", "category": "Priorities", "detail": "Share 100% between the things you care about.", "metric": "reference_duration_dps", "unit": "DPS"},
+    {"id": "balanced", "name": "Damage and stealth", "category": "Combat", "detail": "Keep most of the damage while making the ship harder to spot.", "metric": "reference_duration_dps", "unit": "DPS"},
+    {"id": "damage", "name": "Steady damage", "category": "Combat", "detail": "The most damage while the guns keep firing.", "metric": "reference_sustained_dps", "unit": "DPS"},
+    {"id": "burst", "name": "Opening damage", "category": "Combat", "detail": "The most damage in the first seconds of a fight.", "metric": "reference_burst_dps", "unit": "DPS"},
+    {"id": "alpha", "name": "One big volley", "category": "Combat", "detail": "The most damage from every gun firing once.", "metric": "reference_alpha", "unit": "damage"},
+    {"id": "stealth", "name": "Hardest to spot", "category": "Combat", "detail": "The quietest the ship can be on radar while keeping the damage you choose.", "metric": "signature", "unit": "signal"},
+    {"id": "shields", "name": "Strongest shields", "category": "Defense", "detail": "The most shield strength the ship can power and cool.", "metric": "shield_hp", "unit": "HP"},
+    {"id": "shield_regen", "name": "Fastest shield recharge", "category": "Defense", "detail": "Shields that come back the fastest.", "metric": "shield_regen", "unit": "HP/s"},
+    {"id": "handling", "name": "Turning and braking", "category": "Flight", "detail": "Turns, brakes and speeds up the quickest.", "metric": "maneuverability_score", "unit": "score"},
+    {"id": "speed", "name": "Top speed", "category": "Flight", "detail": "The highest top speed.", "metric": "max_speed", "unit": "m/s"},
+    {"id": "scm_speed", "name": "Combat speed", "category": "Flight", "detail": "The fastest speed in a fight, without boost.", "metric": "scm_speed", "unit": "m/s"},
+    {"id": "cargo", "name": "Cargo space", "category": "Utility", "detail": "Compare cargo space between ships. Parts can't add more.", "metric": "cargo_scu", "unit": "SCU"},
+    {"id": "pve", "name": "Fighting AI ships", "category": "Activity presets", "detail": "Damage and shields first, then turning.", "metric": "reference_duration_dps", "unit": "DPS", "weights": "Damage 70% · shields 25% · handling 5% (normalized stats)"},
+    {"id": "pvp", "name": "Fighting players", "category": "Activity presets", "detail": "Turning first, then damage and shields.", "metric": "handling", "unit": "°/s", "weights": "Handling 75% · damage 20% · shields 5% (bounded utility scores)"},
 ]
 # Exact exported role labels. These are browsing categories, not capability estimates.
 ACTIVITIES = {
     'combat': {'name': 'Fight', 'roles': ['Combat', 'Light Fighter', 'Medium Fighter', 'Heavy Fighter', 'Stealth Fighter',
         'Starter / Light Fighter', 'Light Freight / Medium Fighter', 'Medium Freight / Gun Ship', 'Gunship', 'Heavy Gunship',
-        'Interceptor', 'Interdiction', 'Bomber', 'Heavy Bomber', 'Stealth Bomber', 'Heavy Fighter / Bomber', 'Corvette', 'Frigate', 'Destroyer'], 'goal': 'custom'},
+        'Interceptor', 'Interdiction', 'Bomber', 'Heavy Bomber', 'Stealth Bomber', 'Heavy Fighter / Bomber', 'Corvette', 'Frigate', 'Destroyer'],
+        'qualify': 'fights', 'goal': 'custom'},
     'hauling': {'name': 'Haul cargo', 'roles': ['Cargo', 'Light Freight', 'Medium Freight', 'Heavy Freight',
         'Starter / Light Freight', 'Light Freight / Medium Fighter', 'Medium Freight / Gun Ship'], 'goal': 'custom'},
     'mining': {'name': 'Mine', 'roles': ['Mining', 'Light Mining', 'Medium Mining', 'Starter / Light Mining'], 'goal': 'catalogue'},
     'salvage': {'name': 'Salvage', 'roles': ['Light Salvage', 'Medium Salvage', 'Heavy Salvage', 'Starter / Light Salvage'], 'goal': 'catalogue'},
-    'exploration': {'name': 'Explore', 'roles': ['Expedition', 'Pathfinder', 'Starter / Pathfinder', 'Light Science'], 'goal': 'catalogue'},
+    'exploration': {'name': 'Wandering and living aboard', 'roles': ['Expedition', 'Pathfinder', 'Starter / Pathfinder', 'Light Science'], 'goal': 'catalogue'},
+    # Any role qualifies with a medical bed aboard or a recorded fit for the Ursa Medivac rover.
+    'ground': {'name': 'Missions on the ground', 'roles': [], 'qualify': 'ground', 'goal': 'catalogue'},
     'medical': {'name': 'Rescue', 'roles': ['Medical', 'Recovery'], 'goal': 'catalogue'},
     'racing': {'name': 'Race', 'roles': ['Racing'], 'goal': 'speed'},
-    'general': {'name': 'A bit of everything', 'roles': ['Generalist', 'Modular', 'Starter / Light Fighter',
+    'general': {'name': 'A bit of everything', 'qualify': 'general', 'roles': ['Generalist', 'Modular', 'Starter / Light Fighter',
         'Starter / Light Freight', 'Starter / Pathfinder', 'Light Freight / Medium Fighter', 'Medium Freight / Gun Ship'], 'goal': 'custom'},
 }
 
@@ -64,7 +68,7 @@ def explain(result, ship, body):
         warnings += ['Damage assumes every projectile/pellet hits; scatterguns benefit from this assumption.',
                      'Shield capacity and regeneration are separate trade-offs; recovery during incoming fire is unverified.',
                      'Handling is a source rating, not a power-dependent flight prediction. Hull/armor health is not effective survivability.',
-                     'Only verified pilot guns contribute to firepower. Missile single-shot damage and carried payload are shown separately.']
+                     ('The selected gun stations contribute to firepower.' if result.get('fight_ports') else 'Only verified pilot guns contribute to firepower.') + ' Missile single-shot damage and carried payload are shown separately.']
     total = result.get('shopping', {}).get('total')
     result['explanation'] = {'reason': reason, 'activity': activity,
         'compromise': ('Cargo capacity does not establish solo operability or route profit.' if activity == 'hauling' else
@@ -72,13 +76,13 @@ def explain(result, ship, body):
         'crew': {'rated_capacity': ship.get('Crew'),
                  'required': None, 'solo_practicality': 'unknown'},
         'acquisition': ('Changed-part costs incomplete.' if total is None else f'Reported changed-part subtotal: {total:,.0f} aUEC.'),
-        'operating_assumptions': 'SCM, undamaged, pilot guns only, all hits; ' +
+        'operating_assumptions': 'SCM, undamaged, ' + ('selected gun stations' if result.get('fight_ports') else 'pilot guns only') + ', all hits; ' +
             ('full flight-controller pips required by this search.' if body.get('search', {}).get('full_flight_power') else 'power-dependent flight unmodeled.'),
         'unknowns': warnings}
 
 
-def shortlist(ranked, limit, goal='balanced', weights=None, currency='auec'):
-    """Only near-best outcomes, differentiated by chosen priorities or cost."""
+def shortlist(ranked, limit, goal='balanced', weights=None, currency='auec', purchase=False):
+    """Near-best outcomes plus a lower-cost choice for guided ship purchases."""
     if not ranked:
         return []
     best = ranked[0]
@@ -113,6 +117,20 @@ def shortlist(ranked, limit, goal='balanced', weights=None, currency='auec'):
         return '; '.join(changes)
     chosen = [best]
     best['alternative'] = 'Best preference match found'
+    if purchase and limit > 1:
+        base = value(best, currency)
+        if base:
+            cheaper = min((r for r in ranked[1:] if value(r, currency) and value(r, currency) < base * .9),
+                          key=lambda r: value(r, currency), default=None)
+        elif currency == 'auec':
+            cheaper = min((r for r in ranked[1:] if r.get('market', {}).get('in_game_listing') and value(r, currency)),
+                          key=lambda r: value(r, currency), default=None)
+        else:
+            cheaper = None
+        if cheaper:
+            label, comparison = ('Lower purchase budget' if base else 'Recorded in-game purchase'), trade(cheaper)
+            cheaper['alternative'] = label + (' · ' + comparison if comparison else '')
+            chosen.append(cheaper)
     for metric in [currency, *metrics]:
         if len(chosen) >= limit:
             break
@@ -138,6 +156,8 @@ def shortlist(ranked, limit, goal='balanced', weights=None, currency='auec'):
 
 def search_workbench(catalogue, body, progress=lambda *args: None, market=None, component_market=None):
     market = market or {"ships": {}}
+    if body.get("hangar"):
+        market = landing_market(catalogue,market)
     limits(body)
     if type(body.get('include_variants', False)) is not bool:
         raise ValueError('include_variants must be a boolean')
@@ -158,7 +178,8 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
     combat = goal not in {'cargo', 'catalogue'} and (body.get('activity') == 'combat' or goal in {'damage', 'burst', 'alpha', 'pve', 'pvp', 'balanced'}
               or goal == 'custom' and request.weights.get('firepower', 0) > 0)
     hauling = body.get('activity') == 'hauling' or goal == 'cargo'
-    if combat:
+    fight_search = scope == 'ship' and goal in {'pvp','pve'} and (body.get('upgrade') or body.get('combat'))
+    if combat and not fight_search:
         request = replace(request, min_dps=max(request.min_dps, 1e-9))
     if scope != "ship" and (request.locks or request.seed_swaps or request.mounts):
         raise ValueError("Choose one ship before editing or locking equipment")
@@ -173,7 +194,8 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
             raise ValueError("Crew limit must be a positive integer")
         ships = [catalogue.ships[s["id"]] for s in catalogue.list_ships(body.get("role") or None)
                  if (crew is None or isinstance(s["crew"], (int, float)) and s["crew"] <= crew)
-                 and (not activity or s['role'] in activity['roles'])]
+                 and (not activity or s['role'] in activity['roles']
+                      or activity.get('qualify') and ship_profile(catalogue, catalogue.ships[s['id']])[activity['qualify']])]
     results, skipped, reports = [], [], []
     price_exclusions = 0
     considered = len(ships)
@@ -233,7 +255,15 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
                                             "Stock ship ratings; this ranking does not change equipment or model hauling profit."]})
             continue
         try:
-            report = optimize(catalogue, ship, request if scope == "ship" else replace(request, limit=1), component_market)
+            if fight_search:
+                from .fight_loadouts import search
+                conditions = body.get('combat') or {'opponent':'players' if goal=='pvp' else 'big'}
+                report = search(catalogue, ship, request, component_market or {}, conditions, base_swaps=body.get('base_swaps'),
+                                base_pips=body.get('base_pips'), base_ports=body.get('base_ports'))
+            elif scope == 'ship' and body.get('upgrade') is True:
+                report = optimize(catalogue, ship, request, component_market, purchase=True)
+            else:
+                report = optimize(catalogue, ship, request if scope == "ship" else replace(request, limit=1), component_market)
             if scope == "ship":
                 baseline = report["baseline"]
             for result in report["results"]:
@@ -253,16 +283,16 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
         explain(result, catalogue.ships[result['ship']['id']], body)
         if result['budget_unknown']:
             result['explanation']['unknowns'].append('Budget cannot be checked: no recorded ' + ' / '.join(result['budget_unknown']) + ' purchase price.')
-    results.sort(key=lambda r: r["score"], reverse=True)
+    if not (scope == 'ship' and body.get('upgrade') is True):
+        results.sort(key=lambda r: r["score"], reverse=True)
+    currency = 'usd' if body.get('max_usd') is not None else 'auec'
     if goal == 'catalogue':
-        results.sort(key=lambda r: r['market'].get('auec') or math.inf)
-    if goal == 'catalogue':
+        results.sort(key=lambda r: r['market'].get(currency) or math.inf)
         selected = results[:min(5, request.limit)]
     else:
-        selected = shortlist(results, min(5, request.limit), goal, request.weights,
-                             'usd' if body.get('max_usd') is not None else 'auec') if body.get('guided') else results[:request.limit]
+        selected = shortlist(results, min(5, request.limit), goal, request.weights, currency, purchase=bool(activity)) if body.get('guided') else results[:request.limit]
     return {"scope": scope, "goal": goal, "results": selected, "baseline": baseline,
-            "request": body, "ships_considered": considered, "ships_eligible": len(ships), "skipped": skipped, "searches": reports,
+            "request": body, "ships_considered": considered, "ships_eligible": len(ships), "ships_qualified": len(results), "skipped": skipped, "searches": reports,
             "market_downloaded_at": market.get("downloaded_at"),
             "price_coverage": {"excluded_for_missing_budget_price": price_exclusions,
                                "returned_with_unknown_budget_price": sum(bool(r['budget_unknown']) for r in selected)},

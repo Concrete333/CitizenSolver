@@ -19,16 +19,27 @@ from .workbench import search_workbench
 from .comparison import replay, compare_loadouts, change_mounts
 from .mounts import mount_choices
 from .updates import check_updates, read_status, stale, CACHE_SECONDS
-from .precompute import compile_catalogue, descriptor, options_payload
+from .precompute import build_ship, compile_catalogue, descriptor, options_payload, read_fight, stock_generation, stock_index
 
 STATIC = Path(__file__).with_name("static")
 
 
-def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updates=False):
-    solve_lock, state_lock, maintenance_lock = Lock(), Lock(), Lock()
+def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updates=False, preview=False):
+    solve_lock, state_lock, maintenance_lock, stock_lock = Lock(), Lock(), Lock(), Lock()
     state = {"market": market or {"ships": {}, "downloaded_at": None}, "jobs": {},
              "equipment": read_equipment(data_folder), 'catalogue':catalogue, 'updates':read_status(data_folder)}
     stop_maintenance = Event()
+    stock_cache = None
+
+    def stock_document(current, market):
+        nonlocal stock_cache
+        with stock_lock:
+            fights = read_fight(data_folder, current)
+            if stock_cache is None or stock_cache[0]!=current.manifest['revision'] or stock_cache[1] is not market or stock_cache[3] is not fights:
+                value = stock_index(current, market, fights=fights)
+                body = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
+                stock_cache = current.manifest['revision'], market, body, fights
+            return stock_cache[2]
 
     def prepare(progress=lambda *args: None):
         with state_lock:
@@ -101,8 +112,8 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
         finally:
             solve_lock.release()
 
-    def components(catalogue, ship, mounts=None):
-        model = ShipModel(catalogue, ship, mounts)
+    def components(catalogue, ship, mounts=None, fight_ports=None):
+        model = ShipModel(catalogue, ship, mounts, fight_ports=fight_ports)
         choices = dict(model.variables)
         ports = [{"port": port, "stock": model.stock[port],
                   "choices": [{"id": name, "name": display_name(catalogue.items[name]),
@@ -110,7 +121,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                               for name in choices.get(port, (item["ClassName"],))]}
                  for port, item in model.active.items()]
         return {"ports": ports, "mounts": list(mount_choices(catalogue, ship).values()),
-                "revision": catalogue.manifest["revision"]}
+                "revision": catalogue.manifest["revision"], "model_version": MODEL_VERSION, "ship": ship['ClassName']}
 
     class Handler(BaseHTTPRequestHandler):
         def send_body(self, status, body, content_type, cache='no-store'):
@@ -135,7 +146,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 self.send_header('Content-Encoding', 'gzip')
             if cache != 'no-store':
                 self.send_header('ETag', etag)
-            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' https://api.fleetyards.net https://storage.fltyrd.net; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' https://theconcretefoundry.com https://api.fleetyards.net https://storage.fltyrd.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
             self.end_headers()
             try:
                 self.wfile.write(body)
@@ -155,7 +166,22 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
             elif url.path in {"/api/options", "/options.json"}:
                 with state_lock:
                     self.reply(200, options_payload(catalogue, state['market'], state['equipment'],
-                        descriptor(catalogue, state['market'], state['equipment'], data_folder), updates=state['updates']))
+                        descriptor(catalogue, state['market'], state['equipment'], data_folder),
+                        updates=state['updates'], preview=preview))
+            elif url.path == '/stock.json':
+                self.send_body(200, stock_document(catalogue, state['market']), 'application/json; charset=utf-8', 'no-cache')
+            elif url.path == '/api/stock-detail':
+                try:
+                    params = parse_qs(url.query)
+                    generation = stock_generation(catalogue)
+                    if params.get('generation') != [generation]:
+                        raise ValueError('Stock details need the same snapshot and model. Search again to update the shortlist.')
+                    ship = catalogue.ship(params.get('ship', [''])[0])
+                    detail = build_ship(catalogue, ship, state['market'], state['equipment'], recipes=())
+                    detail.update(ship=ship['ClassName'], generation=generation)
+                    self.reply(200, detail)
+                except (ValueError, KeyError) as exc:
+                    self.reply(400, {'error': str(exc)})
             elif re.fullmatch(r'/precomputed/[0-9a-f]{64}/(?:index|ranking|[0-9a-f]{64})\.json', url.path):
                 path = Path(data_folder) / url.path[1:]
                 if path.is_file():
@@ -167,17 +193,20 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 try:
                     ship = catalogue.ship(parse_qs(url.query).get("ship", [""])[0])
                     mounts = json.loads(parse_qs(url.query).get('mounts', ['{}'])[0])
-                    self.reply(200, components(catalogue, ship, mounts))
+                    self.reply(200, components(catalogue, ship, mounts, json.loads(parse_qs(url.query).get('fight_ports',['null'])[0])))
                 except (ValueError, KeyError, TypeError, AttributeError) as exc:
                     self.reply(400, {"error": str(exc)})
             elif url.path.startswith("/api/jobs/"):
                 with state_lock:
                     job = state["jobs"].get(url.path.rsplit("/", 1)[-1])
                     self.reply(200 if job else 404, job or {"error": "Search not found"})
-            elif url.path in {"/", "/app.js", "/ranking.js", "/ship-ui.js", "/editor.js", "/priorities.js", "/library.js", "/saved.js", "/style.css"}:
+            elif url.path in {"/", "/app.js", "/ranking.js", "/session.js", "/ship-ui.js", "/editor.js", "/priorities.js", "/library.js", "/saved.js", "/style.css"}:
                 name = "index.html" if url.path == "/" else url.path[1:]
                 types = {"html": "text/html", "js": "text/javascript", "css": "text/css"}
                 self.send_body(200, (STATIC / name).read_bytes(), types[name.rsplit(".", 1)[-1]] + "; charset=utf-8", 'no-cache')
+            elif re.fullmatch(r'/brand/[a-z0-9-]+\.(?:webp|png|ico)', url.path) and (STATIC / url.path[1:]).is_file():
+                types = {'webp': 'image/webp', 'png': 'image/png', 'ico': 'image/x-icon'}
+                self.send_body(200, (STATIC / url.path[1:]).read_bytes(), types[url.path.rsplit('.', 1)[-1]], 'public, max-age=86400')
             else:
                 self.reply(404, {"error": "Unknown endpoint"})
 
@@ -214,6 +243,9 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 if self.path in {'/api/recalculate', '/api/replay', '/api/compare'}:
                     result = compare_loadouts(catalogue, body) if self.path == '/api/compare' else replay(catalogue, body, recalculate=self.path == '/api/recalculate')
                     if self.path != '/api/compare':
+                        if body.get('combat'):
+                            from .fight_loadouts import score_build
+                            result['combat_outcome'] = score_build(catalogue, state['equipment'], result, body['combat'])
                         annotate_equipment(result, catalogue, state['equipment'])
                     self.reply(200, result)
                     return
@@ -232,8 +264,19 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     return
                 ship = catalogue.ship(body["ship"])
                 if self.path == "/api/evaluate":
-                    result = ShipModel(catalogue, ship, body.get("mounts", {})).evaluate(body.get("swaps"), pips=body.get("pips"),
-                        profile=body.get("profile", "damage"), duration=body.get("duration", 120))
+                    if body.get('combat'):
+                        from .fight_loadouts import configured_context, evaluate_fit, fighting_stations, scenario
+                        conditions = scenario(body['combat'])
+                        model = ShipModel(catalogue, ship, body.get('mounts', {}))
+                        ctx = configured_context(catalogue, state['equipment'], model)
+                        model = fighting_stations(model, ctx[0], conditions['gunners'], body.get('swaps') or {})
+                    else:
+                        model = ShipModel(catalogue, ship, body.get('mounts', {}), fight_ports=body.get('fight_ports'))
+                    result = model.evaluate(body.get("swaps"), pips=body.get("pips"),
+                        profile=body.get("profile", "damage"), duration=body.get("duration", 120),
+                        full_flight_power=body.get('full_flight_power', False))
+                    if body.get('combat'):
+                        result['combat_outcome'] = evaluate_fit(catalogue, result, conditions, ctx)
                     annotate_equipment(result, catalogue, state["equipment"])
                 else:
                     request = Search(**body.get("search", {}))
@@ -254,8 +297,9 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
     return Handler
 
 
-def serve(catalogue, port=8765, data_folder=DEFAULT_DATA):
-    with ThreadingHTTPServer(("127.0.0.1", port), handler(catalogue, read_market(data_folder), data_folder, automatic_updates=True)) as server:
+def serve(catalogue, port=8765, data_folder=DEFAULT_DATA, *, preview=False):
+    with ThreadingHTTPServer(("127.0.0.1", port), handler(catalogue, read_market(data_folder), data_folder,
+            automatic_updates=not preview, preview=preview)) as server:
         print(f"CitizenSolver: http://127.0.0.1:{server.server_port} (Ctrl+C to stop)", flush=True)
         try:
             server.serve_forever()

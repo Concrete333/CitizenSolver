@@ -1,0 +1,761 @@
+{
+ "about": "Hand-kept ship facts that the game data does not hold: what fits inside, how cargo goes in, hangar size, what a ship gives up, which ships players weigh against each other, how players rate it in a fight, and corrections to the game files. Every fact names its sources and the date of the newest one. Ship keys are the game's class names. Started from plans/research-ship-facts-2026-11-19.json; re-check a fact when the game patch changes.",
+ "updated": "2026-11-21",
+ "live_patch": "4.10.3",
+ "medical_beds": {
+  "sizes": {
+   "small": {"tier": "T3", "reach_km": 50, "returns_per_refill": 2},
+   "medium": {"tier": "T2", "reach_km": 8000, "returns_per_refill": 4},
+   "large": {"tier": "T1", "reach_km": 750000000, "returns_per_refill": 6}
+  },
+  "sources": ["S38"],
+  "date": "2026-11-19"
+ },
+ "ships": {
+  "ORIG_350r": {
+   "fits_inside": [{"what":"a Greycat ROC","kind":"vehicle","fits":false,"sources":["hull_fit"],"date":"2026-11-20"},{"what":"a Mirai Fury","kind":"ship","fits":false,"sources":["hull_fit"],"date":"2026-11-20"}]
+  },
+  "RSI_Constellation_Aquila_GS": {
+   "fits_inside": [{"what": "an Ursa rover", "kind": "vehicle", "sources": ["aquila"], "date": "2026-11-20"}]
+  },
+  "RSI_Zeus_ES": {
+   "fits_inside": [{"what": "a Drake Mule", "kind": "vehicle", "sources": ["hull_fit"], "date": "2026-11-20"}]
+  },
+  "ANVL_Valkyrie": {
+   "fits_inside": [{"what": "a Drake Mule", "kind": "vehicle", "sources": ["hull_fit"], "date": "2026-11-20"}]
+  },
+  "ORIG_400i": {
+   "crew_guns": {"seats": {"hardpoint_remote_turret_top": "hardpoint_seat_copilot_right", "hardpoint_remote_turret_bottom": "hardpoint_seat_copilot_left"}, "text": "The pilot fires two forward guns. The right copilot controls the top turret and the left copilot controls the bottom turret.", "sources": ["S111"], "date": "2026-11-21"},
+   "fits_inside": [{"what": "an Origin X1", "kind": "vehicle", "sources": ["x1_bay"], "date": "2026-11-20"}]
+  },
+  "MISC_Freelancer_MAX": {
+   "fits_inside": [{"what": "an Ursa rover", "kind": "vehicle", "sources": ["max_test"], "date": "2026-11-20"}, {"what": "a Mirai Fury", "kind": "ship", "sources": ["max_test"], "date": "2026-11-20"}]
+  },
+  "CNOU_Nomad": {
+   "fits_inside": [{"what": "a Greycat ROC", "kind": "vehicle", "sources": ["roc_test"], "date": "2026-11-20"}]
+  },
+  "AEGS_Avenger_Titan": {
+   "name": "Aegis Avenger Titan",
+   "fits_inside": [
+    {"what": "a small ground vehicle", "kind": "vehicle", "sources": ["S37"], "date": "2026-09-21"}
+   ],
+   "fight": [
+    {"fight": "small", "verdict": "fair", "text": "Fine for low-risk bounties, valued more for doing a bit of everything.", "sources": ["S37", "S62", "S64"], "date": "2026-10-23"}
+   ]
+  },
+  "DRAK_Cutter": {
+   "name": "Drake Cutter",
+   "fits_inside": [
+    {"what": "a small ground vehicle", "kind": "vehicle", "sources": ["S37"], "date": "2026-09-21"}
+   ]
+  },
+  "MISC_Reliant": {
+   "name": "MISC Reliant Kore",
+   "loading": {"text": "It has a big ramp, with no doors or ladders inside", "sources": ["S6"], "date": "2026-02-05"}
+  },
+  "DRAK_Clipper": {
+   "name": "Drake Clipper",
+   "fits_inside": [
+    {"what": "a Pulse hoverbike", "kind": "vehicle", "sources": ["S14"], "date": "2026-04-15"}
+   ],
+   "gives_up": [
+    {"text": "It is slow and fragile.", "sources": ["S14"], "date": "2026-04-15"}
+   ]
+  },
+  "DRAK_Golem": {
+   "name": "Drake Golem",
+   "gives_up": [
+    {"text": "Many rocks are too big for its laser to crack.", "sources": ["S8", "S9"], "date": "2026-10-15"}
+   ],
+   "compare": [
+    {"ship": "MISC_Prospector", "sources": ["S8", "S9"], "date": "2026-10-15"},
+    {"ship": "ARGO_MOLE", "why": "bigger rocks, best with friends on its three lasers", "sources": ["S8", "S9"], "date": "2026-10-15"}
+   ]
+  },
+  "MISC_Prospector": {
+   "name": "MISC Prospector",
+   "gives_up": [
+    {"text": "Many rocks are too big for its laser to crack.", "sources": ["S8", "S9"], "date": "2026-10-15"}
+   ],
+   "compare": [
+    {"ship": "DRAK_Golem", "sources": ["S8", "S9"], "date": "2026-10-15"},
+    {"ship": "ARGO_MOLE", "why": "bigger rocks, best with friends on its three lasers", "sources": ["S8", "S9"], "date": "2026-10-15"}
+   ]
+  },
+  "ARGO_MOLE": {
+   "name": "Argo MOLE",
+   "gives_up": [
+    {"text": "Alone, you climb down to a laser seat and back up to move the ship.", "when": "alone", "sources": ["S8"], "date": "2026-04-12"}
+   ],
+   "compare": [
+    {"ship": "MISC_Prospector", "sources": ["S8", "S9"], "date": "2026-10-15"},
+    {"ship": "DRAK_Golem", "sources": ["S8", "S9"], "date": "2026-10-15"}
+   ]
+  },
+  "RSI_Salvation": {
+   "name": "RSI Salvation",
+   "loading": {"text": "It turns scrap into crates and moves them to its hold while you stay seated", "sources": ["S45"], "date": "2026-11-19"},
+   "compare": [
+    {"ship": "DRAK_Vulture", "why": "faster salvage", "sources": ["S27", "S45"], "date": "2026-11-19"},
+    {"ship": "MISC_Fortune", "sources": ["S27", "S45"], "date": "2026-11-19"}
+   ]
+  },
+  "DRAK_Vulture": {
+   "name": "Drake Vulture",
+   "loading": {"text": "You leave the seat to stack the boxes", "sources": ["S27"], "date": "2026-11-04"},
+   "compare": [
+    {"ship": "MISC_Fortune", "why": "staying in your seat while the boxes move themselves", "sources": ["S27"], "date": "2026-11-04"},
+    {"ship": "RSI_Salvation", "sources": ["S27", "S45"], "date": "2026-11-19"}
+   ]
+  },
+  "MISC_Fortune": {
+   "name": "MISC Fortune",
+   "loading": {"text": "It moves its own boxes to outside racks while you stay seated", "sources": ["S27"], "date": "2026-11-04"},
+   "gives_up": [
+    {"text": "It has one beam, so it works slower than a Vulture.", "sources": ["S27"], "date": "2026-11-04"}
+   ],
+   "compare": [
+    {"ship": "DRAK_Vulture", "why": "faster salvage", "sources": ["S27"], "date": "2026-11-04"},
+    {"ship": "RSI_Salvation", "sources": ["S27", "S45"], "date": "2026-11-19"}
+   ]
+  },
+  "AEGS_Reclaimer": {
+   "name": "Aegis Reclaimer",
+   "gives_up": [
+    {"text": "Alone, you run between the bridge, the salvage seats and the hold.", "when": "alone", "sources": ["S10"], "date": "2026-02-02"}
+   ]
+  },
+  "DRAK_Cutlass_Black": {
+   "fits_inside": [{"what": "a Greycat ROC", "kind": "vehicle", "sources": ["roc_test"], "date": "2026-11-20"}],
+   "name": "Drake Cutlass Black",
+   "compare": [
+    {"ship": "RSI_Constellation_Andromeda_GS", "sources": ["S2", "S4", "S36"], "date": "2026-11-17"},
+    {"ship": "CRUS_Spirit_C1", "why": "big crates that go in and out with ease", "sources": ["S19"], "date": "2025-12-25"},
+    {"ship": "RSI_Zeus_CL", "why": "the most room and the best interior", "sources": ["S19"], "date": "2025-12-25"}
+   ],
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "A gunship with cargo space, not a pure fighter.", "sources": ["S65"], "date": "2026-09-28"},
+    {"fight": "small", "verdict": "fair", "text": "Handles low-risk bounties and switches to hauling between fights.", "sources": ["S36", "S62", "S65"], "date": "2026-10-24"},
+    {"fight": "big", "verdict": "poor", "text": "Its size 3 guns do little to armored ships.", "sources": ["S1", "S50"], "date": "2026-11-18"}
+   ]
+  },
+  "RSI_Zeus_CL": {
+   "name": "RSI Zeus Mk II CL",
+   "loading": {"text": "About 84 SCU goes in and out by hand with ease, and station loading fills the rest", "sources": ["S19"], "date": "2025-12-25"},
+   "compare": [
+    {"ship": "CRUS_Spirit_C1", "why": "big crates that go in and out with ease", "sources": ["S19"], "date": "2025-12-25"},
+    {"ship": "DRAK_Cutlass_Black", "why": "a fight on the way", "sources": ["S19"], "date": "2025-12-25"}
+   ]
+  },
+  "CRUS_Spirit_C1": {
+   "name": "Crusader C1 Spirit",
+   "loading": {"text": "Big 32 SCU crates go in and out with ease", "sources": ["S19"], "date": "2025-12-25"},
+   "compare": [
+    {"ship": "RSI_Zeus_CL", "why": "the most room and the best interior", "sources": ["S19"], "date": "2025-12-25"},
+    {"ship": "DRAK_Cutlass_Black", "why": "a fight on the way", "sources": ["S19"], "date": "2025-12-25"},
+    {"ship": "RSI_Hermes", "why": "a lot of cargo and a tractor beam on rails", "sources": ["S15"], "date": "2026-01-30"}
+   ]
+  },
+  "MISC_Freelancer": {
+   "name": "MISC Freelancer",
+   "loading": {"text": "Its hold is awkward: the front is out of reach once the back is loaded", "sources": ["S19"], "date": "2025-12-25"},
+   "gives_up": [
+    {"text": "It is slow.", "sources": ["S19"], "date": "2025-12-25"}
+   ]
+  },
+  "RSI_Hermes": {
+   "name": "RSI Hermes",
+   "loading": {"text": "A tractor beam runs on rails in its tall hold, behind a narrow door", "sources": ["S15"], "date": "2026-01-30"},
+   "gives_up": [
+    {"text": "Its narrow door won't take a rover.", "sources": ["S15"], "date": "2026-01-30"}
+   ],
+   "hangar": {"size": "Large", "sources": ["S7", "S15", "S31"], "date": "2026-11-15"},
+   "compare": [
+    {"ship": "CRUS_Spirit_C1", "why": "big crates that go in and out with ease", "sources": ["S15", "S19"], "date": "2026-01-30"}
+   ]
+  },
+  "ESPR_Prowler_Utility": {
+   "name": "Esperia Prowler Utility",
+   "loading": {"text": "It has a tractor beam and an easy cargo floor", "sources": ["S47"], "date": "2026-08-29"}
+  },
+  "AEGS_Gladius": {
+   "name": "Aegis Gladius",
+   "compare": [
+    {"ship": "ORIG_m80", "why": "a step up once you can fight", "sources": ["S1", "S36"], "date": "2026-11-18"},
+    {"ship": "ANVL_Hornet_F7A_Mk2", "why": "a step up once you can fight", "sources": ["S1", "S36"], "date": "2026-11-18"}
+   ],
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "The usual first dogfighter: quick to turn, easy to handle, with three guns and two shields.", "sources": ["S60", "S63", "S65"], "date": "2026-10-11"},
+    {"fight": "small", "verdict": "good", "text": "A strong pick for low-risk bounties.", "sources": ["S62"], "date": "2026-10-23"},
+    {"fight": "big", "verdict": "poor", "text": "Its three size 3 guns do little to armored ships.", "sources": ["S1", "S50"], "date": "2026-11-18"}
+   ]
+  },
+  "ORIG_m80": {
+   "name": "Origin M80",
+   "compare": [
+    {"ship": "AEGS_Gladius", "why": "a ship to learn on", "sources": ["S1", "S36"], "date": "2026-11-18"}
+   ],
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "Fast enough to choose its fights, with four big guns and strong shields; its hull is thin once the shields drop.", "sources": ["S1", "S74", "S101"], "date": "2026-11-18"},
+    {"fight": "small", "verdict": "good", "text": "Kills small ships quickly and leaves when it wants to.", "sources": ["S1"], "date": "2026-11-18"},
+    {"fight": "big", "verdict": "good", "text": "Its four gun mounts take cannons that get through the heaviest armor.", "sources": ["S1", "S50"], "date": "2026-11-18"}
+   ],
+   "size_m": {"length": 32, "width": 17.3, "height": 3.5, "sources": ["S50", "S93"], "date": "2026-11-13"}
+  },
+  "ANVL_Hornet_F7A_Mk2": {
+   "name": "Anvil F7A Hornet Mk II",
+   "compare": [
+    {"ship": "AEGS_Gladius", "why": "a ship to learn on", "sources": ["S1", "S36"], "date": "2026-11-18"}
+   ],
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "Few pilots can beat a well-flown one in a duel.", "sources": ["S1", "S60", "S101"], "date": "2026-11-18"},
+    {"fight": "small", "verdict": "good", "text": "Kills small fighters fast.", "sources": ["S1"], "date": "2026-11-18"},
+    {"fight": "big", "verdict": "good", "text": "Its size 4 mounts take cannons that hurt the largest ships.", "sources": ["S1", "S50"], "date": "2026-11-18"}
+   ]
+  },
+  "RSI_Constellation_Andromeda_GS": {
+   "name": "RSI Constellation Mk IV Andromeda",
+   "hangar": {"size": "Medium", "sources": ["S4", "S6", "S36"], "date": "2026-11-14"},
+   "compare": [
+    {"ship": "DRAK_Cutlass_Black", "sources": ["S2", "S4", "S36"], "date": "2026-11-17"}
+   ],
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Slow to bring its nose round, so do not fly it as a dogfighter.", "sources": ["S62", "S78"], "date": "2026-11-13"},
+    {"fight": "small", "verdict": "good", "text": "Four size 5 pilot guns, missiles and strong shields for bounty contracts.", "sources": ["S36", "S62"], "date": "2026-10-24"},
+    {"fight": "big", "verdict": "good", "text": "A pick for high-risk bounties on your own, against larger targets.", "sources": ["S50", "S62"], "date": "2026-10-23"}
+   ]
+  },
+  "RSI_Constellation_Taurus_GS": {
+   "name": "RSI Constellation Mk IV Taurus",
+   "fits_inside": [
+    {"what": "an Ursa rover", "kind": "vehicle", "sources": ["S1", "S4", "S15", "S36"], "date": "2026-11-18"},
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "medivac": true, "sources": ["S1", "S4", "S15", "S36"], "date": "2026-11-18"}
+   ],
+   "loading": {"text": "Cargo can be reached from four sides", "sources": ["S1", "S4", "S15", "S36"], "date": "2026-11-18"},
+   "hangar": {"size": "Medium", "sources": ["S1", "S4", "S15", "S36"], "date": "2026-11-18"},
+   "fight": [
+    {"fight": "small", "verdict": "good", "text": "One of the all-rounders players use for combat contracts alone.", "sources": ["S1"], "date": "2026-11-18"}
+   ]
+  },
+  "RSI_Constellation_Mk5_Centaurus": {
+   "name": "RSI Constellation Mk V Centaurus",
+   "fits_inside": [
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "where": "on its cargo lift", "medivac": true, "sources": ["S2", "S4"], "date": "2026-11-17"},
+    {"what": "two Ursa rovers", "kind": "vehicle", "where": "on its cargo lift", "sources": ["S2", "S4"], "date": "2026-11-17"},
+    {"what": "up to four Pitbull fighters", "kind": "ship", "sources": ["S3"], "date": "2026-11-13"}
+   ],
+   "gives_up": [
+    {"text": "It has no medical bed, so a medical rover takes cargo floor.", "when": "ground", "sources": ["S2"], "date": "2026-11-17"}
+   ],
+   "hangar": {"size": "Large", "sources": ["S1", "S2", "S3", "S4", "S17", "S36", "S41"], "date": "2026-11-18"},
+   "compare": [
+    {"ship": "MISC_Starlancer_TAC", "sources": ["S2"], "date": "2026-11-17"}
+   ],
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "An M80 or a Hornet tears it apart in seconds.", "sources": ["S75"], "date": "2026-11-04"},
+    {"fight": "small", "verdict": "good", "text": "One of the all-rounders players use for combat contracts alone.", "sources": ["S1"], "date": "2026-11-18"}
+   ],
+   "crew_guns": {"needs_gunner": ["hardpoint_turret_upper", "hardpoint_turret_lower"], "text": "The pilot fires the four size 5 guns; the two turrets need people.", "sources": ["S79"], "date": "2026-11-13"},
+   "armor_threshold": {"ballistic": 390, "laser": 330, "sources": ["S57"], "date": "2026-11-12"}
+  },
+  "DRAK_Corsair": {
+   "name": "Drake Corsair",
+   "fits_inside": [
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "medivac": true, "sources": ["S14"], "date": "2026-04-15"}
+   ],
+   "loading": {"text": "Its wide cargo floor is easy to load", "sources": ["S1", "S6", "S14", "S16", "S24", "S36"], "date": "2026-11-18"},
+   "gives_up": [
+    {"text": "Alone, it struggles to bring its guns onto small, fast ships.", "when": "alone", "sources": ["S1", "S6", "S14", "S16", "S24", "S36"], "date": "2026-11-18"}
+   ],
+   "compare": [
+    {"ship": "ANVL_Asgard", "why": "a rover and a lot of cargo, with lighter guns", "sources": ["S16", "S24"], "date": "2026-11-17"}
+   ],
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Turns badly and has a thin hull, so fighters get around it.", "sources": ["S80"], "date": "2026-11-10"},
+    {"fight": "small", "verdict": "good", "text": "Six pilot guns clear any contract; one player now takes it on every mission.", "sources": ["S1", "S58"], "date": "2026-11-18"},
+    {"fight": "big", "verdict": "good", "text": "Its six cannons get through the heaviest armor.", "sources": ["S50", "S58", "S100"], "date": "2026-10-24"}
+   ],
+   "crew_guns": {"seats": {"hardpoint_manned_turret_left": "hardpoint_manned_turret_left", "hardpoint_manned_turret_right": "hardpoint_manned_turret_right", "hardpoint_tail_turret": "hardpoint_co_pilot_seat"}, "pilot_handoff": {"hardpoint_chin_weapon_left": "hardpoint_co_pilot_seat", "hardpoint_chin_weapon_right": "hardpoint_co_pilot_seat"}, "text": "The pilot fires six forward guns with the copilot seat empty. The copilot takes control of the chin guns and can operate the tail turret. Each side turret has its own gunner.", "sources": ["S80", "S110"], "date": "2026-11-21"}
+  },
+  "ANVL_Asgard": {
+   "name": "Anvil Asgard",
+   "fits_inside": [
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "medivac": true, "sources": ["S20"], "date": "2026-11-16"}
+   ],
+   "compare": [
+    {"ship": "DRAK_Corsair", "why": "the most pilot firepower for the money", "sources": ["S16", "S24"], "date": "2026-11-17"}
+   ],
+   "fight": [
+    {"fight": "small", "verdict": "good", "text": "One of the all-rounders players use for combat contracts alone.", "sources": ["S1"], "date": "2026-11-18"}
+   ]
+  },
+  "MISC_Starlancer_TAC": {
+   "name": "MISC Starlancer TAC",
+   "fits_inside": [
+    {"what": "a ground vehicle", "kind": "vehicle", "where": "in its garage", "sources": ["S2"], "date": "2026-11-17"},
+    {"what": "a small fighter", "kind": "ship", "where": "in its hangar", "sources": ["S2"], "date": "2026-11-17"}
+   ],
+   "gives_up": [
+    {"text": "It is slow, most of all when leaving a planet.", "sources": ["S2"], "date": "2026-11-17"}
+   ],
+   "compare": [
+    {"ship": "RSI_Constellation_Mk5_Centaurus", "sources": ["S2"], "date": "2026-11-17"}
+   ]
+  },
+  "RSI_Perseus": {
+   "name": "RSI Perseus",
+   "fits_inside": [
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "medivac": true, "sources": ["S5"], "date": "2026-07-21"},
+    {"what": "an 8 SCU storage box", "kind": "other", "sources": ["S5"], "date": "2026-07-21"}
+   ],
+   "compare": [
+    {"ship": "RSI_Polaris", "why": "a base on nights alone", "sources": ["S1", "S3"], "date": "2026-11-18"}
+   ],
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Not suited to chasing small, agile ships.", "sources": ["S64"], "date": "2026-09-19"},
+    {"fight": "big", "verdict": "good", "text": "The ship players pick to kill large ships.", "sources": ["S1", "S64"], "date": "2026-11-18"}
+   ]
+  },
+  "RSI_Polaris": {
+   "name": "RSI Polaris",
+   "fits_inside": [
+    {"what": "ground vehicles", "kind": "vehicle", "where": "in the hold", "sources": ["S3"], "date": "2026-11-13"},
+    {"what": "a Meteor and three Pitbull fighters", "kind": "ship", "where": "in its hangar", "sources": ["S3"], "date": "2026-11-13"}
+   ],
+   "loading": {"text": "It has a tractor beam in the hold, but carrying cargo up its long ramps by hand is slow", "sources": ["S3"], "date": "2026-11-13"},
+   "gives_up": [
+    {"text": "You can't open its hangar door from the small ship.", "when": "ship", "sources": ["S12"], "date": "2026-06-24"}
+   ],
+   "hangar": {"size": "Extra Large", "sources": ["S1", "S3", "S5", "S12", "S18"], "date": "2026-11-18"},
+   "compare": [
+    {"ship": "RSI_Perseus", "why": "guns that one gunner brings to life", "sources": ["S1", "S3", "S18"], "date": "2026-11-18"}
+   ],
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Ships this size get circled by fighters.", "sources": ["S79", "S96"], "date": "2026-11-13"},
+    {"fight": "big", "verdict": "fair", "text": "Its torpedoes are unreliable, so groups use it mostly as a tough ship that draws fire.", "sources": ["S1", "S86", "S88"], "date": "2026-11-18"}
+   ],
+   "armor_threshold": {"ballistic": 525, "laser": 460, "sources": ["S57"], "date": "2026-11-12"}
+  },
+  "ANVL_Carrack": {
+   "name": "Anvil Carrack",
+   "fits_inside": [
+    {"what": "a small fighter", "kind": "ship", "where": "in its hangar", "sources": ["S4", "S22", "S32", "S42"], "date": "2026-11-16"}
+   ],
+   "gives_up": [
+    {"text": "It has no lift to the ground.", "sources": ["S4", "S32", "S42"], "date": "2026-11-16"}
+   ]
+  },
+  "ORIG_600i": {
+   "name": "Origin 600i",
+   "gives_up": [
+    {"text": "Its cargo space is awkward to use.", "sources": ["S4"], "date": "2026-11-14"}
+   ]
+  },
+  "MISC_Hull_B": {
+   "name": "MISC Hull B",
+   "loading": {"text": "Its outside racks load by tractor beam, and it can land on a planet fully loaded", "sources": ["S1", "X2"], "date": "2026-11-18"}
+  },
+  "GAMA_Railen": {
+   "name": "Gatac Railen",
+   "loading": {"text": "It loads fast at planet outposts", "sources": ["S31", "S49"], "date": "2026-11-15"}
+  },
+  "DRAK_Ironclad": {
+   "name": "Drake Ironclad",
+   "gives_up": [
+    {"text": "Its huge hold is slow to fill and to sell.", "sources": ["S12"], "date": "2026-06-24"}
+   ]
+  },
+  "DRAK_Ironclad_Assault": {
+   "name": "Drake Ironclad Assault",
+   "fits_inside": [
+    {"what": "a spare ship", "kind": "ship", "sources": ["S5"], "date": "2026-07-21"}
+   ]
+  },
+  "CRUS_Starlifter_C2": {
+   "name": "Crusader C2 Hercules Starlifter",
+   "crew_guns": {"seats": {"hardpoint_remote_turret_bottom": "hardpoint_seat_copilot", "hardpoint_remote_turret_rear": "hardpoint_seat_copilot"}, "text": "The pilot fires two forward guns. One copilot controls the bottom and rear turrets.", "sources": ["S112"], "date": "2026-11-21"},
+   "fits_inside": [
+    {"what": "ground vehicles", "kind": "vehicle", "where": "in the hold", "sources": ["S26"], "date": "2026-11-15"}
+   ]
+  },
+  "AEGS_Avenger_Warlock": {
+   "name": "Aegis Avenger Warlock",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "Fast enough to chase and to leave.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "AEGS_Eclipse": {
+   "name": "Aegis Eclipse",
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "A torpedo carrier for large targets, not a duelling ship.", "sources": ["S60"], "date": "2026-10-11"},
+    {"fight": "big", "verdict": "fair", "text": "Its torpedoes hit hard when they land, and reports on how often they land disagree.", "sources": ["S40", "S60", "S86"], "date": "2026-11-12"}
+   ]
+  },
+  "AEGS_Hammerhead_GS": {
+   "name": "Aegis Hammerhead",
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Fighters hold a distance where its turret gunners cannot hit them.", "sources": ["S76", "S84", "S85"], "date": "2026-11-01"},
+    {"fight": "big", "verdict": "poor", "text": "Its stock guns are too small to hurt armored ships.", "sources": ["S50"], "date": "2026-10-09"}
+   ]
+  },
+  "AEGS_Idris_P": {
+   "name": "Aegis Idris-P",
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Ships this size get circled by fighters.", "sources": ["S79"], "date": "2026-11-13"},
+    {"fight": "big", "verdict": "good", "text": "Three players in one cleared the largest Vanduul contracts with the ship barely damaged.", "sources": ["S87"], "date": "2026-11-15"}
+   ]
+  },
+  "AEGS_Redeemer": {
+   "name": "Aegis Redeemer",
+   "crew_guns": {"shared_turrets": ["hardpoint_turret_remote_front"], "text": "The pilot fires the forward remote turret alone. A gunner can take over that turret.", "sources": ["S109"], "date": "2026-11-21"},
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Fighters stay out of its turrets' reach.", "sources": ["S76"], "date": "2026-09-25"}
+   ]
+  },
+  "AEGS_Retaliator": {
+   "name": "Aegis Retaliator",
+   "fight": [
+    {"fight": "big", "verdict": "fair", "text": "Its torpedoes hit hard when they land, and reports on how often they land disagree.", "sources": ["S40", "S60", "S86"], "date": "2026-11-12"}
+   ]
+  },
+  "AEGS_Sabre": {
+   "name": "Aegis Sabre",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "Hard to detect, but stealth does not win a long fight and its four size 3 guns are light.", "sources": ["S60", "S65", "S97"], "date": "2026-10-11"},
+    {"fight": "big", "verdict": "poor", "text": "Its size 3 guns do little to armored ships.", "sources": ["S1", "S50"], "date": "2026-11-18"}
+   ]
+  },
+  "AEGS_Sabre_Firebird": {
+   "name": "Aegis Sabre Firebird",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "Built around missiles, which other players shake off.", "sources": ["S60", "S61", "S89"], "date": "2026-10-12"}
+   ]
+  },
+  "AEGS_Sabre_Raven_EX": {
+   "name": "Aegis Sabre Raven EX",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "Players call it a good duelling ship.", "sources": ["S1"], "date": "2026-11-18"}
+   ]
+  },
+  "AEGS_Tiburon": {
+   "name": "Aegis Tiburon",
+   "fight": [
+    {"fight": "big", "verdict": "fair", "text": "Built to kill large ships, but players pass it over because its main laser is unreliable.", "sources": ["S1"], "date": "2026-11-18"}
+   ]
+  },
+  "AEGS_Vanguard": {
+   "name": "Aegis Vanguard Warden",
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Big and slow to turn, so fighters get behind it.", "sources": ["S60", "S73"], "date": "2026-11-15"},
+    {"fight": "small", "verdict": "good", "text": "Tough and forgiving in long fights against AI.", "sources": ["S62", "S65"], "date": "2026-10-23"},
+    {"fight": "big", "verdict": "fair", "text": "Its nose cannon gets through heavy armor; its four small guns do not.", "sources": ["S50", "S62"], "date": "2026-10-23"}
+   ]
+  },
+  "AEGS_Vanguard_Harbinger": {
+   "name": "Aegis Vanguard Harbinger",
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Big and slow to turn, so fighters get behind it.", "sources": ["S60", "S73"], "date": "2026-11-15"},
+    {"fight": "big", "verdict": "fair", "text": "Carries torpedoes and a nose cannon for larger targets.", "sources": ["S50", "S60"], "date": "2026-10-11"}
+   ]
+  },
+  "AEGS_Vanguard_Sentinel": {
+   "name": "Aegis Vanguard Sentinel",
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Big and slow to turn, so fighters get behind it.", "sources": ["S60", "S73"], "date": "2026-11-15"}
+   ]
+  },
+  "ANVL_Arrow": {
+   "name": "Anvil Arrow",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "Out-turns almost everything and is tiny; its single shield leaves no room for mistakes.", "sources": ["S1", "S60", "S65", "S70"], "date": "2026-11-18"},
+    {"fight": "big", "verdict": "poor", "text": "Its small guns do little to armored ships.", "sources": ["S1", "S50"], "date": "2026-11-18"}
+   ]
+  },
+  "ANVL_Hawk": {
+   "name": "Anvil Hawk",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "Useful in a fight, with broader compromises than the dedicated fighters.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "ANVL_Hornet_F7CM": {
+   "name": "Anvil F7C-M Super Hornet Mk I",
+   "crew_guns": {"shared_turrets": ["hardpoint_gun_center"], "text": "The pilot fires the top turret alone. The rear seat can take over its two guns.", "sources": ["S108"], "date": "2026-11-21"},
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "An older Super Hornet that the Mk II has overtaken.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "ANVL_Hornet_F7CM_Mk2": {
+   "name": "Anvil F7C-M Super Hornet Mk II",
+   "crew_guns": {"shared_turrets": ["hardpoint_weapon_center"], "text": "The pilot fires all six stock guns alone. The second seat can take over the two guns in the top turret.", "date": "2026-11-21", "sources": ["S104", "S105"]},
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "A top medium fighter with six pilot guns.", "sources": ["S1", "S60", "S65"], "date": "2026-11-18"}
+   ]
+  },
+  "ANVL_Hornet_F7CS_Mk2": {
+   "name": "Anvil F7C-S Hornet Ghost Mk II",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "A stealth Hornet with narrower strengths than its sisters.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "ANVL_Hornet_F7C_Mk2": {
+   "name": "Anvil F7C Hornet Mk II",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "More firepower than a light fighter in a ship that is still easy to handle.", "sources": ["S60", "S63", "S64"], "date": "2026-10-11"}
+   ]
+  },
+  "ANVL_Hurricane": {
+   "name": "Anvil Hurricane",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "Strong with a gunner; alone you fire two of its six guns.", "sources": ["S60", "S63", "S64"], "date": "2026-10-11"}
+   ]
+  },
+  "ANVL_Lightning_F8C": {
+   "name": "Anvil F8C Lightning",
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Eight small guns on a slow ship; players call it the weakest heavy fighter.", "sources": ["S67", "S68", "S73"], "date": "2026-11-20"},
+    {"fight": "big", "verdict": "poor", "text": "Its small guns cannot hurt larger ships.", "sources": ["S50", "S68"], "date": "2026-11-14"}
+   ]
+  },
+  "RSI_Galaxy": {
+   "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107"], "date": "2026-11-21"}
+  },
+  "RSI_Galaxy_TEMP_Cargo": {
+   "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107"], "date": "2026-11-21"}
+  },
+  "RSI_Galaxy_TEMP_Medical": {
+   "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107"], "date": "2026-11-21"}
+  },
+  "ANVL_Paladin": {
+   "name": "Anvil Paladin",
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Slow to speed up, and it turns like a large ship.", "sources": ["S81"], "date": "2026-11-02"}
+   ],
+   "crew_guns": {"shared_turrets": ["hardpoint_remoteturret_left", "hardpoint_remoteturret_right"], "text": "The pilot fires the four side guns alone. Gunners can take over either side turret. The four size 5 guns need their own gunner.", "sources": ["S50", "S81", "S103", "S106"], "date": "2026-11-21"}
+  },
+  "CNOU_Mustang_Alpha": {
+   "name": "C.O. Mustang Alpha",
+   "fight": [
+    {"fight": "small", "verdict": "fair", "text": "A starter that leans towards fighting; fine for the easiest bounties.", "sources": ["S37"], "date": "2026-09-21"}
+   ]
+  },
+  "CNOU_Mustang_Delta": {
+   "name": "C.O. Mustang Delta",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "Useful in a fight, with broader compromises than the dedicated fighters.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "CRUS_Starfighter_Inferno": {
+   "name": "Crusader Ares Star Fighter Inferno",
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Its fixed gun sits on a ship too slow to follow a fighter.", "sources": ["S50", "S73", "S94"], "date": "2026-11-15"},
+    {"fight": "big", "verdict": "fair", "text": "Since August its gun gets through heavy armor again, by a narrow margin.", "sources": ["S50", "S55", "S57"], "date": "2026-11-12"}
+   ]
+  },
+  "CRUS_Starfighter_Ion": {
+   "name": "Crusader Ares Star Fighter Ion",
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Its one big gun fires less than once a second, so small fighters step out of the way.", "sources": ["S50", "S61", "S73"], "date": "2026-11-15"},
+    {"fight": "small", "verdict": "fair", "text": "Its big gun lands on AI pilots that fly straight at you, but a pack gets around a ship this slow to turn.", "sources": ["S60", "S75", "S90"], "date": "2026-11-04"},
+    {"fight": "big", "verdict": "fair", "text": "The gun gets through heavy armor, but it must burn the whole shield down first, which takes one Ion minutes.", "sources": ["S50", "S58", "S88"], "date": "2026-11-02"}
+   ]
+  },
+  "DRAK_Buccaneer": {
+   "name": "Drake Buccaneer",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "Common in competitive flights: very fast with five guns, and it comes apart when hit.", "sources": ["S1", "S60", "S73"], "date": "2026-11-18"}
+   ]
+  },
+  "ESPR_Talon": {
+   "name": "Esperia Talon",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "A regular in competitive flights: it out-turns and sidesteps most ships and takes two hard-hitting size 4 guns.", "sources": ["S1", "S69", "S70", "S101"], "date": "2026-11-18"}
+   ]
+  },
+  "GLSN_Basher": {
+   "name": "Grey's Basher",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "Hits hard for its size, with defenses a good pilot can exploit.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "GLSN_Shiv": {
+   "name": "Grey's Shiv",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "A handy all-rounder, not a duelling ship.", "sources": ["S60"], "date": "2026-10-11"},
+    {"fight": "small", "verdict": "good", "text": "A common first combat ship that also carries cargo.", "sources": ["S1", "S60", "S100"], "date": "2026-11-18"}
+   ]
+  },
+  "KRIG_L21_Wolf": {
+   "name": "Kruger L-21 Wolf",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "Small, agile and hard-hitting against fighters; its guns run dry in long fights.", "sources": ["S1", "S60", "S70"], "date": "2026-11-18"},
+    {"fight": "big", "verdict": "poor", "text": "Its two built-in guns cannot hurt a Constellation or anything tougher.", "sources": ["S50"], "date": "2026-10-09"}
+   ]
+  },
+  "KRIG_L22_AlphaWolf": {
+   "name": "Kruger L-22 Alpha Wolf",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "The laser-armed Wolf: competitive, with trade-offs.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "KRIG_S65_Stingray": {
+   "name": "Kruger S-65 Stingray",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "A competitive medium fighter.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "MISC_Reliant_Tana": {
+   "name": "MISC Reliant Tana",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "Useful in a fight, with broader compromises than the dedicated fighters.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "MRAI_Guardian": {
+   "name": "Mirai Guardian",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "Heavy weapons and staying power; agile opponents exploit its handling.", "sources": ["S60"], "date": "2026-10-11"},
+    {"fight": "small", "verdict": "good", "text": "A first pick for heavier bounties alone.", "sources": ["S60"], "date": "2026-10-11"},
+    {"fight": "big", "verdict": "good", "text": "Its two size 5 guns get through heavy armor.", "sources": ["S50", "S60"], "date": "2026-10-11"}
+   ]
+  },
+  "MRAI_Guardian_MX": {
+   "name": "Mirai Guardian MX",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "A heavy brawler with four size 4 guns; agile fighters get around it.", "sources": ["S1", "S60", "S68"], "date": "2026-11-18"},
+    {"fight": "small", "verdict": "good", "text": "A favourite for bounties alone: big guns and strong shields.", "sources": ["S60", "S64", "S100"], "date": "2026-10-11"},
+    {"fight": "big", "verdict": "good", "text": "Its four size 4 mounts take cannons that hurt the largest ships.", "sources": ["S1", "S50", "S72"], "date": "2026-11-18"}
+   ]
+  },
+  "ORIG_125a": {
+   "name": "Origin 125a",
+   "fight": [
+    {"fight": "players", "verdict": "poor", "text": "Better for travel than for duels.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "RSI_Aurora_Mk2": {
+   "name": "RSI Aurora Mk II",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "Useful in a fight, with broader compromises than the dedicated fighters.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "RSI_Meteor": {
+   "name": "RSI Meteor",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "Fast and very hard-hitting in skilled hands; thin shields mean it dies quickly when caught.", "sources": ["S1", "S60", "S72", "S73"], "date": "2026-11-18"},
+    {"fight": "small", "verdict": "fair", "text": "Hits hard, but its thin shields punish mistakes when a contract sends a pack.", "sources": ["S72"], "date": "2026-08-27"},
+    {"fight": "big", "verdict": "good", "text": "Players bring it to kill crewed ships: its two size 5 cannons get through heavy armor.", "sources": ["S1", "S50"], "date": "2026-11-18"}
+   ]
+  },
+  "RSI_Scorpius": {
+   "name": "RSI Scorpius",
+   "fight": [
+    {"fight": "players", "verdict": "fair", "text": "Very fast, with half of its eight guns in a turret that needs a gunner; players disagree on how good it is.", "sources": ["S1", "S65", "S73"], "date": "2026-11-18"},
+    {"fight": "big", "verdict": "poor", "text": "Its size 3 guns do little to armored ships.", "sources": ["S1", "S50"], "date": "2026-11-18"}
+   ]
+  },
+  "VNCL_Blade": {
+   "name": "Esperia Blade",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "A competitive light fighter with trade-offs.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "XIAN_Scout": {
+   "name": "Aopoa Khartu-al",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "A competitive light fighter with trade-offs.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  },
+  "XNAA_SanTokYai": {
+   "name": "Aopoa San'tok.yāi",
+   "fight": [
+    {"fight": "players", "verdict": "good", "text": "A competitive medium fighter with specialised strengths.", "sources": ["S60"], "date": "2026-10-11"}
+   ]
+  }
+ },
+ "sources": {
+  "aquila": {"title": "RSI ship matrix, Constellation Aquila", "url": "https://robertsspaceindustries.com/en/ship-matrix", "date": "2026-11-20", "read_as": "Carrier and item evidence", "patch": "reviewed 2026-11-20"},
+  "hull_fit": {"title": "Vehicle fit measurements by carrier", "url": "https://citizen-starter-guide.com/what-fits-in-star-citizen-ships/", "date": "2026-11-20", "read_as": "Carrier and item evidence", "patch": "reviewed 2026-11-20"},
+  "x1_bay": {"title": "Origin 400i Q&A", "url": "https://robertsspaceindustries.com/comm-link/engineering/18354-Q-A-Origin-400i", "date": "2026-11-20", "read_as": "Carrier and item evidence", "patch": "reviewed 2026-11-20"},
+  "max_test": {"title": "Freelancer MAX carrying an Ursa and Fury", "url": "https://www.youtube.com/watch?v=21faKN0z0eU", "date": "2026-11-20", "read_as": "Carrier and item evidence", "patch": "reviewed 2026-11-20"},
+  "roc_test": {"title": "Pilot reports loading the ROC", "url": "https://www.reddit.com/r/starcitizen/comments/nhpd1s/", "date": "2026-11-20", "read_as": "Carrier and item evidence", "patch": "reviewed 2026-11-20"},
+  "S1": {"title": "Ships that actually see use", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/ships-that-actually-see-use", "read_as": "Spectrum thread", "date": "2026-11-18", "patch": "4.10.3"},
+  "S2": {"title": "Starlancer TAC vs Flavor of the Month MKV", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/starlancer-tac-vs-flavor-of-the-month-mkv", "read_as": "Spectrum thread", "date": "2026-11-17", "patch": "4.10.3"},
+  "X2": {"title": "Q&A: MISC Hull B", "url": "https://api.star-citizen.wiki/comm-links/21085", "read_as": "Official Q&A, wiki copy, excerpt", "date": null, "patch": null},
+  "S3": {"title": "Parseus vs Polaris for solo", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/parseus-vs-polaris-for-solo", "read_as": "Spectrum thread", "date": "2026-11-13", "patch": "4.10.3"},
+  "S4": {"title": "Mobile Home for Lone Wolf", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/mobile-home-for-lone-wolf", "read_as": "Spectrum thread", "date": "2026-11-14", "patch": "4.10.3"},
+  "S5": {"title": "Anyone Else Daily Drive the Perseus?", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/65300/thread/anyone-else-daily-drive-the-perseus", "read_as": "Spectrum thread", "date": "2026-07-21", "patch": "4.9"},
+  "S6": {"title": "What do you see as \"must have\" ships", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/what-do-you-see-as-must-have-ships", "read_as": "Spectrum thread", "date": "2026-02-05", "patch": "4.6"},
+  "S7": {"title": "Hauling is miserable", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/4/thread/hauling-is-miserable", "read_as": "Spectrum thread", "date": "2026-06-12", "patch": "4.8"},
+  "S8": {"title": "Solo mining in 4.7.1", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/solo-mining-in-4-7-1", "read_as": "Spectrum thread", "date": "2026-04-12", "patch": "4.7.1"},
+  "S9": {"title": "Mining Rework?", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/mining-rework-1", "read_as": "Spectrum thread", "date": "2026-10-15", "patch": "4.10.2"},
+  "S10": {"title": "The Reclaimer Paradox", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/4/thread/the-reclaimer-paradox-why-invest-millions-in-a-shi", "read_as": "Spectrum thread", "date": "2026-02-02", "patch": "4.6"},
+  "S12": {"title": "Carrier or not to carrier", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/carrier-or-not-to-carrier-do-you-use-a-carrier-now", "read_as": "Spectrum thread", "date": "2026-06-24", "patch": null},
+  "S14": {"title": "How are Clipper owners using this ship?", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/65294/thread/how-are-clipper-owners-using-this-ship", "read_as": "Spectrum thread", "date": "2026-04-15", "patch": null},
+  "S15": {"title": "Hermes is my new daily but...", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/hermes-is-my-new-daily-but", "read_as": "Spectrum thread", "date": "2026-01-30", "patch": null},
+  "S16": {"title": "Drake Corsair still worth?", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/drake-corsair-still-worth", "read_as": "Spectrum thread", "date": "2025-12-24", "patch": "4.5"},
+  "S17": {"title": "It's not a bad ship, but it's not a Constellation, it's a Solaris!", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/it-s-not-a-bad-ship-but-it-s-not-a-constellation-i", "read_as": "Spectrum thread", "date": "2026-10-10", "patch": "4.10.2"},
+  "S18": {"title": "Multicrew Update as of November 2026", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/4/thread/multicrew-update-as-of-november-2026", "read_as": "Spectrum thread", "date": "2026-11-01", "patch": "4.10.2"},
+  "S19": {"title": "Freelancer tuning to make the base ship competitive", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/65295/thread/freelancer-tuning-to-make-the-base-ship-competitiv", "read_as": "Spectrum thread", "date": "2025-12-25", "patch": "4.5"},
+  "S20": {"title": "Libby Loadout: Ships", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/65293/thread/libby-loadout-ships", "read_as": "Spectrum thread", "date": "2026-11-16", "patch": "4.10.3"},
+  "S22": {"title": "Solo players: keep fighting!", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/solo-players-keep-fighting", "read_as": "Spectrum thread", "date": "2026-01-23", "patch": null},
+  "S24": {"title": "Some love for the Asgard", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/61894/thread/some-love-for-the-asgard", "read_as": "Spectrum thread", "date": "2026-11-17", "patch": "4.10.3"},
+  "S26": {"title": "Is the Galaxy as awesome as it seems?", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/is-the-galaxy-as-awesome-as-it-seems", "read_as": "Spectrum thread", "date": "2026-11-15", "patch": "4.10.3"},
+  "S27": {"title": "What upside does the Fortune have?", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/what-upside-does-the-fortune-have", "read_as": "Spectrum thread", "date": "2026-11-04", "patch": "4.10.2"},
+  "S31": {"title": "They see me Hauling... 'Cause i'm riding an R.S.I Galaxy", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/they-see-me-hauling-they-hating-cause-i-m-riding-a", "read_as": "Spectrum thread", "date": "2026-11-15", "patch": "4.10.3"},
+  "S32": {"title": "Exploration Gameplay in 1.0: What Does the Carrack Really Need?", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/61894/thread/exploration-gameplay-in-1-0-what-does-the-carrack-", "read_as": "Spectrum thread", "date": "2026-11-16", "patch": "4.10.3"},
+  "S36": {"title": "Best solo ship, Alpha 4.10.2 (timesaver.gg)", "url": "https://timesaver.gg/blog/star-citizen-best-solo-ship-alpha-4-10-2", "read_as": "Article, quotes a Reddit thread of 23 Oct 2026", "date": "2026-10-24", "patch": "4.10.2"},
+  "S37": {"title": "Best starter ship, Alpha 4.10.1 (timesaver.gg)", "url": "https://timesaver.gg/blog/star-citizen-best-starter-ship-alpha-4-10-1", "read_as": "Article, quotes Reddit comments", "date": "2026-09-21", "patch": "4.10.1"},
+  "S38": {"title": "Medical beds (Star Citizen Wiki)", "url": "https://starcitizen.tools/Medical_beds", "read_as": "Wiki page", "date": "2026-11-19", "patch": "4.10.3"},
+  "S40": {"title": "Alpha 4.10.3 (Star Citizen Wiki)", "url": "https://starcitizen.tools/Star_Citizen_Alpha_4.10.3", "date": "2026-11-12", "read_as": "Wiki page"},
+  "S41": {"title": "Constellation Mk V Centaurus (Star Citizen Wiki)", "url": "https://starcitizen.tools/Constellation_Mk_V_Centaurus", "read_as": "Wiki page", "date": null, "patch": "4.10.2"},
+  "S42": {"title": "My 10 Favorite SOLO Ships in Star Citizen 4.10 RANKED!", "url": "https://www.youtube.com/watch?v=Jx1FaZvyFoY", "read_as": "Video page and top viewer comment", "date": "2026-09-07", "patch": "4.10"},
+  "S45": {"title": "Salvaging (Star Citizen Wiki)", "url": "https://starcitizen.tools/Salvaging", "read_as": "Wiki page", "date": "2026-11-19", "patch": null},
+  "S47": {"title": "My 10 Best Solo Ships for 4.10 Star Citizen", "url": "https://www.youtube.com/watch?v=IFA6Ty3XXDA", "read_as": "Video page and top viewer comment", "date": "2026-08-29", "patch": "4.10"},
+  "S49": {"title": "Star Citizen RSI Galaxy: Is It Really a Disappointment?", "url": "https://www.youtube.com/watch?v=-LViLYhgzPg", "read_as": "Video page and top viewer comment", "date": "2026-11-15", "patch": "4.10.3"},
+  "S50": {"title": "CitizenSolver data export, 4.10.2", "url": "../data/export-12913470/ships.json", "date": "2026-10-09", "read_as": "Game files", "firsthand": false},
+  "S55": {"title": "Alpha 4.10.0 patch notes (Star Citizen Wiki)", "url": "https://starcitizen.tools/Update:Star_Citizen_Alpha_4.10.0", "date": "2026-08-26", "read_as": "Wiki page"},
+  "S57": {"title": "4.10.3 data notes (MrKraken)", "url": "https://mrkraken.space/sc/4-10-3-patch-notes/", "date": "2026-11-12", "read_as": "Article on values changed in the files"},
+  "S58": {"title": "Alpha 4.10.2 test notes, wave 1", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/190048/thread/star-citizen-alpha-4-10-2-ptu-patch-notes-1", "date": "2026-10-24", "read_as": "Spectrum thread: the balance test and players' replies"},
+  "S60": {"title": "Ship tier list (ExpCarry)", "url": "https://expcarry.com/star-citizen-ship-tier-list", "date": "2026-10-11", "read_as": "Article by a boosting service; its tiers are editorial", "firsthand": false},
+  "S61": {"title": "PvP guide (ExpCarry)", "url": "https://expcarry.com/star-citizen-pvp-guide", "date": "2026-10-12", "read_as": "Article"},
+  "S62": {"title": "Best ships for missions (ExpCarry)", "url": "https://expcarry.com/star-citizen-best-ships-for-missions", "date": "2026-10-23", "read_as": "Article"},
+  "S63": {"title": "Best PvP ships (LTI Hangar)", "url": "https://www.ltihangar.com/blogs/star-citizen-ships-guide/best-pvp-ships-star-citizen", "date": "2026-10-07", "read_as": "Article"},
+  "S64": {"title": "Best combat ships (LTI Hangar)", "url": "https://www.ltihangar.com/blogs/star-citizen-ships-guide/best-combat-ships-star-citizen", "date": "2026-09-19", "read_as": "Article"},
+  "S65": {"title": "Best combat ship, Alpha 4.10.1 (timesaver.gg)", "url": "https://timesaver.gg/blog/star-citizen-best-combat-ship-alpha-4-10-1", "date": "2026-09-28", "read_as": "Article"},
+  "S67": {"title": "5.0 PTU feedback: ship balancing update 5", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/4/thread/5-0-ptu-feedback-ship-ttk-balancing-update-5", "date": "2026-11-20", "read_as": "Spectrum thread; players compare the test with the live game"},
+  "S68": {"title": "Many small guns on a heavy fighter, why?", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/many-small-guns-on-a-heavy-fighter-why", "date": "2026-11-14", "read_as": "Spectrum thread"},
+  "S69": {"title": "Fighter Combat Feedback: LIVE vs. TECH PREVIEW", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/fighter-combat-feedback-live-vs-tech-preview", "date": "2026-09-20", "read_as": "Spectrum thread"},
+  "S70": {"title": "Balance test, tech preview 3", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/190048/thread/ttk-tdd-balance-test-tech-preview-3", "date": "2026-09-24", "read_as": "Spectrum thread on a test build"},
+  "S72": {"title": "Meteor vs Guardian MX vs M80", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/meteor-vs-guardian-mx-vs-m80", "date": "2026-08-27", "read_as": "Spectrum thread"},
+  "S73": {"title": "CIG, please help me understand why we couldn't have the F8A", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/cig-please-help-me-understand-why-we-couldn-t-have", "date": "2026-11-15", "read_as": "Spectrum thread"},
+  "S74": {"title": "Getting jousted by a ballistic m80", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/getting-jousted-by-a-ballistic-m80-show-how-much-t", "date": "2026-09-17", "read_as": "Spectrum thread"},
+  "S75": {"title": "4.10.2 LIVE feedback: Constellation Mk V Centaurus", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/4/thread/4-10-2-live-feedback-rsi-centaurus", "date": "2026-11-04", "read_as": "Spectrum thread"},
+  "S76": {"title": "Ship Showdown 2956: the Perseus replies", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/1/thread/ship-showdown-2956-and-the-winner-is", "date": "2026-09-25", "read_as": "Spectrum thread"},
+  "S78": {"title": "Pilot-Controlled Weapons Make Sense for the Galaxy", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/pilot-controlled-weapons-make-sense-for-the-galaxy", "date": "2026-11-13", "read_as": "Spectrum thread"},
+  "S79": {"title": "Galaxy Guns Controversy", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/galaxy-guns-controversy", "date": "2026-11-13", "read_as": "Spectrum thread"},
+  "S80": {"title": "RSI Galaxy: Not a Corsair story?", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/rsi-galaxy-not-a-corsair-story", "date": "2026-11-10", "read_as": "Spectrum thread"},
+  "S81": {"title": "The Poor Paladin", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/the-poor-paladin", "date": "2026-11-02", "read_as": "Spectrum thread"},
+  "S84": {"title": "The TTK thing is causing drama", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/the-ttk-thing-is-causing-drama-and-rightfully-so-b", "date": "2026-09-09", "read_as": "Spectrum thread"},
+  "S85": {"title": "Alpha 4.10.2 release-candidate notes", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/190048/thread/all-backer-star-citizen-alpha-4-10-2-ptu-rc2-patch", "date": "2026-11-01", "read_as": "Spectrum thread, replies"},
+  "S86": {"title": "The Mauler: When Your Endgame Strategy Is Hoping the Torpedoes Work", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/the-mauler-when-your-endgame-strategy-is-hoping-th", "date": "2026-11-06", "read_as": "Spectrum thread"},
+  "S87": {"title": "Vanduul Missions", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/vanduul-missions", "date": "2026-11-15", "read_as": "Spectrum thread"},
+  "S88": {"title": "So, Mauler was buffed 1200+%", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/so-mauler-was-buffed-1200-this-is-good-but", "date": "2026-11-02", "read_as": "Spectrum thread on a test build"},
+  "S89": {"title": "PVP or Seal Clubbing", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/pvp-or-seal-clubbing-i-m-almost-done-with-this-pro", "date": "2026-10-12", "read_as": "Spectrum thread"},
+  "S90": {"title": "I don't like the idea of a de-buff for NPC ships", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/i-don-t-like-the-idea-of-a-de-buff-for-npc-ships", "date": "2026-09-25", "read_as": "Spectrum thread"},
+  "S93": {"title": "M80 (Star Citizen Wiki)", "url": "https://starcitizen.tools/M80", "date": "2026-11-13", "read_as": "Wiki page"},
+  "S94": {"title": "Ares Inferno, more like Ares Dogwater", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/ares-inferno-more-like-ares-dogwater", "date": "2026-06-22", "read_as": "Spectrum thread, older", "older": true},
+  "S96": {"title": "There Are Only Four MC Ships In The Game", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/there-are-only-four-mc-ships-in-the-game", "date": "2026-07-17", "read_as": "Spectrum thread, older", "older": true},
+  "S97": {"title": "Light fighters shouldn't be \"starter\" combat ships", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/4/thread/light-fighters-shouldn-t-be-starter-combat-ships", "date": "2026-07-17", "read_as": "Spectrum thread, older", "older": true},
+  "S100": {"title": "4.10 best solo ships (GGWTB)", "url": "https://ggwtb.com/blog/star-citizen-4-10-best-solo-ships-combat--cargo--mining--salvage--and-stealth", "date": "2026-08-30", "read_as": "Article, read as a search excerpt"},
+  "S101": {"title": "My Top 3 PvP Ships in Star Citizen Right Now", "url": "https://www.youtube.com/watch?v=0ZLri0ga80Y", "date": "2026-11-09", "read_as": "Video, read as a search listing"},
+  "S104": {"title": "F7C-M Mk II gunner-seat flight test", "url": "https://www.reddit.com/r/StarCitizenUniverse/comments/1injvkk/new_f7cm_superhornet_overview_and_comparison_to/", "read_as": "Firsthand report of firing from the rear seat", "date": "2025-02-12"},
+  "S105": {"title": "Installed 4.10.2 LIVE vehicle controls", "file": "Data/Scripts/Entities/Vehicles/Implementations/Xml/anvl_hornet_f7cm_mk2.xml", "read_as": "Center hardpoint tagged remote_turret, copilot weapon controller granted turret and gun control", "patch": "4.10.2-LIVE.12913470", "date": "2026-11-21"},
+  "S106": {"title": "Paladin pilot and turret controllers", "file": "Data/Libs/Foundry/Records/entities/spaceships/anvl_paladin.xml", "read_as": "Pilot controls left and right turret guns. Dedicated stations have priority. The middle turret has its own station.", "patch": "4.10.2-LIVE.12913470", "date": "2026-11-21"},
+  "S107": {"title": "Galaxy pilot and three gunner controllers", "file": "Data/Scripts/Entities/Vehicles/Implementations/Xml/rsi_galaxy.xml", "read_as": "Pilot weapon controller grants priority 5 for left, right and front turret and gun tags. Each dedicated controller has priority 50 for its own turret.", "patch": "4.10.3-LIVE.13165946", "date": "2026-11-21"},
+  "S108": {"title": "Super Hornet Mk I copilot weapon controls", "file": "Data/Scripts/Entities/Vehicles/Implementations/Xml/Modifications/ANVL_Hornet_F7CM.xml", "read_as": "Copilot controls the center ball turret and its guns with priority 11.", "patch": "4.10.2-LIVE.12913470", "date": "2026-11-21"},
+  "S110": {"title": "Corsair chin guns, side turrets and copilot tail controls", "file": "Data/Scripts/Entities/Vehicles/Implementations/Xml/DRAK_Corsair.xml", "read_as": "Chin guns use remote_turret. Pilot priority 50, copilot priority 100. Tail uses coPilotSeat. Each side is a manned turret.", "patch": "4.10.2-LIVE.12913470", "date": "2026-11-21"},
+  "S111": {"title": "400i upper and lower turret controls", "file": "Data/Scripts/Entities/Vehicles/Implementations/Xml/ORIG_400i.xml", "read_as": "Upper turret and controller use CopilotSeatRight. Lower turret and controller use CopilotSeatLeft.", "patch": "4.10.2-LIVE.12913470", "date": "2026-11-21"},
+  "S112": {"title": "Hercules copilot weapon controller", "file": "Data/Scripts/Entities/Vehicles/Implementations/Xml/CRUS_Starlifter.xml", "read_as": "C2 bottom and rear turrets share CopilotSeat. One copilot seat has exclusive control.", "patch": "4.10.2-LIVE.12913470", "date": "2026-11-21"},
+  "S109": {"title": "Redeemer forward remote turret controls", "file": "Data/Scripts/Entities/Vehicles/Implementations/Xml/AEGS_Redeemer.xml", "read_as": "Front turret station takes the turret and guns at priority 11. The same-build pilot reference is recorded in the reviewed roster.", "patch": "4.10.2-LIVE.12913470", "date": "2026-11-21"},
+  "S103": {"title": "Paladin (RSI ship page)", "url": "https://robertsspaceindustries.com/en/pledge/ships/paladin/Paladin", "date": null, "read_as": "Official ship page"}
+ }
+}

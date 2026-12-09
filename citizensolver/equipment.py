@@ -65,15 +65,20 @@ def offers_for(item, market):
     return market.get("items", {}).get(str(item.get("UUID", "")).casefold(), {}).get("offers", [])
 
 
+def reported_unit_price(offers):
+    return min((o['price'] for o in offers if isinstance(o.get('price'), (int, float))), default=None)
+
+
 def annotate_equipment(result, catalogue, market):
     shopping = {}
     for row in result.get("loadout", []):
         offers = offers_for(catalogue.items[row["id"]], market)
         row["purchase"] = {"status": "stock" if not row["changed"] else "listed" if offers else "unknown",
                            "offers": offers}
-        if row['changed']:
+        needs_part = row['id'] != result['parts_owned'].get(row['port']) if 'parts_owned' in result else row['changed']
+        if needs_part:
             group = shopping.setdefault(row['id'], {'id': row['id'], 'name': row['name'], 'quantity': 0,
-                'offers': offers, 'unit_price': min((o['price'] for o in offers if isinstance(o.get('price'), (int, float))), default=None)})
+                'offers': offers, 'unit_price': reported_unit_price(offers)})
             group['quantity'] += 1
     rows = list(shopping.values())
     for row in rows:

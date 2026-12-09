@@ -1,0 +1,1524 @@
+{
+  "author": "Oshida",
+  "build": "4.10.3-LIVE.13220821",
+  "source_file": "oshida-ship-armor-values-live-13220821-vs-ptu-13248297.csv",
+  "source_sha256": "1a14a8e1aa28b6e5bfddbf0b4c9bba9f9d3bb407276e8b7e9925fea3ecca93fc",
+  "source_title": "Ship weapon TTK balance PTU 5.0-13248297 vs LIVE 4.10.3-13220821 by Oshida - Ship Armor values.csv",
+  "comparison_file": "oshida-ship-armor-changes-live-13220821-vs-ptu-13248297.csv",
+  "comparison_sha256": "c7717ba6ede978ab9e008a23ea911d9e88b4ccaf4d4b0b9c72f0400792e87296",
+  "added": "2026-11-21",
+  "columns": {
+    "name": "Vehicle Name",
+    "armor_hp": "Old Armor HP",
+    "physical_threshold": "Old Physical Threshold",
+    "energy_threshold": "Old Energy Threshold"
+  },
+  "vehicles": [
+    {
+      "name": "Aegis Avenger Stalker",
+      "armor_hp": 1232,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Aegis Avenger Titan",
+      "armor_hp": 2640,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Aegis Avenger Titan Renegade",
+      "armor_hp": 2640,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Aegis Avenger Warlock",
+      "armor_hp": 2640,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Aegis Eclipse",
+      "armor_hp": 2464,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Aegis Gladius",
+      "armor_hp": 3300,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Aegis Gladius Dunlevy",
+      "armor_hp": 3300,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Aegis Gladius Pirate",
+      "armor_hp": 3300,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Aegis Gladius Valiant",
+      "armor_hp": 3300,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Aegis Hammerhead",
+      "armor_hp": 25740,
+      "physical_threshold": 531,
+      "energy_threshold": 380
+    },
+    {
+      "name": "Aegis Idris-M",
+      "armor_hp": 87516,
+      "physical_threshold": 554,
+      "energy_threshold": 485
+    },
+    {
+      "name": "Aegis Idris-P",
+      "armor_hp": 72930,
+      "physical_threshold": 528,
+      "energy_threshold": 462
+    },
+    {
+      "name": "Aegis Idris-P Wikelo War Special",
+      "armor_hp": 72930,
+      "physical_threshold": 528,
+      "energy_threshold": 462
+    },
+    {
+      "name": "Aegis Reclaimer",
+      "armor_hp": 32912,
+      "physical_threshold": 495,
+      "energy_threshold": 418
+    },
+    {
+      "name": "Aegis Reclaimer Teach's Special",
+      "armor_hp": 32912,
+      "physical_threshold": 495,
+      "energy_threshold": 418
+    },
+    {
+      "name": "Aegis Redeemer",
+      "armor_hp": 21120,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "Aegis Retaliator",
+      "armor_hp": 18480,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "Aegis Sabre",
+      "armor_hp": 2772,
+      "physical_threshold": 20,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Aegis Sabre Comet",
+      "armor_hp": 2772,
+      "physical_threshold": 20,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Aegis Sabre Firebird",
+      "armor_hp": 4752,
+      "physical_threshold": 20,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Aegis Sabre Firebird Wikelo War Special",
+      "armor_hp": 4752,
+      "physical_threshold": 20,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Aegis Sabre Peregrine",
+      "armor_hp": 1584,
+      "physical_threshold": 20,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Aegis Sabre Peregrine Wikelo Speedy Special",
+      "armor_hp": 1584,
+      "physical_threshold": 20,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Aegis Sabre Raven",
+      "armor_hp": 2218,
+      "physical_threshold": 20,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Aegis Sabre Raven EX",
+      "armor_hp": 3762,
+      "physical_threshold": 20,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Aegis Tiburon",
+      "armor_hp": 25740,
+      "physical_threshold": 531,
+      "energy_threshold": 380
+    },
+    {
+      "name": "Aegis Vanguard Warden",
+      "armor_hp": 9900,
+      "physical_threshold": 50,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Aegis Vanguard Harbinger",
+      "armor_hp": 9900,
+      "physical_threshold": 50,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Aegis Vanguard Hoplite",
+      "armor_hp": 14850,
+      "physical_threshold": 50,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Aegis Vanguard Sentinel",
+      "armor_hp": 9900,
+      "physical_threshold": 50,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Anvil Arrow",
+      "armor_hp": 3300,
+      "physical_threshold": 12,
+      "energy_threshold": 6
+    },
+    {
+      "name": "Anvil Asgard",
+      "armor_hp": 23760,
+      "physical_threshold": 139,
+      "energy_threshold": 88
+    },
+    {
+      "name": "Anvil Asgard Wikelo War Special",
+      "armor_hp": 23760,
+      "physical_threshold": 139,
+      "energy_threshold": 88
+    },
+    {
+      "name": "Anvil C8R Pisces Rescue",
+      "armor_hp": 2420,
+      "physical_threshold": 12,
+      "energy_threshold": 6
+    },
+    {
+      "name": "Anvil C8X Pisces Expedition",
+      "armor_hp": 2420,
+      "physical_threshold": 12,
+      "energy_threshold": 6
+    },
+    {
+      "name": "Anvil C8 Pisces",
+      "armor_hp": 2420,
+      "physical_threshold": 12,
+      "energy_threshold": 6
+    },
+    {
+      "name": "Anvil Carrack",
+      "armor_hp": 18700,
+      "physical_threshold": 420,
+      "energy_threshold": 240
+    },
+    {
+      "name": "Anvil Carrack Expedition",
+      "armor_hp": 18700,
+      "physical_threshold": 420,
+      "energy_threshold": 240
+    },
+    {
+      "name": "Anvil Gladiator",
+      "armor_hp": 10560,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil Hawk",
+      "armor_hp": 3300,
+      "physical_threshold": 12,
+      "energy_threshold": 6
+    },
+    {
+      "name": "Anvil F7A Hornet Mk II",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7A Hornet Mk I",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7C Hornet Mk I",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7C-M Super Hornet Mk I",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7C-M Hornet Heartseeker Mk I",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7C-M Super Hornet Mk II",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7C-M Hornet Heartseeker Mk II",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7C-R Hornet Tracker Mk I",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7C-R Hornet Tracker Mk II",
+      "armor_hp": 3080,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7C-S Hornet Ghost Mk I",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7C-S Hornet Ghost Mk II",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7C Hornet Mk II",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7C Hornet Wildfire Mk I",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil F7 Hornet Mk Wikelo",
+      "armor_hp": 6600,
+      "physical_threshold": 24,
+      "energy_threshold": 13
+    },
+    {
+      "name": "Anvil Hurricane",
+      "armor_hp": 9900,
+      "physical_threshold": 54,
+      "energy_threshold": 29
+    },
+    {
+      "name": "Anvil Liberator",
+      "armor_hp": 38000,
+      "physical_threshold": 450,
+      "energy_threshold": 380
+    },
+    {
+      "name": "Anvil F8C Lightning",
+      "armor_hp": 10890,
+      "physical_threshold": 54,
+      "energy_threshold": 29
+    },
+    {
+      "name": "Anvil F8C Lightning Wikelo War Special",
+      "armor_hp": 10890,
+      "physical_threshold": 54,
+      "energy_threshold": 29
+    },
+    {
+      "name": "Anvil F8C Lightning Wikelo Sneak Special",
+      "armor_hp": 10890,
+      "physical_threshold": 54,
+      "energy_threshold": 29
+    },
+    {
+      "name": "Anvil F8C Lightning Executive Edition",
+      "armor_hp": 10890,
+      "physical_threshold": 54,
+      "energy_threshold": 29
+    },
+    {
+      "name": "Anvil Paladin",
+      "armor_hp": 18480,
+      "physical_threshold": 139,
+      "energy_threshold": 88
+    },
+    {
+      "name": "Anvil Terrapin",
+      "armor_hp": 9900,
+      "physical_threshold": 62,
+      "energy_threshold": 33
+    },
+    {
+      "name": "Anvil Terrapin Medic",
+      "armor_hp": 9900,
+      "physical_threshold": 62,
+      "energy_threshold": 33
+    },
+    {
+      "name": "Anvil Terrapin Medic Wikelo Savior Special",
+      "armor_hp": 9900,
+      "physical_threshold": 62,
+      "energy_threshold": 33
+    },
+    {
+      "name": "Anvil Valkyrie",
+      "armor_hp": 23760,
+      "physical_threshold": 139,
+      "energy_threshold": 88
+    },
+    {
+      "name": "Anvil Valkyrie Liberator",
+      "armor_hp": 23760,
+      "physical_threshold": 139,
+      "energy_threshold": 88
+    },
+    {
+      "name": "Argo MOLE",
+      "armor_hp": 11220,
+      "physical_threshold": 45,
+      "energy_threshold": 40
+    },
+    {
+      "name": "ARGO MOLE Alliance",
+      "armor_hp": 11220,
+      "physical_threshold": 45,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Argo MOLE Teach's Special",
+      "armor_hp": 11220,
+      "physical_threshold": 45,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Argo MOTH",
+      "armor_hp": 11220,
+      "physical_threshold": 45,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Argo MPUV Cargo",
+      "armor_hp": 1100,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Argo MPUV Tractor",
+      "armor_hp": 1100,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Argo MPUV Personnel",
+      "armor_hp": 1100,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Argo RAFT",
+      "armor_hp": 6600,
+      "physical_threshold": 45,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Argo RAFT Wikelo Work Special",
+      "armor_hp": 6600,
+      "physical_threshold": 45,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Argo SRV",
+      "armor_hp": 3740,
+      "physical_threshold": 10,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Banu Defender",
+      "armor_hp": 5400,
+      "physical_threshold": 20,
+      "energy_threshold": 16
+    },
+    {
+      "name": "C.O. HoverQuad",
+      "armor_hp": 1300,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "C.O. Mustang Alpha",
+      "armor_hp": 2000,
+      "physical_threshold": 10,
+      "energy_threshold": 9
+    },
+    {
+      "name": "C.O. Mustang CitizenCon 2948 Edition",
+      "armor_hp": 2000,
+      "physical_threshold": 10,
+      "energy_threshold": 9
+    },
+    {
+      "name": "C.O. Mustang Beta",
+      "armor_hp": 2000,
+      "physical_threshold": 10,
+      "energy_threshold": 9
+    },
+    {
+      "name": "C.O. Mustang Delta",
+      "armor_hp": 2000,
+      "physical_threshold": 10,
+      "energy_threshold": 9
+    },
+    {
+      "name": "C.O. Mustang Gamma",
+      "armor_hp": 2000,
+      "physical_threshold": 10,
+      "energy_threshold": 9
+    },
+    {
+      "name": "C.O. Mustang Omega",
+      "armor_hp": 2000,
+      "physical_threshold": 10,
+      "energy_threshold": 9
+    },
+    {
+      "name": "C.O. Nomad",
+      "armor_hp": 2200,
+      "physical_threshold": 10,
+      "energy_threshold": 9
+    },
+    {
+      "name": "C.O. Nomad Teach's Special",
+      "armor_hp": 2200,
+      "physical_threshold": 10,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Crusader Intrepid",
+      "armor_hp": 3200,
+      "physical_threshold": 11,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Crusader Intrepid Wikelo Work Special",
+      "armor_hp": 3200,
+      "physical_threshold": 11,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Crusader A1 Spirit",
+      "armor_hp": 9600,
+      "physical_threshold": 50,
+      "energy_threshold": 36
+    },
+    {
+      "name": "Crusader C1 Spirit",
+      "armor_hp": 9600,
+      "physical_threshold": 50,
+      "energy_threshold": 36
+    },
+    {
+      "name": "Crusader C1 Spirit Wikelo Special",
+      "armor_hp": 9600,
+      "physical_threshold": 50,
+      "energy_threshold": 36
+    },
+    {
+      "name": "Crusader Ares Star Fighter Inferno",
+      "armor_hp": 14400,
+      "physical_threshold": 50,
+      "energy_threshold": 36
+    },
+    {
+      "name": "Crusader Ares Star Fighter Inferno Wikelo War Special",
+      "armor_hp": 14400,
+      "physical_threshold": 50,
+      "energy_threshold": 36
+    },
+    {
+      "name": "Crusader Ares Star Fighter Ion",
+      "armor_hp": 14400,
+      "physical_threshold": 50,
+      "energy_threshold": 36
+    },
+    {
+      "name": "Crusader Ares Star Fighter Ion Wikelo Sneak Special",
+      "armor_hp": 14400,
+      "physical_threshold": 50,
+      "energy_threshold": 36
+    },
+    {
+      "name": "Crusader A2 Hercules Starlifter",
+      "armor_hp": 25350,
+      "physical_threshold": 385,
+      "energy_threshold": 300
+    },
+    {
+      "name": "Crusader A2 Hercules Starlifter Wikelo War Special",
+      "armor_hp": 25350,
+      "physical_threshold": 385,
+      "energy_threshold": 300
+    },
+    {
+      "name": "Crusader C2 Hercules Starlifter",
+      "armor_hp": 13000,
+      "physical_threshold": 385,
+      "energy_threshold": 300
+    },
+    {
+      "name": "Crusader M2 Hercules Starlifter",
+      "armor_hp": 23400,
+      "physical_threshold": 385,
+      "energy_threshold": 300
+    },
+    {
+      "name": "Crusader Mercury Star Runner",
+      "armor_hp": 14560,
+      "physical_threshold": 127,
+      "energy_threshold": 110
+    },
+    {
+      "name": "Drake Buccaneer",
+      "armor_hp": 2160,
+      "physical_threshold": 9,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Drake Caterpillar",
+      "armor_hp": 16830,
+      "physical_threshold": 315,
+      "energy_threshold": 300
+    },
+    {
+      "name": "Drake Caterpillar Pirate",
+      "armor_hp": 16830,
+      "physical_threshold": 315,
+      "energy_threshold": 300
+    },
+    {
+      "name": "Drake Clipper",
+      "armor_hp": 2880,
+      "physical_threshold": 9,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Drake Clipper Wikelo War Special",
+      "armor_hp": 2880,
+      "physical_threshold": 9,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Drake Corsair",
+      "armor_hp": 15120,
+      "physical_threshold": 95,
+      "energy_threshold": 100
+    },
+    {
+      "name": "Drake Cutlass Black",
+      "armor_hp": 7290,
+      "physical_threshold": 32,
+      "energy_threshold": 29
+    },
+    {
+      "name": "Drake Cutlass Blue",
+      "armor_hp": 4860,
+      "physical_threshold": 32,
+      "energy_threshold": 29
+    },
+    {
+      "name": "Drake Cutlass Red",
+      "armor_hp": 4860,
+      "physical_threshold": 32,
+      "energy_threshold": 29
+    },
+    {
+      "name": "Drake Cutlass Steel",
+      "armor_hp": 10935,
+      "physical_threshold": 32,
+      "energy_threshold": 29
+    },
+    {
+      "name": "Drake Cutter",
+      "armor_hp": 1980,
+      "physical_threshold": 9,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Drake Cutter Rambler",
+      "armor_hp": 1980,
+      "physical_threshold": 9,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Drake Cutter Scout",
+      "armor_hp": 1980,
+      "physical_threshold": 9,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Drake Dragonfly",
+      "armor_hp": 1170,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Drake Dragonfly Star Kitten",
+      "armor_hp": 1170,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Drake Dragonfly Yellowjacket",
+      "armor_hp": 1170,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Drake Golem",
+      "armor_hp": 6732,
+      "physical_threshold": 18,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Drake Golem Alliance",
+      "armor_hp": 6732,
+      "physical_threshold": 18,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Drake Golem Wikelo Work Special",
+      "armor_hp": 6732,
+      "physical_threshold": 18,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Drake Golem OX",
+      "armor_hp": 6732,
+      "physical_threshold": 18,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Drake Golem Teach's Special",
+      "armor_hp": 6732,
+      "physical_threshold": 18,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Drake Herald",
+      "armor_hp": 4896,
+      "physical_threshold": 18,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Drake Ironclad",
+      "armor_hp": 26010,
+      "physical_threshold": 315,
+      "energy_threshold": 300
+    },
+    {
+      "name": "Drake Ironclad Assault",
+      "armor_hp": 20790,
+      "physical_threshold": 331,
+      "energy_threshold": 315
+    },
+    {
+      "name": "Drake Marauder",
+      "armor_hp": 4100,
+      "physical_threshold": 22,
+      "energy_threshold": 12
+    },
+    {
+      "name": "Drake Pitbull",
+      "armor_hp": 1350,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Drake Vulture",
+      "armor_hp": 6732,
+      "physical_threshold": 18,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Drake Vulture Teach's Special",
+      "armor_hp": 6732,
+      "physical_threshold": 18,
+      "energy_threshold": 16
+    },
+    {
+      "name": "Esperia Prowler",
+      "armor_hp": 12150,
+      "physical_threshold": 32,
+      "energy_threshold": 39
+    },
+    {
+      "name": "Esperia Prowler Utility",
+      "armor_hp": 12150,
+      "physical_threshold": 32,
+      "energy_threshold": 39
+    },
+    {
+      "name": "Esperia Prowler Utility Wikelo Work Special",
+      "armor_hp": 12150,
+      "physical_threshold": 32,
+      "energy_threshold": 39
+    },
+    {
+      "name": "Esperia Talon",
+      "armor_hp": 3000,
+      "physical_threshold": 8,
+      "energy_threshold": 10
+    },
+    {
+      "name": "Esperia Talon Shrike",
+      "armor_hp": 3000,
+      "physical_threshold": 8,
+      "energy_threshold": 10
+    },
+    {
+      "name": "Gatac Hyun",
+      "armor_hp": 8500,
+      "physical_threshold": 41,
+      "energy_threshold": 36
+    },
+    {
+      "name": "Gatac Railen",
+      "armor_hp": 11968,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "Gatac Syulen",
+      "armor_hp": 4352,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Gatac Tyilui",
+      "armor_hp": 10560,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "Grey's Basher",
+      "armor_hp": 1600,
+      "physical_threshold": 8,
+      "energy_threshold": 6
+    },
+    {
+      "name": "Grey's Shiv",
+      "armor_hp": 8100,
+      "physical_threshold": 29,
+      "energy_threshold": 23
+    },
+    {
+      "name": "Kruger L-21 Wolf",
+      "armor_hp": 2700,
+      "physical_threshold": 10,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Kruger L-21 Wolf Wikelo War Special",
+      "armor_hp": 2700,
+      "physical_threshold": 10,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Kruger L-21 Wolf Wikelo Sneak Special",
+      "armor_hp": 2700,
+      "physical_threshold": 10,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Kruger L-22 Alpha Wolf",
+      "armor_hp": 2700,
+      "physical_threshold": 10,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Kruger L-22 Alpha Wolf Wikelo War Special",
+      "armor_hp": 2700,
+      "physical_threshold": 10,
+      "energy_threshold": 8
+    },
+    {
+      "name": "Kruger P-52 Merlin",
+      "armor_hp": 360,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Kruger P-72 Archimedes",
+      "armor_hp": 360,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Kruger P-72 Archimedes Emerald",
+      "armor_hp": 360,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Kruger S-65 Stingray",
+      "armor_hp": 3512,
+      "physical_threshold": 24,
+      "energy_threshold": 19.2
+    },
+    {
+      "name": "MISC Fortune",
+      "armor_hp": 4114,
+      "physical_threshold": 9,
+      "energy_threshold": 10
+    },
+    {
+      "name": "MISC Fortune Wikelo Special",
+      "armor_hp": 4114,
+      "physical_threshold": 9,
+      "energy_threshold": 10
+    },
+    {
+      "name": "MISC Fortune Teach's Special",
+      "armor_hp": 4114,
+      "physical_threshold": 9,
+      "energy_threshold": 10
+    },
+    {
+      "name": "MISC Freelancer",
+      "armor_hp": 10560,
+      "physical_threshold": 41,
+      "energy_threshold": 43
+    },
+    {
+      "name": "MISC Freelancer DUR",
+      "armor_hp": 10560,
+      "physical_threshold": 41,
+      "energy_threshold": 43
+    },
+    {
+      "name": "MISC Freelancer MAX",
+      "armor_hp": 10560,
+      "physical_threshold": 41,
+      "energy_threshold": 43
+    },
+    {
+      "name": "MISC Freelancer MIS",
+      "armor_hp": 15840,
+      "physical_threshold": 41,
+      "energy_threshold": 43
+    },
+    {
+      "name": "Mirai Fury",
+      "armor_hp": 1650,
+      "physical_threshold": 5,
+      "energy_threshold": 5
+    },
+    {
+      "name": "Mirai Fury LX",
+      "armor_hp": 550,
+      "physical_threshold": 5,
+      "energy_threshold": 5
+    },
+    {
+      "name": "Mirai Fury MX",
+      "armor_hp": 1650,
+      "physical_threshold": 5,
+      "energy_threshold": 5
+    },
+    {
+      "name": "MISC Hull A",
+      "armor_hp": 4840,
+      "physical_threshold": 18,
+      "energy_threshold": 19
+    },
+    {
+      "name": "MISC Hull B",
+      "armor_hp": 7260,
+      "physical_threshold": 41,
+      "energy_threshold": 43
+    },
+    {
+      "name": "MISC Hull C",
+      "armor_hp": 12100,
+      "physical_threshold": 315,
+      "energy_threshold": 360
+    },
+    {
+      "name": "MISC Prospector",
+      "armor_hp": 8228,
+      "physical_threshold": 18,
+      "energy_threshold": 19
+    },
+    {
+      "name": "MISC Prospector Alliance",
+      "armor_hp": 8228,
+      "physical_threshold": 18,
+      "energy_threshold": 19
+    },
+    {
+      "name": "MISC Prospector Wikelo Work Special",
+      "armor_hp": 8228,
+      "physical_threshold": 18,
+      "energy_threshold": 19
+    },
+    {
+      "name": "Mirai Razor",
+      "armor_hp": 1320,
+      "physical_threshold": 5,
+      "energy_threshold": 5
+    },
+    {
+      "name": "Mirai Razor EX",
+      "armor_hp": 1320,
+      "physical_threshold": 5,
+      "energy_threshold": 5
+    },
+    {
+      "name": "Mirai Razor LX",
+      "armor_hp": 440,
+      "physical_threshold": 5,
+      "energy_threshold": 5
+    },
+    {
+      "name": "MISC Reliant Kore",
+      "armor_hp": 2200,
+      "physical_threshold": 9,
+      "energy_threshold": 10
+    },
+    {
+      "name": "MISC Reliant Mako",
+      "armor_hp": 2200,
+      "physical_threshold": 9,
+      "energy_threshold": 10
+    },
+    {
+      "name": "MISC Reliant Sen",
+      "armor_hp": 2200,
+      "physical_threshold": 9,
+      "energy_threshold": 10
+    },
+    {
+      "name": "MISC Reliant Tana",
+      "armor_hp": 3300,
+      "physical_threshold": 9,
+      "energy_threshold": 10
+    },
+    {
+      "name": "MISC Starfarer",
+      "armor_hp": 12100,
+      "physical_threshold": 315,
+      "energy_threshold": 360
+    },
+    {
+      "name": "MISC Starfarer Gemini",
+      "armor_hp": 18150,
+      "physical_threshold": 331,
+      "energy_threshold": 378
+    },
+    {
+      "name": "MISC Starfarer Teach's Special",
+      "armor_hp": 12100,
+      "physical_threshold": 315,
+      "energy_threshold": 360
+    },
+    {
+      "name": "MISC Starlancer MAX",
+      "armor_hp": 12100,
+      "physical_threshold": 315,
+      "energy_threshold": 360
+    },
+    {
+      "name": "MISC Starlancer MAX Wikelo Work Special",
+      "armor_hp": 12100,
+      "physical_threshold": 315,
+      "energy_threshold": 360
+    },
+    {
+      "name": "MISC Starlancer TAC",
+      "armor_hp": 18150,
+      "physical_threshold": 347,
+      "energy_threshold": 396
+    },
+    {
+      "name": "MISC Starlancer TAC Wikelo War Special",
+      "armor_hp": 18150,
+      "physical_threshold": 347,
+      "energy_threshold": 396
+    },
+    {
+      "name": "MISC Starlite",
+      "armor_hp": 4114,
+      "physical_threshold": 9,
+      "energy_threshold": 10
+    },
+    {
+      "name": "Mirai Guardian",
+      "armor_hp": 9000,
+      "physical_threshold": 54,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Mirai Guardian Wikelo War Special",
+      "armor_hp": 9000,
+      "physical_threshold": 54,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Mirai Guardian MX",
+      "armor_hp": 10800,
+      "physical_threshold": 54,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Mirai Guardian MX Wikelo War Special",
+      "armor_hp": 10800,
+      "physical_threshold": 54,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Mirai Guardian QI",
+      "armor_hp": 9000,
+      "physical_threshold": 54,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Mirai Guardian QI Wikelo Special",
+      "armor_hp": 9000,
+      "physical_threshold": 54,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Mirai Pulse",
+      "armor_hp": 1300,
+      "physical_threshold": 6,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Mirai Pulse Wikelo Special",
+      "armor_hp": 1300,
+      "physical_threshold": 6,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Mirai Pulse LX",
+      "armor_hp": 650,
+      "physical_threshold": 6,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Origin 100i",
+      "armor_hp": 1920,
+      "physical_threshold": 9,
+      "energy_threshold": 7
+    },
+    {
+      "name": "Origin 125a",
+      "armor_hp": 1920,
+      "physical_threshold": 9,
+      "energy_threshold": 7
+    },
+    {
+      "name": "Origin 135c",
+      "armor_hp": 1920,
+      "physical_threshold": 9,
+      "energy_threshold": 7
+    },
+    {
+      "name": "Origin 300i",
+      "armor_hp": 1920,
+      "physical_threshold": 9,
+      "energy_threshold": 7
+    },
+    {
+      "name": "Origin 315p",
+      "armor_hp": 1920,
+      "physical_threshold": 9,
+      "energy_threshold": 7
+    },
+    {
+      "name": "Origin 325a",
+      "armor_hp": 1920,
+      "physical_threshold": 9,
+      "energy_threshold": 7
+    },
+    {
+      "name": "Origin 350r",
+      "armor_hp": 1920,
+      "physical_threshold": 9,
+      "energy_threshold": 7
+    },
+    {
+      "name": "Origin 400i",
+      "armor_hp": 13440,
+      "physical_threshold": 95,
+      "energy_threshold": 90
+    },
+    {
+      "name": "Origin 600i",
+      "armor_hp": 15600,
+      "physical_threshold": 315,
+      "energy_threshold": 270
+    },
+    {
+      "name": "Origin 600i Executive Edition",
+      "armor_hp": 15600,
+      "physical_threshold": 315,
+      "energy_threshold": 270
+    },
+    {
+      "name": "Origin 600i Touring",
+      "armor_hp": 15600,
+      "physical_threshold": 315,
+      "energy_threshold": 270
+    },
+    {
+      "name": "Origin 85X Limited",
+      "armor_hp": 2400,
+      "physical_threshold": 9,
+      "energy_threshold": 7
+    },
+    {
+      "name": "Origin 890 Jump",
+      "armor_hp": 32640,
+      "physical_threshold": 405,
+      "energy_threshold": 342
+    },
+    {
+      "name": "Origin M50 Interceptor",
+      "armor_hp": 960,
+      "physical_threshold": 9,
+      "energy_threshold": 7
+    },
+    {
+      "name": "Origin M80",
+      "armor_hp": 7200,
+      "physical_threshold": 41,
+      "energy_threshold": 32
+    },
+    {
+      "name": "Origin X1",
+      "armor_hp": 1560,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Origin X1 Force",
+      "armor_hp": 1560,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Origin X1 Velocity",
+      "armor_hp": 1560,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "RSI Apollo Medivac",
+      "armor_hp": 17424,
+      "physical_threshold": 121,
+      "energy_threshold": 116
+    },
+    {
+      "name": "RSI Apollo Triage",
+      "armor_hp": 15840,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "RSI Apollo Triage Wikelo Sneak Special",
+      "armor_hp": 15840,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "RSI Aurora Mk I CL",
+      "armor_hp": 3840,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "RSI Aurora Mk I ES",
+      "armor_hp": 3840,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "RSI Aurora Mk I LN",
+      "armor_hp": 3840,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "RSI Aurora Mk I  LX",
+      "armor_hp": 3840,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "RSI Aurora Mk I MR",
+      "armor_hp": 3840,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "RSI Aurora Mk I SE",
+      "armor_hp": 3840,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "RSI Aurora Mk II",
+      "armor_hp": 3840,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "RSI Constellation Mk IV Andromeda",
+      "armor_hp": 20160,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "RSI Constellation Mk IV Aquila",
+      "armor_hp": 20160,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "RSI Constellation Mk V Centaurus",
+      "armor_hp": 30740,
+      "physical_threshold": 390,
+      "energy_threshold": 330
+    },
+    {
+      "name": "RSI Constellation Mk IV Phoenix",
+      "armor_hp": 13440,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "RSI Constellation Mk IV Taurus",
+      "armor_hp": 13440,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "RSI Constellation Mk IV Taurus Wikelo War Special",
+      "armor_hp": 13440,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "RSI Galaxy",
+      "armor_hp": 33200,
+      "physical_threshold": 430,
+      "energy_threshold": 380
+    },
+    {
+      "name": "RSI Hermes",
+      "armor_hp": 15840,
+      "physical_threshold": 116,
+      "energy_threshold": 110
+    },
+    {
+      "name": "RSI Mantis",
+      "armor_hp": 5760,
+      "physical_threshold": 22,
+      "energy_threshold": 18
+    },
+    {
+      "name": "RSI Meteor",
+      "armor_hp": 7200,
+      "physical_threshold": 22,
+      "energy_threshold": 18
+    },
+    {
+      "name": "RSI Meteor PYAM Exec",
+      "armor_hp": 7200,
+      "physical_threshold": 22,
+      "energy_threshold": 18
+    },
+    {
+      "name": "RSI Meteor Wikelo Sneak Special",
+      "armor_hp": 7200,
+      "physical_threshold": 22,
+      "energy_threshold": 18
+    },
+    {
+      "name": "RSI Perseus",
+      "armor_hp": 48672,
+      "physical_threshold": 495,
+      "energy_threshold": 418
+    },
+    {
+      "name": "RSI Polaris",
+      "armor_hp": 48960,
+      "physical_threshold": 525,
+      "energy_threshold": 460
+    },
+    {
+      "name": "RSI Polaris Wikelo Special",
+      "armor_hp": 48960,
+      "physical_threshold": 525,
+      "energy_threshold": 460
+    },
+    {
+      "name": "RSI Salvation",
+      "armor_hp": 4488,
+      "physical_threshold": 11,
+      "energy_threshold": 9
+    },
+    {
+      "name": "RSI Scorpius",
+      "armor_hp": 8640,
+      "physical_threshold": 50,
+      "energy_threshold": 40
+    },
+    {
+      "name": "RSI Scorpius Antares",
+      "armor_hp": 8640,
+      "physical_threshold": 50,
+      "energy_threshold": 40
+    },
+    {
+      "name": "RSI Scorpius Wikelo Sneak Special",
+      "armor_hp": 8640,
+      "physical_threshold": 50,
+      "energy_threshold": 40
+    },
+    {
+      "name": "RSI Skylark",
+      "armor_hp": 1800,
+      "physical_threshold": 6,
+      "energy_threshold": 4
+    },
+    {
+      "name": "RSI Zeus Mk II CL",
+      "armor_hp": 11520,
+      "physical_threshold": 50,
+      "energy_threshold": 40
+    },
+    {
+      "name": "RSI Zeus Mk II ES",
+      "armor_hp": 11520,
+      "physical_threshold": 50,
+      "energy_threshold": 40
+    },
+    {
+      "name": "RSI Zeus Mk II ES Wikelo Work Special",
+      "armor_hp": 11520,
+      "physical_threshold": 50,
+      "energy_threshold": 40
+    },
+    {
+      "name": "Esperia Blade",
+      "armor_hp": 3300,
+      "physical_threshold": 11,
+      "energy_threshold": 7
+    },
+    {
+      "name": "Vanduul Blade",
+      "armor_hp": 3300,
+      "physical_threshold": 11,
+      "energy_threshold": 7
+    },
+    {
+      "name": "Esperia Glaive",
+      "armor_hp": 6600,
+      "physical_threshold": 22,
+      "energy_threshold": 14
+    },
+    {
+      "name": "Vanduul Glaive",
+      "armor_hp": 6600,
+      "physical_threshold": 22,
+      "energy_threshold": 14
+    },
+    {
+      "name": "Vanduul Scythe",
+      "armor_hp": 6600,
+      "physical_threshold": 22,
+      "energy_threshold": 14
+    },
+    {
+      "name": "Esperia Stinger",
+      "armor_hp": 9900,
+      "physical_threshold": 50,
+      "energy_threshold": 32
+    },
+    {
+      "name": "Vanduul Stinger",
+      "armor_hp": 9900,
+      "physical_threshold": 50,
+      "energy_threshold": 32
+    },
+    {
+      "name": "Aopoa Nox",
+      "armor_hp": 1560,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Aopoa Nox Wikelo Special",
+      "armor_hp": 1560,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Aopoa Nox Kue",
+      "armor_hp": 1560,
+      "physical_threshold": 5,
+      "energy_threshold": 4
+    },
+    {
+      "name": "Aopoa Khartu-al",
+      "armor_hp": 2400,
+      "physical_threshold": 10,
+      "energy_threshold": 9
+    },
+    {
+      "name": "Aopoa San'tok.yāi",
+      "armor_hp": 6000,
+      "physical_threshold": 20,
+      "energy_threshold": 16
+    }
+  ]
+}

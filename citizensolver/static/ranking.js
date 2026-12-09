@@ -11,10 +11,10 @@ const BuildRanking = (() => {
     for(const entry of index.ships) {
       if(!entry.metric_columns) continue;
       const keys=entry.metric_columns, values=entry.metric_values;
-      if(values.length!==keys.length) throw Error('Invalid catalogue metric columns. Prepare saved builds again.');
+      if(values.length!==keys.length) throw Error('The ready-made builds could not be read. Prepare them again.');
       for(const row of entry.candidates) {
         if(!Array.isArray(row.metrics) || row.metrics.length!==keys.length || row.metrics.some((v,i)=>!Number.isInteger(v) || v<0 || v>=values[i].length))
-          throw Error('Invalid catalogue metric values. Prepare saved builds again.');
+          throw Error('The ready-made builds could not be read. Prepare them again.');
         row.metrics={...entry.metric_defaults,...Object.fromEntries(keys.map((key,i)=>[key,values[i][row.metrics[i]]]))};
       }
       delete entry.metric_defaults; delete entry.metric_columns; delete entry.metric_values;
@@ -72,13 +72,13 @@ const BuildRanking = (() => {
     if(body.ship_size && !index.size_bands[body.ship_size]) throw Error('Unknown ship size band');
     if(body.scope==='class' && body.max_crew!=null && (!Number.isInteger(body.max_crew) || body.max_crew<1)) throw Error('Crew limit must be a positive integer');
     if(body.revision && body.revision!==index.data.revision || body.model_version && body.model_version!==index.model_version) throw Error('Build catalogue version differs. Reload before ranking.');
-    if(['locks','seed_swaps','mounts'].some(k=>s[k] && Object.keys(s[k]).length)) throw Error('Edited or locked equipment requires a custom local search.');
+    if(['locks','seed_swaps','mounts'].some(k=>s[k] && Object.keys(s[k]).length)) throw Error('To search from these applied parts, locks or mounts, choose Open on my computer and run Find upgrades in the calculation preview.');
     if(!['cargo','catalogue'].includes(body.goal) && (s.duration!==index.conditions.duration || s.full_flight_power!==index.conditions.full_flight_power || s.allow_scatterguns!==index.conditions.allow_scatterguns))
       throw Error('Saved candidates use 120 seconds, full flight power and no scatterguns. Select a custom local search in the local workbench for other conditions.');
     if(['cargo','catalogue'].includes(body.goal) && (['min_shield','min_dps','min_pitch','min_yaw','min_range','min_velocity'].some(k=>s[k]) || s.max_em!=null || s.max_ir!=null)) throw Error('Cargo capacity compares stock cargo grids. Use My priorities to combine cargo with combat constraints.');
     if(s.equipment_mode==='shop' && body.goal!=='cargo' && !index.equipment_downloaded_at) throw Error('Refresh component shops before choosing shop-listed upgrades');
     const combat=!['cargo','catalogue'].includes(body.goal) && (body.activity==='combat' || ['damage','burst','alpha','pve','pvp','balanced'].includes(body.goal) || body.goal==='custom' && weights.firepower>0);
-    if(combat) s.min_dps=Math.max(s.min_dps,1e-9);
+    if(combat && !body.session_gunners && !(body.combat && body.scope==='ship')) s.min_dps=Math.max(s.min_dps,1e-9);
     return s;
   }
   function marketExclusion(record,body,hangars) {
@@ -93,7 +93,7 @@ const BuildRanking = (() => {
     if(body.hangar && hangars.indexOf(record.hangar)>hangars.indexOf(body.hangar)) return 'Requires a larger hangar';
     return null;
   }
-  function shortlist(ranked,limit,goal,weights,objectives,currency='auec') {
+  function shortlist(ranked,limit,goal,weights,objectives,currency='auec',purchase=false) {
     if(!ranked.length) return [];
     const best=ranked[0], floor=best.score-Math.abs(best.score)*.10;
     const metrics=goal==='custom' ? Object.entries(weights).filter(([,w])=>w).map(([k])=>priorities[k][0]) : ['pve','pvp'].includes(goal) ? ['reference_duration_dps','shield_hp','maneuverability_score'] : goal==='balanced' ? ['reference_duration_dps','signature'] : [objectives.find(g=>g.id===goal).metric];
@@ -112,6 +112,19 @@ const BuildRanking = (() => {
       return [`${Math.abs(pct).toFixed(0)}% ${pct<0?'less':'more'} ${labels[m] || m.replaceAll('_',' ')} (${fmt(base)} → ${fmt(alt)})`];
     }).join('; ');
     const chosen=[best]; best.alternative='Best preference match found';
+    if(purchase && limit>1) {
+      const base=best.market?.[currency];
+      const cheaper=ranked.slice(1).filter(r=>positive(r.market?.[currency]) &&
+        (positive(base)?r.market[currency]<base*.9:currency==='auec' && r.market.in_game_listing))
+        .sort((a,b)=>a.market[currency]-b.market[currency])[0];
+      if(cheaper) {
+        const label=positive(base)?'Lower purchase budget':'Recorded in-game purchase';
+        const comparison=trade(cheaper);
+        cheaper.alternative=label+(comparison?' · '+comparison:'');
+        cheaper.purchase_alternative=currency;
+        chosen.push(cheaper);
+      }
+    }
     for(const metric of [currency,...metrics]) {
       if(chosen.length>=limit) break;
       const base=value(best,metric), candidates=unique.filter(r=>!chosen.includes(r) && value(r,metric)!=null);
@@ -130,13 +143,18 @@ const BuildRanking = (() => {
     }
     return chosen.sort((a,b)=>b.score-a.score).slice(0,limit);
   }
-  function rank(index,body) {
-    const s=settings(index,body), goal=body.goal, skipped=[], searches=[], results=[];
+  const combatKey=f=>f.opponent+'/'+Math.min(2,(f.people || 1)-1)+(f.solo && f.people>1?'+solo':'');
+  function rank(index,body,explainEmpty=true) {
+    const fightSearch=body.scope==='ship' && (body.upgrade || body.combat) && ['pvp','pve'].includes(body.goal);
+    const fight=fightSearch ? body.combat || {opponent:body.goal==='pvp'?'players':'big',people:1}:null;
+    const fightKey=fight && combatKey(fight);
+    const s=settings(index,fight?{...body,combat:fight}:body), goal=body.goal, skipped=[], searches=[], results=[];
     let entries=index.ships;
     const activity=body.role_first ? index.activities?.[body.activity]:null;
     if(body.role_first && !activity) throw Error('Unknown activity');
     if(body.scope==='ship') {entries=entries.filter(e=>e.ship.id===body.ship); if(!entries.length) throw Error('Exact ship is absent from this catalogue');}
-    else entries=entries.filter(e=>(!body.role || (e.ship.role || '').toLowerCase()===body.role.toLowerCase()) && (body.max_crew==null || typeof e.ship.crew==='number' && e.ship.crew<=body.max_crew) && (!activity || activity.roles.includes(e.ship.role)));
+    else entries=entries.filter(e=>(!body.role || (e.ship.role || '').toLowerCase()===body.role.toLowerCase()) && (body.max_crew==null || typeof e.ship.crew==='number' && e.ship.crew<=body.max_crew)
+      && (!activity || activity.roles.includes(e.ship.role) || activity.qualify && e.ship.profile?.[activity.qualify]===true));
     const considered=entries.length; let eligible=0, priceExclusions=0;
     for(const entry of entries) {
       const ship=entry.ship, market=index.market.ships[ship.id.toLowerCase()] || {};
@@ -158,26 +176,59 @@ const BuildRanking = (() => {
           && (goal!=='custom' || Object.entries(s.weights).every(([k,w])=>!w || c.metrics[priorities[k][0]]!=null))
           && (!required || c.metrics[required]!=null && (goal!=='handling' || c.metrics.yaw!=null))
           && (!['damage','burst','alpha','pve','pvp','balanced','stealth'].includes(goal) || c.metrics.reference_duration_dps!=null));
+        if(fight) {
+          const outcome=c=>c.combat?.[fightKey]?.version===2 && c.combat[fightKey];
+          if(!entry.candidates.some(outcome)) throw Error('This fight is not prepared. Open standard parts, choose Open on my computer, then run Find upgrades in the calculation preview.');
+          feasible=entry.candidates.filter(c=>(c.modes.includes(s.equipment_mode) || c.modes.includes('fight') && (s.equipment_mode!=='stock' || !c.changed_items.length)) && !c.scatterguns && meets(c.metrics,s) && outcome(c) &&
+            (!c.changed_items?.length || outcome(c).score>outcome(c).baseline_score+1e-10) &&
+            (s.equipment_mode!=='shop' || (c.changed_items || []).every(id=>index.component_prices?.[id]?.length)));
+        }
         const bestDamage=Math.max(0,...feasible.map(c=>c.metrics.reference_duration_dps || 0));
         if(['stealth','balanced'].includes(goal)) feasible=feasible.filter(c=>c.metrics.reference_duration_dps>=s.damage_floor*bestDamage-1e-8);
-        const ranked=feasible.map(c=>({...c,score:score(c.metrics,goal,s.weights)})).sort((a,b)=>b.score-a.score || (b.metrics.reference_duration_dps || 0)-(a.metrics.reference_duration_dps || 0));
+        const fightOrder=(a,b)=>Math.round(b.score*1e10)-Math.round(a.score*1e10) || a.id.localeCompare(b.id);
+        const ranked=feasible.map(c=>({...c,score:fight?c.combat[fightKey].score:score(c.metrics,goal,s.weights), ...(fight?{combat_outcome:{...c.combat[fightKey],...fight}}:{})})).sort(fight?fightOrder:(a,b)=>b.score-a.score || (b.metrics.reference_duration_dps || 0)-(a.metrics.reference_duration_dps || 0));
         const seen=new Set(); selected=[];
         for(const candidate of ranked) {
-          if(seen.has(candidate.metric_key)) continue;
+          if(body.upgrade && body.scope==='ship' && (fight?Math.round(candidate.score*1e10)!==Math.round(ranked[0].score*1e10):Math.abs(candidate.score-ranked[0].score)>1e-8)) break;
+          if(!body.upgrade && seen.has(candidate.metric_key)) continue;
           seen.add(candidate.metric_key);
           candidate.nondominated_in_searched_candidates=!feasible.some(c=>dominates(c.metrics,candidate.metrics));
           if(goal==='custom') candidate.priority_scores=Object.fromEntries(Object.entries(s.weights).filter(([,w])=>w).map(([k])=>[k,utility(candidate.metrics,k)*100]));
-          selected.push(candidate); if(selected.length===(body.scope==='ship'?s.limit:1)) break;
+          selected.push(candidate); if(!body.upgrade && selected.length===(body.scope==='ship'?s.limit:1)) break;
         }
         searches.push({ship:ship.id,algorithm:'Browser ranking of precomputed candidates',evaluations:0,candidates:entry.candidates.length,globally_optimal:false});
       }
       if(!selected.length) skipped.push({ship:ship.id,name:ship.name,reason:(s.min_dps>0 && entry.combat_unavailable) || entry.errors[s.equipment_mode] || 'No precomputed fit meets these limits. A custom local search may find other builds.'});
       for(const c of selected) results.push({...c,ship,market,file:entry.file,budget_unknown:['usd','auec'].filter(k=>body['max_'+k]!=null && !positive(market[k])).map(k=>k.toUpperCase())});
     }
-    results.sort((a,b)=>b.score-a.score);
-    if(goal==='catalogue') results.sort((a,b)=>(a.market.auec || Infinity)-(b.market.auec || Infinity));
-    const selected=goal==='catalogue' ? results.slice(0,Math.min(5,s.limit)) : body.guided ? shortlist(results,Math.min(5,s.limit),goal,s.weights,index.objectives,body.max_usd!=null?'usd':'auec'):results.slice(0,s.limit);
-    return {scope:body.scope,goal,results:selected,baseline:null,request:body,ships_considered:considered,ships_eligible:eligible,skipped,searches,market_downloaded_at:index.market.downloaded_at,data:index.data,
+    if(!fight) results.sort((a,b)=>b.score-a.score);
+    const currency=body.max_usd!=null?'usd':'auec';
+    const priceOrder=(a,b)=>(a.market[currency] || Infinity)-(b.market[currency] || Infinity);
+    if(goal==='catalogue') results.sort(priceOrder);
+    const selected=goal==='catalogue' ? results.slice(0,Math.min(5,s.limit)) : body.guided ?
+      shortlist(results,Math.min(5,s.limit),goal,s.weights,index.objectives,currency,body.role_first):
+      body.upgrade && body.scope==='ship'?results:results.slice(0,s.limit);
+    let suggestion, carrier;
+    if(body.role_first && !selected.length && explainEmpty) {
+      for(const filter of [`max_${currency}`,'ship_size','max_crew']) {
+        if(body[filter]==null) continue;
+        const other=rank(index,{...body,[filter]:null},false);
+        if(!other.ships_qualified) continue;
+        if(filter.startsWith('max_') && filter!=='max_crew') {
+          if(positive(other.lowest_price?.market[currency])) suggestion={filter,ship:other.lowest_price.ship.name,amount:other.lowest_price.market[currency]};
+        } else suggestion={filter,ship:other.results[0].ship.name};
+        if(suggestion) break;
+      }
+      const carrierExcluded=skipped.find(r=>{
+        const price=index.market.ships[r.ship.toLowerCase()]?.[currency];
+        return r.reason.startsWith('Needs a carrier') && body[`max_${currency}`]!=null && positive(price) && price<=body[`max_${currency}`];
+      });
+      if(carrierExcluded) carrier={name:carrierExcluded.name,price:index.market.ships[carrierExcluded.ship.toLowerCase()][currency]};
+    }
+    const lowest=explainEmpty?null:results.filter(r=>positive(r.market[currency])).sort(priceOrder)[0];
+    return {scope:body.scope,goal,results:selected,baseline:null,request:body,ships_considered:considered,ships_eligible:eligible,
+      ...(body.role_first?{remaining:results.filter(row=>!selected.includes(row)),ordered:results}:{}),
+      ships_qualified:results.length,suggestion,carrier,lowest_price:lowest,skipped,searches,market_downloaded_at:index.market.downloaded_at,data:index.data,
       price_coverage:{excluded_for_missing_budget_price:priceExclusions,returned_with_unknown_budget_price:selected.filter(r=>r.budget_unknown.length).length},globally_optimal:goal==='cargo'?null:false,
       precomputed:{generation:index.generation,created_at:index.created_at,scope:index.scope}};
   }
@@ -191,9 +242,10 @@ const BuildRanking = (() => {
       const build=clone(source);
       reprice(index,build);
       Object.assign(build,{data:index.data,market:row.market,score:row.score,ship:{...build.ship,size:row.ship.size},budget_unknown:row.budget_unknown});
-      for(const key of ['priority_scores','nondominated_in_searched_candidates','alternative']) if(row[key]!=null) build[key]=row[key];
+      for(const key of ['priority_scores','nondominated_in_searched_candidates','alternative','combat_outcome']) if(row[key]!=null) build[key]=row[key];
       if(!['cargo','facts'].includes(row.id)) {
-        const baseline=detail.baseline ? {...clone(detail.baseline),data:index.data}:null;
+        const sourceBaseline=row.combat_outcome?detail.builds[row.combat_outcome.baseline_id]:detail.baseline;
+        const baseline=sourceBaseline ? {...clone(sourceBaseline),data:index.data}:null;
         build.stock_comparison={result:baseline,unavailable_reason:detail.baseline_error};
         if(report.scope==='ship') report.baseline=baseline;
       }
@@ -202,23 +254,49 @@ const BuildRanking = (() => {
       if(build.kind!=='ship') unknowns.push('Damage assumes every projectile/pellet hits; scatterguns benefit from this assumption.',
         'Shield capacity and regeneration are separate trade-offs; recovery during incoming fire is unverified.',
         'Handling is a source rating, not a power-dependent flight prediction. Hull/armor health is not effective survivability.',
-        'Only verified pilot guns contribute to firepower. Missile single-shot damage and carried payload are shown separately.');
+        (build.fight_ports?'The selected gun stations contribute to firepower.':'Only verified pilot guns contribute to firepower.')+' Missile single-shot damage and carried payload are shown separately.');
       if(row.budget_unknown.length) unknowns.push('Budget cannot be checked: no recorded '+row.budget_unknown.join(' / ')+' purchase price.');
       build.explanation={reason:report.goal==='catalogue'?'Matched by game role and listed by purchase price; activity performance is not modeled.':build.kind==='ship'?'Cargo-grid capacity is the selected measure; loading time and hauling profit are unknown.':leaders.length?'Largest preference contributions: '+leaders.slice(0,2).join(', ')+'.':'Ranked by your selected objective and constraints.',
         activity:report.request.activity || 'custom',crew:{rated_capacity:row.ship.crew,required:null,solo_practicality:'unknown'},
         acquisition:build.shopping?.total==null?'Changed-part costs incomplete.':`Reported changed-part subtotal: ${build.shopping.total.toLocaleString('en-US')} aUEC.`,
-        operating_assumptions:'SCM, undamaged, pilot guns only, all hits; '+(report.request.search.full_flight_power?'full flight-controller pips required by this search.':'power-dependent flight unmodeled.'),unknowns};
+        operating_assumptions:'SCM, undamaged, '+(build.fight_ports?'selected gun stations':'pilot guns only')+', all hits; '+(report.request.search.full_flight_power?'full flight-controller pips required by this search.':'power-dependent flight unmodeled.'),unknowns};
       return build;
     });
+    if(report.request.upgrade && report.results.length && report.goal!=='cargo') {
+      const best=report.results[0], costs=r=>r.shopping?.total ?? Infinity;
+      const lowest=report.results.reduce((a,b)=>costs(a)<=costs(b)?a:b);
+      const baseline=best.combat_outcome?.baseline_score ?? (report.baseline?.feasible?score(report.baseline.metrics,report.goal,report.request.search.weights):null);
+      const improves=baseline==null || best.score>baseline+(best.combat_outcome?1e-10:1e-8);
+      const mixed=['custom','balanced','pve','pvp'].includes(report.goal);
+      if(Number.isFinite(costs(lowest))) {
+        lowest.upgrade_offer=improves?(mixed?'Lowest complete parts cost found at this score':'Lowest complete parts cost found for this benefit'):
+          costs(lowest)===0?'No gain over stock found for this goal':'Meets the search requirements with no gain in this goal';
+        report.results=[lowest];
+        if(!best.combat_outcome && improves && best!==lowest && canonical(best.metrics)!==canonical(lowest.metrics)) {
+          best.upgrade_offer=mixed?'Optional extras at the same score':'Optional extras for the same main benefit';
+          report.results.push(best);
+        }
+      } else report.results=[best];
+      for(const build of report.results) {
+        build.upgrade_improves_stock=improves;
+        if(Number.isFinite(baseline)) build.upgrade_baseline_score=baseline;
+      }
+    }
     return report;
   }
   function replay(index,detail,spec) {
     if(spec.revision!==index.data.revision || spec.model_version!==index.model_version) throw Error('Shared build needs its original snapshot and model.');
     if(detail.generation!==index.generation || detail.ship!==spec.ship) throw Error('Shared ship is absent from this catalogue.');
     const found=Object.values(detail.builds).find(b=>b.scenario.duration_seconds===spec.duration && canonical(b.equipment)===canonical(spec.equipment)
-      && canonical(b.power.allocation)===canonical(spec.pips) && canonical(b.mounts || {})===canonical(spec.mounts || {}));
+      && canonical(b.power.allocation)===canonical(spec.pips) && canonical(b.mounts || {})===canonical(spec.mounts || {}) && JSON.stringify(b.fight_ports)===JSON.stringify(spec.fight_ports));
     if(!found) throw Error('This exact edited build is not precomputed. Open it in the local workbench with the same snapshot and model.');
-    return reprice(index,{...JSON.parse(JSON.stringify(found)),data:index.data});
+    const build=reprice(index,{...JSON.parse(JSON.stringify(found)),data:index.data});
+    if(spec.combat) {
+      const row=index.ships.find(e=>e.ship.id===spec.ship)?.candidates.find(c=>detail.builds[c.id]===found);
+      const outcome=row?.combat?.[combatKey(spec.combat)];
+      if(outcome?.version===2) build.combat_outcome={...outcome,...spec.combat};
+    }
+    return build;
   }
   function reprice(index,build) {
     if(!index.component_prices) return build;
@@ -227,7 +305,7 @@ const BuildRanking = (() => {
       const offers=index.component_prices[row.id] || [];
       row.purchase={status:!row.changed?'stock':offers.length?'listed':'unknown',offers};
       if(row.changed) {
-        const group=groups.get(row.id) || {id:row.id,name:row.name,quantity:0,offers,unit_price:offers.length?Math.min(...offers.map(o=>o.price)):null};
+        const group=groups.get(row.id) || {id:row.id,name:row.name,quantity:0,offers,unit_price:offers.some(o=>Number.isFinite(o.price))?Math.min(...offers.map(o=>o.price).filter(Number.isFinite)):null};
         group.quantity++; groups.set(row.id,group);
       }
     }

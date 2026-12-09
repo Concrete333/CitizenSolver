@@ -1,0 +1,187 @@
+"""The hand-kept ship facts and the plain profile built from one exact ship record."""
+import copy
+from operator import itemgetter
+from unittest.mock import patch
+import tempfile
+import unittest
+
+from citizensolver.precompute import stock_index
+from citizensolver.ship_facts import crew, load_art, load_facts, profile, recorded, ship_art, validate
+from tests.helpers import fixture, market_fixture
+
+
+class ShipFacts(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.catalogue = fixture(self.tmp.name)
+        self.ship = self.catalogue.ships['TEST_Ship']
+        self.facts = load_facts()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def recorded(self, **ship):
+        facts = copy.deepcopy(self.facts)
+        facts['ships'] = {'TEST_Ship': ship}
+        return validate(facts)
+
+    def test_every_recorded_fact_names_a_known_source_and_a_date(self):
+        ships, sources = self.facts['ships'], self.facts['sources']
+        self.assertTrue(ships)
+        rows = [('medical_beds', self.facts['medical_beds'])] + [(f'{name}.{key}', row) for name, ship in ships.items()
+            for key, value in ship.items() for row in (value if isinstance(value, list) else [value] if isinstance(value, dict) else [])]
+        for where, row in rows:
+            self.assertEqual(row['date'], max(sources[s].get('date') or '' for s in row['sources']), f'{where}: the date of its newest source')
+        for name, ship in ships.items():
+            for row in ship.get('compare', []):
+                self.assertIn(row['ship'], ships, f'{name} compares with a ship the file does not hold')
+        dated = {'sources': ['S1'], 'date': '2026-11-19'}
+        broken = [
+            {'fits_inside': [{'what': 'a rover', 'kind': 'vehicle', 'date': '2026-11-19'}]},
+            {'fits_inside': [{'what': 'a rover', 'kind': 'vehicle', 'sources': ['S999'], 'date': '2026-11-19'}]},
+            {'fits_inside': [{'what': 'a rover', 'kind': 'vehicle', 'sources': ['S1'], 'date': '19 Nov'}]},
+            {'fits_inside': [{'what': 'a rover', 'kind': 'boat', **dated}]},
+            {'gives_up': [{**dated}]},
+            {'hangar': {'size': 'Huge', **dated}},
+        ]
+        for ship in broken:
+            with self.subTest(ship=ship), self.assertRaises(ValueError):
+                self.recorded(**ship)
+        art = load_art()
+        self.assertTrue(art['base'].startswith('https://theconcretefoundry.com/'))
+        self.assertIsNone(ship_art('TEST_Ship'))
+
+    def test_profile_keeps_what_one_seat_does_apart_from_jobs_for_friends(self):
+        plain = profile(self.catalogue, self.ship, self.facts)
+        self.assertEqual((plain['pilot_guns'], plain['crew_guns'], plain['gun_size']), (1, 0, 1))
+        self.assertEqual(plain['jobs'], {'gun': 0, 'mining': 0, 'salvage': 0})
+        self.assertFalse(plain['pilot_mines'] or plain['ground'] or plain['vehicle'] or plain['small_ship'])
+        for missing in ('claim', 'medical', 'fits_inside', 'hangar', 'gives_up', 'compare'):
+            self.assertNotIn(missing, plain, 'A fact that is not recorded stays out')
+
+        self.ship['Loadout'].append({'PortId': 'turret', 'HardpointName': 'hardpoint_turret_top', 'ClassName': 'manned_turret',
+            'Type': 'TurretBase.MannedTurret', 'IsPilotSlaveable': False, 'Editable': False,
+            'Loadout': [{'PortId': 'turret.gun', 'HardpointName': 'turret_gun', 'ClassName': 'laser', 'Type': 'WeaponGun.Gun', 'Editable': False}]})
+        self.ship['Loadout'].append({'PortId': 'mining', 'HardpointName': 'hardpoint_mining_laser', 'ClassName': 'pilot_laser',
+            'Type': 'WeaponMining.Gun', 'Editable': False})
+        self.ship['Insurance'] = {'StandardClaimTime': 13.333, 'ExpeditedClaimTime': 3.333, 'ExpeditedCost': 7190.4}
+        self.ship['Seating'] = {'MedicalBeds': [{'Tier': 'T3', 'Count': 2}],
+                                'Seats': [{'HardpointName': 'hardpoint_seat_pilot'}, {'HardpointName': 'hardpoint_seat_gunner'}]}
+        jobs, pilot = crew(self.ship)
+        self.assertEqual((jobs, pilot), ({'gun': 1, 'mining': 0, 'salvage': 0}, {'mining': 1, 'salvage': 0}),
+                         'A gunner seat with no remote guns or torpedoes adds no second job')
+        facts = self.recorded(
+            fits_inside=[{'what': 'an Ursa Medivac medical rover', 'kind': 'vehicle', 'medivac': True, 'sources': ['S2'], 'date': '2026-11-17'}],
+            hangar={'size': 'Medium', 'sources': ['S2'], 'date': '2026-11-17'})
+        full = profile(self.catalogue, self.ship, facts)
+        self.assertEqual((full['pilot_guns'], full['crew_guns']), (1, 1), 'The manned turret gun needs a crew')
+        self.assertTrue(full['pilot_mines'])
+        self.assertEqual(full['claim'], {'minutes': 13.33, 'fast_minutes': 3.33, 'fee': 7190})
+        small = self.facts['medical_beds']['sizes']['small']
+        self.assertEqual(full['medical'], {'beds': 2, 'size': 'small', 'reach_km': small['reach_km'], 'returns': small['returns_per_refill']})
+        self.assertTrue(full['ground'] and full['vehicle'])
+        self.assertFalse(full['small_ship'])
+        self.assertEqual(full['hangar']['size'], 'Medium')
+
+        del self.ship['Seating']['MedicalBeds']
+        self.assertTrue(profile(self.catalogue, self.ship, facts)['ground'], 'A recorded medical rover fit qualifies on its own')
+        self.assertFalse(profile(self.catalogue, self.ship, self.facts)['ground'])
+
+    def test_hand_kept_gun_corrections_edition_copies_and_fight_verdicts(self):
+        dated = {'sources': ['S81'], 'date': '2026-11-02'}
+        moved = self.recorded(crew_guns={'needs_gunner': ['slot0'], 'text': 'The gun needs a gunner.', **dated})
+        self.assertEqual(itemgetter('pilot_guns', 'crew_guns')(profile(self.catalogue, self.ship, moved)), (0, 1))
+        self.ship['Loadout'].append({'PortId': 'turret', 'HardpointName': 'hardpoint_turret_top', 'ClassName': 'manned_turret',
+            'Type': 'TurretBase.MannedTurret', 'IsPilotSlaveable': False, 'Editable': False,
+            'Loadout': [{'PortId': 'turret.gun', 'HardpointName': 'turret_gun', 'ClassName': 'laser', 'Type': 'WeaponGun.Gun', 'Editable': False}]})
+        self.assertEqual(itemgetter('pilot_guns', 'crew_guns')(profile(self.catalogue, self.ship, self.facts)), (1, 1))
+        fires = self.recorded(crew_guns={'pilot_fires': ['hardpoint_turret_top'], 'text': 'The pilot fires the turret.', **dated})
+        self.assertEqual(itemgetter('pilot_guns', 'crew_guns')(profile(self.catalogue, self.ship, fires)), (2, 0))
+        self.catalogue.reviewed_ships['TEST_Copy'] = {'status': 'variant', 'variant_of': 'TEST_Ship'}
+        self.assertIs(recorded(self.catalogue, 'TEST_Copy', fires), fires['ships']['TEST_Ship'], 'An edition copy takes its base ship\'s facts')
+        verdict = lambda v: self.recorded(fight=[{'fight': 'small', 'verdict': v, 'text': 'Players say so.', **dated}])
+        self.assertTrue(profile(self.catalogue, self.ship, verdict('fair'))['fights'], 'Players rate it for a fight: listed for fighting')
+        self.assertFalse(profile(self.catalogue, self.ship, verdict('poor'))['fights'])
+        for broken in ({'fight': [{'fight': 'pvp', 'verdict': 'good', 'text': 'x', **dated}]},
+                       {'fight': [{'fight': 'players', 'verdict': 'great', 'text': 'x', **dated}]},
+                       {'crew_guns': {'text': 'No hardpoints named.', **dated}},
+                       {'size_m': {'length': 32, 'width': 17.3, **dated}},
+                       {'armor_threshold': {'ballistic': -1, 'laser': 330, **dated}}):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                self.recorded(**broken)
+
+    def test_editing_power_and_combat_agree_when_a_gunner_takes_over(self):
+        from citizensolver.engine import ShipModel
+        from citizensolver.fight import Measure, read
+        from citizensolver.fight_loadouts import fighting_stations
+
+        pilot_gun = self.ship['Loadout'][0]
+        for station, count in [('side', 2), ('middle', 1)]:
+            self.ship['Loadout'].append({
+                'PortId': station, 'HardpointName': station, 'Type': 'Turret.GunTurret', 'ClassName': 'moving_mount',
+                'IsPilotSlaveable': False, 'Loadout': [
+                    {**pilot_gun, 'PortId': f'{station}.{i}'} for i in range(count)]})
+        self.catalogue.items['moving_mount'] = {'Turret': {'MovementList': [{'YawAxis': {'Speed': 50}}]}}
+        facts = self.recorded(crew_guns={'shared_turrets': ['side'], 'text': 'The side turret is shared.',
+                                       'sources': ['S81'], 'date': '2026-11-02'})
+        with patch('citizensolver.ship_facts.load_facts', return_value=facts):
+            model = ShipModel(self.catalogue, self.ship)
+            measure = Measure(*read(self.catalogue, {}, facts, self.tmp.name))
+            raw = measure.S['TEST_Ship']
+            solo = {'p0', 'side.0', 'side.1'}
+            self.assertEqual(model.pilot_ports, solo)
+            for friends, pilot, gunner in [(0, solo, set()), (1, solo, {'middle.0'}),
+                                          (2, {'p0'}, {'middle.0', 'side.0', 'side.1'})]:
+                with self.subTest(friends=friends):
+                    guns = measure.fit(raw, friends=friends)
+                    self.assertEqual(len(guns), len(pilot | gunner))
+                    self.assertEqual({g['port'] for g in guns if g['turret']}, gunner)
+                    self.assertEqual({g['port'] for g in guns if not g['turret']}, pilot)
+                    build = fighting_stations(model, measure, friends, {}).evaluate()
+                    self.assertEqual({g['port'] for g in build['weapons']}, pilot | gunner)
+
+    def test_one_console_can_choose_two_mounts_and_takes_the_pilots_chin_gun(self):
+        from citizensolver.engine import ModelError, ShipModel
+        from citizensolver.fight import Measure, read
+        from citizensolver.fight_loadouts import fighting_stations
+
+        gun = self.ship['Loadout'][0]
+        for name in ('lower', 'rear', 'side'):
+            self.ship['Loadout'].append({**gun, 'PortId': name, 'HardpointName': name, 'IsPilotSlaveable': False})
+        controls = {'seats': {'lower': 'copilot', 'rear': 'copilot', 'side': 'gunner'},
+                    'pilot_handoff': {'slot0': 'copilot'}, 'sources': ['S81'], 'date': '2026-11-02',
+                    'text': 'The copilot controls the forward gun or one remote turret.'}
+        facts = self.recorded(crew_guns=controls)
+        with patch('citizensolver.ship_facts.load_facts', return_value=facts):
+            model = ShipModel(self.catalogue, self.ship)
+            measure = Measure(*read(self.catalogue, {}, facts, self.tmp.name))
+            self.assertEqual(profile(self.catalogue, self.ship)['jobs']['gun'], 2)
+            raw = measure.S['TEST_Ship']
+            self.assertEqual(measure.turrets(raw), 2)
+            for friends, swaps, expected in [(0, {}, {'p0'}), (1, {}, {'lower'}),
+                                             (1, {'rear': 'cannon'}, {'rear'}),
+                                             (3, {'rear': 'cannon'}, {'rear', 'side'})]:
+                build = fighting_stations(model, measure, friends, swaps).evaluate(swaps)
+                self.assertEqual({w['port'] for w in build['weapons']}, expected)
+            for ports in [['rear', 'p0'], ['rear', 'lower']]:
+                with self.assertRaisesRegex(ModelError, 'same gunner seat'):
+                    ShipModel(self.catalogue, self.ship, fight_ports=ports)
+
+    def test_travel_seats_and_bunks_count_people_separately(self):
+        self.ship['Seating'] = {
+            'Seats': [{'ClassName': n} for n in ('Pilot', 'Copilot', 'Ship_Seat_Bed_Lower', 'Ship_Bedding')],
+            'Beds': [{'IsMedical': True}],
+        }
+        self.ship['QuantumTravel'] = {'Range': 2500000}
+        data = profile(self.catalogue, self.ship, self.facts)
+        self.assertEqual((data['travel_seats'], data['bunks'], data['quantum_range_km']), (2, 1, 2500))
+
+    def test_stock_index_carries_the_profile_and_qualifies_ground_missions(self):
+        market = market_fixture(self.catalogue)
+        entry = stock_index(self.catalogue, market)['ships'][0]
+        self.assertEqual(entry['ship']['profile']['pilot_guns'], 1)
+        self.assertIs(entry['ship']['profile']['ground'], False)
+
+
+if __name__ == '__main__':
+    unittest.main()
