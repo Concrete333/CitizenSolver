@@ -9,6 +9,11 @@ const PLAIN_METRICS = {reference_duration_dps:'Average damage per second across 
   ir:'Heat signature', signature:'Radar signature', cargo_scu:'Cargo (SCU)', max_speed:'Top speed (m/s)', scm_speed:'Combat speed (m/s)', hull_hp:'Hull strength', armor_hp:'Armor strength'};
 const gameVersion = result => 'Star Citizen '+String(result.data?.game_version || '').split('-')[0];
 function libraryStatus(message) {$('library-status').textContent=message;}
+function savedDataLabel(result) {
+  const compatibility=options && buildCompatibility(result);
+  if (compatibility==='gun_ownership') return ' · gun controls changed';
+  return compatibility==='older_data' ? ' · older game data' : '';
+}
 function comparisonTargets(entries) {
   const ships=options?.local_api===false ? [] : (options?.ships || []).filter(s=>s.review_status==='player' || s.review_status==='variant');
   const counts=new Map();
@@ -29,7 +34,7 @@ function renderLibrary() {
     const duration=$('compare-duration')?.value ?? '120', hit=$('compare-hit')?.value ?? '1';
     const rangeOptions=selected=>(options?.fight_ranges_m || []).map(range=>`<option value="${range}" ${String(range)===selected?'selected':''}>${number(range)} m</option>`).join('');
     const near=$('comparison-range-near')?.value || '500', far=$('comparison-range-far')?.value || '1000';
-    $('saved-builds').innerHTML = entries.length ? entries.map(e=>`<article class="saved-row"><label class="check"><input type="checkbox" data-compare-id="${escapeHTML(e.id)}" ${checked.has(e.id)?'checked':''}>${escapeHTML(e.name)}</label><p>${escapeHTML(e.result.ship.name || '')} · ${escapeHTML(gameVersion(e.result))}${options && !BuildLibrary.current(e, options.data, options.model_version)?' · older game data':''}</p><div class="editor-actions">${['open','duplicate','export','share','recalculate','rename','remove'].map(a=>`<button type="button" class="quiet" data-library-action="${a}" ${a==='recalculate' && options?.local_api===false?'disabled title="Needs CitizenSolver open on your computer"':''} data-id="${escapeHTML(e.id)}">${{open:'Open',duplicate:'Duplicate',export:'Download',share:'Share link',recalculate:'Update to new game data',rename:'Rename',remove:'Remove'}[a]}</button>`).join('')}</div><div class="rename-build" hidden><label>Build name<input type="text" maxlength="120" value="${escapeHTML(e.name)}"></label><button type="button" class="quiet" data-library-action="save-name" data-id="${escapeHTML(e.id)}">Save name</button></div></article>`).join('') +
+    $('saved-builds').innerHTML = entries.length ? entries.map(e=>`<article class="saved-row"><label class="check"><input type="checkbox" data-compare-id="${escapeHTML(e.id)}" ${checked.has(e.id)?'checked':''}>${escapeHTML(e.name)}</label><p>${escapeHTML(e.result.ship.name || '')} · ${escapeHTML(gameVersion(e.result))}${savedDataLabel(e.result)}</p><div class="editor-actions">${['open','duplicate','export','share','recalculate','rename','remove'].map(a=>`<button type="button" class="quiet" data-library-action="${a}" ${a==='recalculate' && options?.local_api===false?'disabled title="Needs CitizenSolver open on your computer"':''} data-id="${escapeHTML(e.id)}">${{open:'Open',duplicate:'Duplicate',export:'Download',share:'Share link',recalculate:'Update to new game data',rename:'Rename',remove:'Remove'}[a]}</button>`).join('')}</div><div class="rename-build" hidden><label>Build name<input type="text" maxlength="120" value="${escapeHTML(e.name)}"></label><button type="button" class="quiet" data-library-action="save-name" data-id="${escapeHTML(e.id)}">Save name</button></div></article>`).join('') +
       `<div ${options?.local_api===false?'hidden':''}><label for="compare-duration">Fight length (seconds)</label><input id="compare-duration" type="number" min="1" max="3600" value="${escapeHTML(duration)}">
       <label for="compare-hit">Outgoing timeline hit share (0 to 1)</label><input id="compare-hit" type="number" min="0" max="1" step="any" value="${escapeHTML(hit)}">
       <label for="comparison-target">Target ship (optional)</label><select id="comparison-target">${comparisonTargets(entries)}</select>
@@ -51,7 +56,7 @@ async function openEntry(entry) {
     clearResults();
     setStatus('Saved build opened.');
   } else markDirty();
-  if (entry.differences) $('save-status').textContent = `Updated to the new game data. ${entry.differences.length} ${entry.differences.length===1?'number':'numbers'} changed.`;
+  if (entry.differences) $('save-status').textContent = `Updated copy. ${entry.differences.length} ${entry.differences.length===1?'change':'changes'} recorded.`;
   return true;
 }
 function comparisonTable(entries) {
@@ -121,12 +126,14 @@ $('saved-builds').addEventListener('click', async event => {
       const panel=$('comparison'); panel.hidden=false;
       panel.innerHTML='<h3>Saved builds side by side</h3>'+comparisonTable(selected);
       focusSection(panel.querySelector('h3'));
-      if (selected.some(e=>!BuildLibrary.current(e, options.data, options.model_version))) {
-        panel.insertAdjacentHTML('beforeend','<p>Update older builds to the new game data before a fight test.</p>'); return;
-      }
-      if(options.local_api===false) {panel.insertAdjacentHTML('beforeend','<p>To run a fight test, open CitizenSolver on your computer.</p>'); return;}
       const picker=$('comparison-target'), option=picker.selectedOptions[0];
       const target=entries.find(e=>`saved:${e.id}`===option.value);
+      const tested=target ? [...selected,target] : selected;
+      const problems=tested.map(e=>buildCompatibility(e.result));
+      if (problems.includes('older_data')) panel.insertAdjacentHTML('beforeend','<p>Update older builds to the new game data before a fight test.</p>');
+      if (problems.includes('gun_ownership')) panel.insertAdjacentHTML('beforeend','<p>Gun controls changed for one of these builds. Use Update to new game data to create an updated copy before a fight test.</p>');
+      if (problems.some(Boolean)) return;
+      if(options.local_api===false) {panel.insertAdjacentHTML('beforeend','<p>To run a fight test, open CitizenSolver on your computer.</p>'); return;}
       const stock_target=option.value.startsWith('stock:') ? option.value.slice('stock:'.length) : undefined;
       const ranges_m=stock_target ? ['comparison-range-near','comparison-range-far'].map(id=>Number($(id).value)) : undefined;
       if (ranges_m && (ranges_m.includes(0) || ranges_m[0]===ranges_m[1])) throw Error('Choose two different ranges for the stock matchup.');
@@ -170,13 +177,18 @@ $('saved-builds').addEventListener('click', async event => {
       setBusy(true);
       const result=await api('/api/recalculate', BuildLibrary.spec(entry));
       const copy=BuildLibrary.create(entry.name+' · updated', result, entry.request, entry.locks, entry.scenario);
-      copy.parent_id=entry.id; copy.previous_version={data:entry.result.data, model_version:entry.result.model_version};
+      copy.parent_id=entry.id; copy.previous_version={data:entry.result.data, model_version:entry.result.model_version,
+        gun_ownership:entry.result.gun_ownership};
       copy.differences=BuildLibrary.differences(entry.result, result);
       BuildLibrary.save(localStorage, copy); renderLibrary();
       $('comparison').hidden=false;
       const changed=copy.differences.filter(d=>d.section==='metrics' && PLAIN_METRICS[d.key]), parts=copy.differences.filter(d=>d.section==='equipment').length;
       const shown=value=>value==null || value===''?'—':typeof value==='number'?ShipUI.round(value):escapeHTML(value);
-      $('comparison').innerHTML='<h3>Before and after the new game data</h3>'+comparisonTable([entry,copy])+(changed.length?`<div class="table-wrap"><table><thead><tr><th>What changed</th><th>Before</th><th>Now</th></tr></thead><tbody>${changed.map(d=>`<tr><td>${PLAIN_METRICS[d.key]}</td><td>${shown(d.before)}</td><td>${shown(d.after)}</td></tr>`).join('')}</tbody></table></div>`:'')+(parts?`<p>${parts} ${parts===1?'part is':'parts are'} different in the new game data.</p>`:'')+'<p>The original is kept.</p>';
+      const oldGuns=entry.result.weapons?.length, newGuns=result.weapons?.length;
+      const controlsChanged=!BuildLibrary.ownershipMatches(entry.result.gun_ownership,result.gun_ownership);
+      const gunCount=oldGuns!=null && newGuns!=null && oldGuns!==newGuns ? ` Active guns went from ${number(oldGuns)} to ${number(newGuns)}.` : '';
+      const controls=controlsChanged ? `<p>Gun controls were updated.${gunCount}</p>` : '';
+      $('comparison').innerHTML='<h3>Before and after the update</h3>'+controls+comparisonTable([entry,copy])+(changed.length?`<div class="table-wrap"><table><thead><tr><th>What changed</th><th>Before</th><th>Now</th></tr></thead><tbody>${changed.map(d=>`<tr><td>${PLAIN_METRICS[d.key]}</td><td>${shown(d.before)}</td><td>${shown(d.after)}</td></tr>`).join('')}</tbody></table></div>`:'')+(parts?`<p>${parts} ${parts===1?'part is':'parts are'} different in the updated copy.</p>`:'')+'<p>The original is kept.</p>';
       libraryStatus('Updated copy saved. The original is kept.');
     }
   } catch(error) {libraryStatus(error.message);} finally {setBusy(false);}
@@ -216,9 +228,13 @@ async function openSharedBuild(link) {
     const shared=await BuildLibrary.readShare(link.trim());
     let result;
     if(options.local_api===false) {
+      const source=options, spec=shared.build;
+      if (spec.revision===source.data.revision && spec.model_version===source.model_version &&
+          !BuildLibrary.ownershipMatches(spec.gun_ownership,gunOwnership(spec.ship,source)))
+        throw Error('Gun controls changed for this ship. If you have the original saved build, open CitizenSolver and use Update to new game data.');
       const index=await loadBuildIndex(), entry=index.ships.find(e=>e.ship.id===shared.build.ship);
       if(!entry) throw Error("This ship isn't in the current game data.");
-      result=BuildRanking.replay(index,await loadShipDetail(index,entry),shared.build);
+      result=stampBankBuild(BuildRanking.replay(index,await loadShipDetail(index,entry),spec),source);
     } else result=await api('/api/replay', shared.build);
     const search={...shared.request.search, mounts:result.mounts, locks:shared.locks, seed_swaps:result.swaps};
     const entry=BuildLibrary.create(shared.name, result, {...shared.request,scope:'ship',ship:result.ship.id,search}, shared.locks, shared.scenario);

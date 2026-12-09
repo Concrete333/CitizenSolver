@@ -14,7 +14,7 @@ from . import fight, fight_loadouts
 from .catalogue import DEFAULT_DATA, kind, walk_ports
 from .engine import MODEL_VERSION, ModelError
 from .equipment import annotate_equipment, offers_for
-from .gun_ownership import review_key
+from .gun_ownership import review_key, ship_key
 from .market import HANGARS, BANDS, landing_market
 from .optimizer import PRIORITIES, Search, optimize
 from .ship_facts import load_facts, profile as ship_profile, ship_art
@@ -212,6 +212,8 @@ def options_payload(catalogue, market, equipment, precomputed, *, fights=None, l
     facts = load_facts()
     for ship in ships:
         record = catalogue.ships[ship['id']]
+        if ownership := ship_key(catalogue, ship['id']):
+            ship['gun_ownership'] = ownership
         if ship['role'] in ACTIVITIES['mining']['roles'] + ACTIVITIES['salvage']['roles']:
             ship['role_facts'] = role_facts(record)
         ship['profile'] = ship_profile(catalogue, record, facts)

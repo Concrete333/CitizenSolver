@@ -34,6 +34,15 @@ const finderPrompt = 'Choose at least one preference or set a ship budget to see
 const compareShips = [];
 function makeWeights(values) { return Object.fromEntries(Object.keys(definitions).map(k => [k, values[k] || 0])); }
 function scope() {return view==='advanced' ? document.querySelector('input[name="scope"]:checked').value : view==='owned' ? 'ship' : 'class';}
+function gunOwnership(ship,source=options) {return source.ships.find(row=>row.id===ship)?.gun_ownership;}
+function buildCompatibility(build) {
+  return BuildLibrary.compatibility(build,options.data,options.model_version,gunOwnership(build.ship.id));
+}
+function stampBankBuild(build,source) {
+  const ownership=gunOwnership(build.ship.id,source);
+  return ownership && build.equipment && build.gun_ownership==null && build.data.revision===source.data.revision && build.model_version===source.model_version
+    ? {...build,gun_ownership:ownership} : build;
+}
 function focusSection(element) {
   element.tabIndex=-1;
   element.focus();
@@ -343,7 +352,7 @@ async function rankStock(request, checkFight = false) {
         throw Error('The ship data was updating. Please try again.');
       request={...request, revision:options.data.revision, model_version:options.model_version};
     }
-    stockIndex={...index,market:options.market};
+    stockIndex={...index,market:options.market,sourceOptions:options};
   }
   const report=request.guided && view==='guided' ? SessionPicks.rank(stockIndex,request,answers) : BuildRanking.rank(stockIndex,request);
   stockSources.set(report,stockIndex);
@@ -360,7 +369,8 @@ async function stockBuild(report,row) {
   const index=stockSources.get(report), entry=index.ships.find(e=>e.ship.id===row.ship.id);
   const details=row.id==='facts'?{}:{[row.ship.id]:await loadShipDetail(index,entry)};
   const request=report.requests?.[row.activities[0]] || report.request;
-  return BuildRanking.hydrate(index,{...report,request,results:[row]},details).results[0];
+  const build=BuildRanking.hydrate(index,{...report,request,results:[row]},details).results[0];
+  return stampBankBuild(build,index.sourceOptions);
 }
 async function openStock(report, row) {
   const request=readRequest('ship');
@@ -372,13 +382,14 @@ async function openStock(report, row) {
     else if(options.local_api!==false) build=await api('/api/evaluate',{ship:request.ship,revision:request.revision,
       model_version:request.model_version,duration:request.search.duration,full_flight_power:request.search.full_flight_power});
     else {
+      const source=options;
       const index=report ? stockSources.get(report) : await loadBuildIndex();
       const entry=index.ships.find(e=>e.ship.id===request.ship);
       if(!entry) throw Error("This ship isn't in the ready-made builds.");
       const detail=await loadShipDetail(index,entry);
       if(detail.generation!==index.generation || detail.ship!==request.ship) throw Error('The game data changed. Reload the page.');
       if(!detail.baseline) throw Error("This ship's standard parts aren't on record.");
-      build={...detail.baseline,data:index.data};
+      build=stampBankBuild({...detail.baseline,data:index.data},index.sourceOptions || source);
     }
     if(!await chooseFit(build,request)) return;
     if(lastResult && lastResult.request.ship!==request.ship) clearResults();
@@ -390,13 +401,16 @@ async function openStock(report, row) {
   } finally {setBusy(false);}
 }
 async function rankBuilds(request) {
+  const source=options;
   const index=await loadBuildIndex(), started=performance.now();
   const report=BuildRanking.rank(index,request);
   report.precomputed.ranking_ms=performance.now()-started;
   const details=Object.fromEntries(await Promise.all([...new Set(report.results.filter(r=>r.id!=='facts').map(r=>r.ship.id))].map(async id=>{
     const entry=index.ships.find(e=>e.ship.id===id); return [id,await loadShipDetail(index,entry)];
   })));
-  return BuildRanking.hydrate(index,report,details);
+  const hydrated=BuildRanking.hydrate(index,report,details);
+  hydrated.results=hydrated.results.map(build=>stampBankBuild(build,source));
+  return hydrated;
 }
 async function runJob(path, body) {
   const job = await api(path, body);
@@ -627,7 +641,11 @@ function renderPreparation(progress=options.preparation) {
   if (status.textContent!==message) status.textContent=message;
 }
 async function loadOptions(initial = false) {
+  const previous=options;
   options = await api('/options.json');
+  const reviewed=source=>JSON.stringify(source.ships.filter(ship=>ship.gun_ownership).map(ship=>[ship.id,ship.gun_ownership]));
+  const gunControlsChanged=previous && reviewed(previous)!==reviewed(options);
+  if (gunControlsChanged) stockIndex=undefined;
   renderPreparation();
   applyCapabilities();
   $('equipment-cache').textContent = options.equipment.downloaded_at ? `Shop prices from ${new Date(options.equipment.downloaded_at).toLocaleDateString()}.` : 'No shop prices yet, so only standard parts are used.';
@@ -646,7 +664,8 @@ async function loadOptions(initial = false) {
     if (meteor) $('ship').value = meteor.id;
   }
   shipFacts(); updateScope();
-  if (initial && typeof renderLibrary === 'function') renderLibrary();
+  if ((initial || gunControlsChanged) && typeof renderLibrary === 'function') renderLibrary();
+  if (!initial && gunControlsChanged && typeof renderChosen==='function' && chosenBuild && selectedFitView===view) renderChosen();
   const update = options.updates || {};
   const reason = ['held','failed','fallback'].includes(update.state) && update.message;
   $('update-status').textContent = reason || UPDATE_WORDS[update.state] || '';
@@ -672,6 +691,10 @@ async function submit(event, moveFocus = true) {
   if(view==='owned') {
     request.upgrade=true;
     if(request.combat && selectedFitView==='owned' && chosenBuild?.ship.id===request.ship) {
+      if (buildCompatibility(chosenBuild)==='gun_ownership') {
+        setStatus('Gun controls changed for this build. Update it in Saved builds or open standard parts before searching for fight upgrades.','error');
+        return;
+      }
       request.search.seed_swaps={...chosenBuild.swaps};
       request.search.mounts={...chosenBuild.mounts};
       request.search.locks=Object.fromEntries([...lockedPorts].map(port=>[port,chosenBuild.equipment[port]]));
