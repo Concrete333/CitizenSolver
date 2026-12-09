@@ -102,8 +102,10 @@ def _difference(saved, stock, saved_pressure, stock_pressure, saved_ship, stock_
 
 
 def _match(catalogue, equipment, spec, build, target, ranges, limit):
-    conditions = spec.get('combat') or {}
-    people = conditions.get('people', 1)
+    conditions = spec.get('combat')
+    if conditions is not None and not isinstance(conditions, dict):
+        raise ModelError('The saved crew settings could not be read.')
+    people = conditions.get('people', 1) if conditions else 1
     if type(people) is not int or people < 1:
         raise ModelError('The saved crew headcount is missing or invalid.')
     gunners = min(people - 1, 2)
@@ -141,7 +143,8 @@ def compare(catalogue, equipment, target_key, ranges, specs, builds, duration):
     limit = min(duration, fight.P['patience'])
     report = {'target': {'id': target_key, 'name': catalogue.ships[target_key]['Name']}, 'target_people': 1,
               'target_guns': None, 'time_limit_seconds': limit,
-              'firing': 'Guns only in combat flight mode. The duel model estimates aiming and dodging at each fixed range. '
+              'firing': 'Guns only in combat flight mode. The model assigns up to two gunners on the saved ship and its stock baseline. '
+                        'The duel model estimates aiming and dodging at each fixed range. '
                         'Each direction starts with full defenses. Stock uses factory equipment and mounts with the saved power profile.'}
     try:
         target, _ = _stock(catalogue, equipment, target_key, 0)

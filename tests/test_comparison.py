@@ -102,6 +102,13 @@ class SavedComparison(unittest.TestCase):
         self.assertIsNotNone(result['ranges'][0]['saved']['target_seconds'])
         self.assertIsNone(result['ranges'][1]['saved']['target_seconds'])
         self.assertIn('out of range', result['ranges'][1]['saved']['reason'])
+        damaged_save = {**spec, 'combat': 'unreadable'}
+        mixed = compare_loadouts(self.catalogue, {**body, 'builds': [damaged_save, spec]})
+        self.assertEqual(len(mixed['results']), 2)
+        broken, valid = mixed['named_matchup']['results']
+        self.assertEqual(broken['status'], 'missing_inputs')
+        self.assertIn('crew settings', broken['reason'])
+        self.assertEqual(valid, result)
         target.pop('Width')
         report = compare_loadouts(self.catalogue, body)['named_matchup']
         self.assertIsNone(report['target_guns'])
