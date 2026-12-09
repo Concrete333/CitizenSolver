@@ -14,6 +14,12 @@ from urllib.request import Request, urlopen
 SOURCE = "StarCitizenWiki/scunpacked-data"
 PATCH_4103_REVISION = "1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0"
 PATCH_4103_VERSION = "4.10.3-LIVE.13165946"
+LOCAL_4102_REVISION = "1fc283c48f620d2e43974cb99b0dfb6ac68ddb28"
+LOCAL_4102_HASHES = {
+    "ships.json": "3d948fa251f1833dbdb592dc78ec430b9b0adcd4712d7e22f74196923d7c2310",
+    "ship-items.json": "26f16a8cbc2d7cc422dca070ab0913500970c3aebd89b78551a36eb19fe90684",
+}
+PATCH_4103_INPUT_DIGEST = "14b545c18dbb86c0ef85590cad5314898edd4d5e019d34fdabc5cc8b0c0682e5"
 DEFAULT_REVISION, DEFAULT_VERSION = PATCH_4103_REVISION, PATCH_4103_VERSION
 DEFAULT_DATA = Path(__file__).resolve().parent.parent / "data"
 SWAPPABLE = {"WeaponGun", "Shield", "PowerPlant", "Cooler", "Radar", "FlightController"}
@@ -58,15 +64,46 @@ def write_bytes(path, value):
             os.unlink(temporary)
 
 
+def combat_input_digest(ships, items, mounts):
+    """Compare parsed export inputs across JSON formatting and object key order."""
+    digest = hashlib.sha256()
+    for records in (ships, items, [{name: {key: value for key, value in row.items() if key != 'raw_sha256'}
+                                   for name, row in mounts.items()}]):
+        for record in records:
+            digest.update(json.dumps(record, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8'))
+            digest.update(b'\n')
+        digest.update(b'\0')
+    return digest.hexdigest()
+
+
+def reviewed_source(manifest, ships, items, mounts):
+    version, source = manifest['game_version'], manifest.get('source_revision')
+    if version == '4.10.2-LIVE.12913470' and manifest.get('revision') == LOCAL_4102_REVISION:
+        if manifest.get('sha256') == LOCAL_4102_HASHES:
+            return LOCAL_4102_REVISION
+    if version == PATCH_4103_VERSION and source:
+        if source == PATCH_4103_REVISION or combat_input_digest(ships, items, mounts) == PATCH_4103_INPUT_DIGEST:
+            return PATCH_4103_REVISION
+    return None
+
+
+def check_export_rows(rows, filename):
+    if not isinstance(rows, list) or not rows or any(not isinstance(row, dict) for row in rows):
+        raise ValueError(f'Unexpected or empty {filename}; expected a list of objects')
+    if filename == 'ship-items.json' and any(
+            row.get('stdItem') and not isinstance(row['stdItem'], dict) for row in rows):
+        raise ValueError('Unexpected ship-items.json stdItem; expected an object')
+
+
 def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observed_at=None, channel=None):
     """Stage an immutable export and its raw inputs, validate, then activate atomically."""
-    if not re.fullmatch(r"[0-9a-f]{40}", revision):
-        if revision != "latest":
-            raise ValueError("Use a full commit SHA or 'latest'.")
+    if revision == "latest":
         commit = get_json(f"https://api.github.com/repos/{SOURCE}/commits/master")
         revision = commit["sha"]
-        version = commit["commit"]["message"].splitlines()[0]
+        version = commit["commit"]["message"].partition('\n')[0].strip()
         observed_at = commit['commit']['committer']['date']
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Use a full commit SHA or 'latest'.")
     version = version or (DEFAULT_VERSION if revision == DEFAULT_REVISION else "unidentified build")
     if revision == PATCH_4103_REVISION and version != PATCH_4103_VERSION:
         raise ValueError('The pinned export must use its published build label')
@@ -76,16 +113,26 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
     previous = Catalogue(folder) if (folder / 'manifest.json').exists() else None
     from .validation import SnapshotValidationError, validate_snapshot, version_parts
     if version != 'synthetic':
-        _, source_channel, change = version_parts(version)
+        numbers, source_channel, change = version_parts(version)
         if channel and source_channel != channel:
             raise ValueError('Candidate channel differs; last working snapshot retained')
         if previous and previous.manifest['game_version'] != 'synthetic':
-            _, old_channel, old_change = version_parts(previous.manifest['game_version'])
+            old_version = previous.manifest['game_version']
+            old_numbers, old_channel, old_change = version_parts(old_version)
             if old_channel != source_channel or change < old_change:
                 raise ValueError('Refusing a channel switch or older build; use a separate data folder')
+            if change == old_change and numbers != old_numbers:
+                raise ValueError(f'Build {change} has conflicting patch labels ({old_version} and {version})')
         channel = source_channel
     source_revision = revision
     snapshot = folder / 'staging' / source_revision
+    stamp_path = snapshot / 'download.json'
+    if stamp_path.exists():
+        stamp = json.loads(stamp_path.read_text(encoding='utf-8'))
+        if stamp.get('game_version', version) != version:
+            raise ValueError(f'Source revision already recorded as {stamp["game_version"]}; candidate was labeled {version}')
+    else:
+        stamp = {'downloaded_at':datetime.now(timezone.utc).isoformat(), 'observed_at':observed_at}
     snapshot.mkdir(parents=True, exist_ok=True)
     hashes, exports = {}, {}
     for name in ("ships.json", "ship-items.json"):
@@ -95,11 +142,10 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
         elif (folder / source_revision / name).exists():
             # Preserve older un-enriched snapshots and the calculations saved from them.
             contents = json.loads((folder / source_revision / name).read_text(encoding='utf-8'))
-            write_json(path, contents)
         else:
             contents = get_json(f"https://raw.githubusercontent.com/{SOURCE}/{revision}/{name}")
-            if not isinstance(contents, list) or not contents:
-                raise ValueError(f"Unexpected or empty {name}; previous snapshot is still active.")
+        check_export_rows(contents, name)
+        if not path.exists():
             write_json(path, contents)
         hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
         exports[name] = contents
@@ -147,10 +193,6 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
             hashes['turret-mounts.json'] = hashlib.sha256((snapshot / 'turret-mounts.json').read_bytes()).hexdigest()
     del exports, contents, items
     revision = hashlib.sha1(json.dumps([source_revision, hashes], sort_keys=True).encode()).hexdigest()
-    stamp_path = snapshot / 'download.json'
-    if not stamp_path.exists():
-        write_json(stamp_path, {'downloaded_at':datetime.now(timezone.utc).isoformat(), 'observed_at':observed_at})
-    stamp = json.loads(stamp_path.read_text(encoding='utf-8'))
     # Parse before activation; incomplete downloads never replace the active manifest.
     manifest = {"source": SOURCE, "revision": revision, "game_version": version,
                 "source_revision": source_revision, "sequence_record_sha256": sequence_hashes,
@@ -166,13 +208,19 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
     manifest['model_version'] = manifest['validation']['model_version']
     manifest['serving_permission'] = 'Unresolved; local use only. No public dataset or imagery distribution authorized.'
     destination = folder / revision
+    archive = destination / 'manifest.json'
+    if archive.exists():
+        archived_version = json.loads(archive.read_text(encoding='utf-8'))['game_version']
+        if archived_version != version:
+            raise ValueError(f'Snapshot already recorded as {archived_version}; candidate was labeled {version}')
     destination.mkdir(parents=True, exist_ok=True)
     for name in hashes:
         target = destination / name
         if not target.exists():
             write_bytes(target, (snapshot / name).read_bytes())
     Catalogue(destination, manifest=manifest)
-    write_json(destination / "manifest.json", manifest)
+    write_json(archive, manifest)
+    write_json(stamp_path, {**stamp, 'game_version': version})
     if previous and previous.manifest['revision'] != revision:
         write_json(folder / 'previous-manifest.json', previous.manifest)
     write_json(folder / "manifest.json", manifest)
@@ -238,31 +286,31 @@ class Catalogue:
                 raise ValueError(f"Snapshot checksum mismatch: {filename}")
         ships = json.loads((folder / "ships.json").read_text(encoding="utf-8"))
         raw_items = json.loads((folder / "ship-items.json").read_text(encoding="utf-8"))
-        if not isinstance(ships, list) or not isinstance(raw_items, list) or not ships or not raw_items:
-            raise ValueError("Catalogue must contain nonempty ship and component lists")
+        check_export_rows(ships, "ships.json")
+        check_export_rows(raw_items, "ship-items.json")
         for label, records in [('ship', ships), ('component', [x['stdItem'] for x in raw_items if x.get('stdItem')])]:
-            if any(not isinstance(r, dict) for r in records):
-                raise ValueError(f'Invalid {label} schema')
             ids = [r.get('ClassName') for r in records]
             if any(not isinstance(i, str) or not i.strip() for i in ids) or len({i.casefold() for i in ids}) != len(ids):
                 raise ValueError(f'Missing or duplicate exact {label} identity')
         for ship in ships:
             if not isinstance(ship.get('Loadout'), list):
-                raise ValueError('Missing ship loadout schema')
+                raise ValueError(f'Missing or invalid Loadout for {ship["ClassName"]}')
             ports = list(walk_ports(ship['Loadout']))
             ids = [p.get('PortId') for p, _ in ports]
             if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
                 raise ValueError('Missing or duplicate exact port identity')
+        self.turret_mounts = (json.loads((folder / 'turret-mounts.json').read_bytes())
+                              if 'turret-mounts.json' in self.manifest.get('sha256', {}) else {})
+        self.reviewed_source_revision = reviewed_source(self.manifest, ships, raw_items, self.turret_mounts)
+        for ship in ships:
             ship['Name'] = display_name(ship)
         self.ships = {s['ClassName']: s for s in ships}
         self.items = {x['stdItem']['ClassName']: x['stdItem'] for x in raw_items if x.get('stdItem')}
-        self.turret_mounts = (json.loads((folder / 'turret-mounts.json').read_bytes())
-                              if 'turret-mounts.json' in self.manifest.get('sha256', {}) else {})
         self.by_type = {k: [i for i in self.items.values() if kind(i) == k] for k in SWAPPABLE}
         self._options = {}
         from .ship_roster import reviewed_ships
         self.reviewed_ships = reviewed_ships(self.manifest["game_version"], self.ships,
-                                             source_revision=self.manifest.get("source_revision"))
+                                             source_revision=self.reviewed_source_revision)
         for name, review in self.reviewed_ships.items():
             if 'display_name' in review:
                 self.ships[name]['Name'] = review['display_name']

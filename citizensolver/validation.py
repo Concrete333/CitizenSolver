@@ -5,13 +5,13 @@ import math
 import re
 from datetime import datetime, timezone
 
-from .catalogue import PATCH_4103_REVISION, PATCH_4103_VERSION
+from .catalogue import PATCH_4103_REVISION, PATCH_4103_VERSION, SOURCE
 from .engine import MODEL_VERSION, ModelError, ShipModel, weapon_stats
 from .combat import nonnegative as nonnegative_actual
-from .ship_roster import reviewed_removals
+from .ship_roster import review_changes, reviewed_identity_rows, reviewed_removals
 
-CONTRACT_VERSION = 5
-SUPPORTED_SERIES = {(4, 10)}
+CONTRACT_VERSION = 6
+IDENTITY_REPORT_FIELDS = ('changed_ship_identities', 'added_ship_ids', 'retired_ship_ids')
 IDRIS_P_CONFLICTS = {
     'AEGS_Idris_P': '4b0585b0-b60b-4c52-a744-d812e5e9ad58',
     'AEGS_Idris_P_FW_25': 'e829391e-d1de-408a-ad23-cfa80003f559',
@@ -22,7 +22,7 @@ IDRIS_P_CONFLICTS = {
 
 def combat_hold(catalogue, ship_id):
     """The pinned export disagrees with its loadout about these exact gun stations."""
-    if (catalogue.manifest.get('source_revision') == PATCH_4103_REVISION
+    if (catalogue.reviewed_source_revision == PATCH_4103_REVISION
             and catalogue.manifest['game_version'] == PATCH_4103_VERSION
             and ship_id in IDRIS_P_CONFLICTS
             and catalogue.ships[ship_id].get('UUID') == IDRIS_P_CONFLICTS[ship_id]):
@@ -163,6 +163,8 @@ def coverage(catalogue):
             feasible += result['feasible']
         except ModelError as exc:
             unsupported.append({'ship':ship['id'], 'reason':str(exc)})
+        except (AttributeError, IndexError, KeyError, TypeError) as exc:
+            raise ValueError(f'Incompatible modeled fields for {ship["id"]}: {exc}') from exc
     reviewed = [m for m in mismatches if m['field'] == 'pilot_and_controllable_guns'
                 and m['expected'] == {} and m['actual'] == {'APAR_BallisticGatling_S4': 8}
                 and combat_hold(catalogue, m['ship'])]
@@ -181,36 +183,50 @@ def coverage(catalogue):
 def validate_snapshot(catalogue, previous=None):
     version = catalogue.manifest['game_version']
     if version != 'synthetic':
-        numbers, channel, _ = version_parts(version)
-        if numbers[:2] not in SUPPORTED_SERIES:
-            raise ValueError('Model/data contract has not been validated for this game series; last working snapshot retained')
+        _, channel, _ = version_parts(version)
     else:
         channel = 'TEST'
+    public_live = channel == 'LIVE' and catalogue.manifest.get('source') == SOURCE
     report = coverage(catalogue)
     report.update(contract_version=CONTRACT_VERSION, model_version=MODEL_VERSION, channel=channel,
                   checked_at=datetime.now(timezone.utc).isoformat(),
                   scope='Fitted shield sum, active shield export total, power, gun and missile inventory, reference damage coverage, exact replay and applicable references. Not gameplay certification.')
+    report.update(review_changes(version, previous.ships if previous else None, catalogue.ships))
+    report['reviewed_ship_count'] = len(catalogue.reviewed_ships)
+    current_reviews = reviewed_identity_rows(version)
+    prior_reviews = previous.reviewed_ships if previous else current_reviews
+    changed = [name for name in report['changed_ship_identities']
+               if any(rows.get(name, {}).get('status') in {'player', 'variant'} for rows in (prior_reviews, current_reviews))]
+    if changed:
+        raise SnapshotValidationError(f'Reviewed ship UUID changed: {", ".join(changed)}', report)
     if not report['ships'] or report['supported_stock'] / report['ships'] < .8:
         raise SnapshotValidationError('Less than 80% of listed stock ships are modelable; last working snapshot retained', report)
     if previous:
         before = coverage(previous)
         lost = set(before['supported_ids']) - set(report['supported_ids'])
-        removals = reviewed_removals(version, catalogue.manifest.get('source_revision'))
+        removals = reviewed_removals(version)
         retired = {name for name in lost & removals.keys() if name not in catalogue.ships
                    and previous.ships[name].get('UUID') == removals[name]['uuid']}
         report['reviewed_removed_ids'] = sorted(retired)
         lost -= retired
         report['lost_supported_ids'] = sorted(lost)
-        report['added_ship_ids'] = sorted(set(catalogue.ships) - set(previous.ships))
         if lost or report['components'] < before['components'] * .95:
-            raise SnapshotValidationError(f'Coverage regression ({len(lost)} previously supported ships or >5% fewer components); last working snapshot retained', report)
+            reason = f'Lost supported ship records: {", ".join(sorted(lost))}' if lost else 'Component coverage fell by more than 5%'
+            raise SnapshotValidationError(reason, report)
     else:
         before = {'reference_targets': {}, 'export_checks': {'unexplained_counts': {}}}
     missing_targets = [band for band, target in report['reference_targets'].items() if not target
-                       and (before['reference_targets'].get(band) or version == PATCH_4103_VERSION
-                            and catalogue.manifest.get('source_revision') == PATCH_4103_REVISION)]
+                       and (before['reference_targets'].get(band) or public_live)]
     if missing_targets:
         raise SnapshotValidationError(f'Reference armor targets missing: {", ".join(missing_targets)}; last working snapshot retained', report)
+    if public_live:
+        from .workbench import has_quantum_drive
+        infeasible = {row['ship'] for row in report['infeasible']}
+        report['reviewed_finder_stock'] = sum(
+            name not in infeasible and catalogue.reviewed_ships.get(name, {}).get('status') in {'player', 'variant'}
+            and has_quantum_drive(catalogue.ships[name]) for name in report['supported_ids'])
+        if not report['reviewed_finder_stock']:
+            raise SnapshotValidationError('No reviewed, feasible Finder stock fits with a quantum drive', report)
     previous_counts = before['export_checks']['unexplained_counts']
     if previous:
         saved = previous.manifest.get('validation', {})

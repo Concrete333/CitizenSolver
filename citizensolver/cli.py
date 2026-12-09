@@ -151,7 +151,7 @@ def main(argv=None):
             from .precompute import compile_catalogue, export_site
             from .market import read_market
             from .equipment import read_equipment
-            market, equipment = read_market(args.data), read_equipment(args.data)
+            market, equipment = read_market(args.data, catalogue=catalogue), read_equipment(args.data)
             if not math.isfinite(args.time_limit) or args.time_limit <= 0:
                 raise ValueError('Precompute time limit must be positive and finite')
             started = time.monotonic()

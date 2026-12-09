@@ -198,7 +198,7 @@ def verify(seed, cache, root):
     checkpoint('Refusing an empty public export and a PTU candidate against LIVE')
     with patch.object(catalogue, 'get_bytes', lambda url: b'[]' if url == EXPORT + 'ships.json' else pinned(url)):
         rejected = updates.check_updates(live, force=True)
-    assert rejected['state'] == 'failed' and 'empty' in rejected['message'].lower(), rejected['message']
+    assert rejected['state'] == 'held' and 'empty' in rejected['message'].lower(), rejected['message']
     assert (live / 'manifest.json').read_bytes() == original
     assert_exact(old_build, replay(catalogue.Catalogue(live), old_spec))
     result['rejected_candidate'] = rejected['message']

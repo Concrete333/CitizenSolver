@@ -20,6 +20,20 @@ class Updates(unittest.TestCase):
         self.source = fixture(self.root)
         self.ship_rows = copy.deepcopy(list(self.source.ships.values()))
         self.item_rows = [{'stdItem':copy.deepcopy(i)} for i in self.source.items.values()]
+        small = self.ship_rows[0]
+        small.update(UUID='fixture-small', Size=2)
+        small['Armor'].update(Deflection=dict.fromkeys(('Physical', 'Energy', 'Thermal'), 1),
+                              DamageMultipliers=dict.fromkeys(('Physical', 'Energy', 'Thermal'), 1))
+        write_json(self.root / REVISION / 'ships.json', [small])
+        for label, size in (('medium', 3), ('large', 5)):
+            self.ship_rows.append({**copy.deepcopy(small), 'ClassName':f'TEST_{label}', 'Size':size,
+                                   'UUID':f'fixture-{label}'})
+        reviewed = {row['ClassName']:row['UUID'] for row in self.ship_rows}
+        roster = patch('citizensolver.ship_roster.reviewed_ships', side_effect=lambda version, ships, **_:
+                       {name:{'status':'player', 'uuid':uuid} for name, uuid in reviewed.items()
+                        if ships.get(name, {}).get('UUID') == uuid})
+        roster.start()
+        self.addCleanup(roster.stop)
 
     def source_json(self, url):
         if '/commits/' in url:
@@ -40,7 +54,7 @@ class Updates(unittest.TestCase):
         self.assertEqual(loaded.manifest['channel'], 'LIVE')
         self.assertEqual(loaded.manifest['observed_at'], '2026-10-01T00:00:00Z')
         self.assertNotEqual(loaded.manifest['observed_at'], loaded.manifest['downloaded_at'])
-        self.assertEqual(loaded.manifest['validation']['supported_stock'], 1)
+        self.assertEqual(loaded.manifest['validation']['supported_stock'], 3)
         with patch('citizensolver.updates.get_json', side_effect=AssertionError('Unexpected network')):
             self.assertEqual(check_updates(fresh)['state'], 'activated')
 
@@ -51,19 +65,41 @@ class Updates(unittest.TestCase):
             items, ships = copy.deepcopy(self.item_rows), copy.deepcopy(self.ship_rows)
             if problem == 'duplicate': ships.append(copy.deepcopy(ships[0]))
             if problem == 'physics': next(r['stdItem'] for r in items if r['stdItem']['ClassName']=='shield')['Shield'].pop('MaxShieldHealth')
-            if problem == 'identity': ships[0]['ClassName']='DIFFERENT'
+            if problem == 'identity': ships[0]['UUID']='different'
             def read(url): return ships if url.endswith('/ships.json') else items
             with patch('citizensolver.catalogue.get_json', side_effect=read), self.assertRaises(ValueError):
                 sync(self.root, {'duplicate':'c','physics':'d','identity':'e'}[problem]*40, '4.10.2-LIVE.124')
             self.assertEqual((self.root/'manifest.json').read_bytes(), original)
 
-    def test_new_series_or_other_channel_and_downgrade_keep_active_snapshot(self):
+    def test_new_series_passes_same_contract_and_channel_and_downgrade_are_isolated(self):
         self.active_version()
         original=(self.root/'manifest.json').read_bytes()
-        for n, version in enumerate(('5.0.0-LIVE.124','4.10.2-PTU.124','4.10.2-LIVE.100'), 1):
+        for n, version in enumerate(('4.10.2-PTU.124','4.10.2-LIVE.100'), 1):
             with patch('citizensolver.catalogue.get_json', side_effect=self.source_json), self.assertRaises(ValueError):
                 sync(self.root, str(n)*40, version)
             self.assertEqual((self.root/'manifest.json').read_bytes(), original)
+        with patch('citizensolver.catalogue.get_json', side_effect=self.source_json):
+            manifest = sync(self.root, '3'*40, '5.0.0-LIVE.124')
+        self.assertEqual(manifest['game_version'], '5.0.0-LIVE.124')
+        self.assertEqual(manifest['validation']['reviewed_finder_stock'], 3)
+
+    def test_updater_reports_changed_uuid_and_missing_reference_band(self):
+        self.active_version()
+        original = (self.root / 'manifest.json').read_bytes()
+        self.ship_rows[0]['UUID'] = 'changed'
+        with patch('citizensolver.updates.get_json', side_effect=self.source_json), patch('citizensolver.catalogue.get_json', side_effect=self.source_json):
+            report = check_updates(self.root, force=True)
+        self.assertEqual(report['state'], 'held')
+        self.assertIn('Reviewed ship UUID changed: TEST_Ship', report['message'])
+        self.assertEqual(report['identity_review']['changed_ship_identities'],
+                         {'TEST_Ship':{'previous_uuid':'fixture-small', 'current_uuid':'changed'}})
+        self.assertEqual((self.root / 'manifest.json').read_bytes(), original)
+        self.ship_rows[0]['UUID'] = 'fixture-small'
+        self.ship_rows[1]['Armor'].pop('Deflection')
+        with patch('citizensolver.catalogue.get_json', side_effect=self.source_json):
+            with self.assertRaisesRegex(ValueError, 'Reference armor targets missing: medium'):
+                sync(self.root, 'c'*40, '5.0.0-LIVE.125')
+        self.assertEqual((self.root / 'manifest.json').read_bytes(), original)
 
     def test_automatic_failed_download_and_older_public_candidate_preserve_local(self):
         self.active_version('4.10.2-LIVE.999')
@@ -98,7 +134,7 @@ class Updates(unittest.TestCase):
             status=check_updates(self.root,force=True)
         self.assertEqual(status['state'],'activated')
         self.assertIn('active_validation_warning',status)
-        self.assertEqual(Catalogue(self.root).manifest['validation']['supported_stock'],1)
+        self.assertEqual(Catalogue(self.root).manifest['validation']['supported_stock'],3)
 
     def test_partial_existing_destination_cannot_be_activated(self):
         original=(self.root/'manifest.json').read_bytes()
@@ -137,6 +173,7 @@ class Updates(unittest.TestCase):
                                        for i in range(8)]
         self.source.ships[name] = ship
         self.source.manifest.update(game_version=PATCH_4103_VERSION, source_revision=PATCH_4103_REVISION)
+        self.source.reviewed_source_revision = PATCH_4103_REVISION
         report = validate_snapshot(self.source)
         checks = report['export_checks']
         self.assertEqual(len(checks['reviewed_disagreements']), 1)

@@ -157,14 +157,30 @@ def crew(ship):
 
 def recorded(catalogue, name, facts):
     """Hand-kept facts for an exact ship; an edition copy takes its base ship's (the roster's variant list)."""
-    ships = facts['ships']
     roster = catalogue.reviewed_ships
-    kept = ships.get(name) or ships.get(roster.get(name, {}).get('variant_of'), {})
-    version = catalogue.manifest.get('game_version')
-    applicable = {key: row for key, row in kept.items()
-                  if not isinstance(row, dict) or 'game_versions' not in row
-                  or (name in roster and version in row['game_versions'])}
-    return kept if len(applicable) == len(kept) else applicable
+    if name not in roster:
+        return {}
+    ships = facts['ships']
+    base = roster[name].get('variant_of')
+    kept = ships.get(name) or (ships.get(base, {}) if base in roster else {})
+    evidence = getattr(catalogue, 'reviewed_source_revision', None)
+    game_version = catalogue.manifest.get('game_version')
+    version = game_version if evidence else None
+
+    def applies(row):
+        return not isinstance(row, dict) or 'game_versions' not in row or version in row['game_versions']
+
+    applicable = {}
+    for key, value in kept.items():
+        if not evidence and game_version != 'synthetic' and key in {'crew_guns', 'size_m', 'armor_threshold', 'fight'}:
+            continue
+        if isinstance(value, list):
+            rows = [row for row in value if applies(row)]
+            if rows or not value:
+                applicable[key] = rows
+        elif applies(value):
+            applicable[key] = value
+    return kept if applicable == kept else applicable
 
 
 def seat_assignment(controls, chain):

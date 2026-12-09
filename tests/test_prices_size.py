@@ -6,9 +6,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from citizensolver.market import exclusion, limits, sync_market, uex_prices
+from citizensolver.catalogue import write_json
+from citizensolver.market import REVIEWED_UEX, exclusion, limits, read_market, sync_market, uex_prices
 from citizensolver.workbench import search_workbench, shortlist
-from tests.helpers import fixture, market_fixture
+from tests.helpers import REVISION, fixture, market_fixture
 
 
 class PricesAndSize(unittest.TestCase):
@@ -68,6 +69,40 @@ class PricesAndSize(unittest.TestCase):
         self.assertEqual(r['uex_identity']['id'],2)
         self.assertIsNone(r['auec'])
         self.assertEqual(r['locations'],[])
+
+    def test_later_build_does_not_fall_back_to_a_known_wrong_seller_identity(self):
+        retaliator = 'AEGS_Retaliator'
+        uuid = '93e1a434-f4fa-43ee-a40c-71bcae5073bc'
+        self.c.ships[retaliator] = {**self.ship, 'ClassName': retaliator, 'UUID': uuid}
+        vehicles = [{'id': 166, 'uuid': 'exact-uuid', 'name_full': 'Aegis Retaliator'},
+                    {'id': 999, 'uuid': uuid, 'name_full': 'Aegis Retaliator Bomber'}]
+        records, missing = uex_prices(self.c, vehicles, [], [])
+        self.assertEqual(records, {})
+        self.assertEqual(set(missing), {'TEST_Ship', retaliator})
+
+    def test_cached_prices_follow_exact_snapshot_identities_and_seller_evidence(self):
+        root = Path(self.temp.name)
+        other = {**self.ship, 'ClassName': 'Other', 'UUID': 'other-uuid'}
+        write_json(root / REVISION / 'ships.json', [self.ship, other])
+        self.c.ships['Other'] = {**other, 'UUID': 'changed-uuid'}
+        current_quote = {'auec': 500, 'price_source': 'UEX', 'in_game_listing': True,
+                         'locations': [{'price': 500}], 'fleetyards_auec': 900,
+                         'fleetyards_locations': [{'price': 900}], 'rental_auec_per_day': 25,
+                         'uex_identity': {'id': 1, 'name': 'Exact Ship', 'basis': REVIEWED_UEX}}
+        cached = {'identity_revision': REVISION, 'ships': {'test_ship': current_quote, 'other': {'auec': 100}}}
+        path = root / 'market.json'
+        write_json(path, cached)
+        original = path.read_bytes()
+        self.c.manifest['revision'] = 'b' * 40
+        compatible = read_market(root, catalogue=self.c)
+        self.assertEqual(compatible['identity_revision'], REVISION)
+        self.assertEqual(compatible['ships'], {'test_ship': {'auec': 900, 'price_source': 'FleetYards',
+                                                            'in_game_listing': True, 'locations': [{'price': 900}]}})
+        self.c.reviewed_ships['TEST_Ship'].update(uex_vehicle_id=1, uex_vehicle_name='Exact Ship')
+        self.assertEqual(read_market(root, catalogue=self.c)['ships'], {'test_ship': current_quote})
+        self.c.manifest['revision'] = REVISION
+        self.assertEqual(read_market(root, catalogue=self.c), cached)
+        self.assertEqual(path.read_bytes(), original)
 
     def test_refresh_prefers_uex_retains_fleetyards_fallback_and_is_atomic(self):
         self.c.ships['fallback'] = {**self.ship,'ClassName':'fallback','UUID':'unmatched'}

@@ -30,11 +30,29 @@ class ShipFacts(unittest.TestCase):
         self.catalogue.manifest['game_version'] = '4.10.3-LIVE.13165946'
         self.assertNotIn('crew_guns', recorded(self.catalogue, ship, self.facts))
         self.catalogue.reviewed_ships[ship] = {'status': 'variant', 'variant_of': 'RSI_Galaxy'}
+        self.assertNotIn('crew_guns', recorded(self.catalogue, ship, self.facts))
+        self.catalogue.reviewed_source_revision = '1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0'
         kept = recorded(self.catalogue, ship, self.facts)
         self.assertEqual(len(kept['crew_guns']['shared_turrets']), 3)
         self.assertTrue(any(f.get('medivac') for f in kept['fits_inside']))
         self.catalogue.manifest['game_version'] = '4.10.3-LIVE.13220821'
         self.assertNotIn('crew_guns', recorded(self.catalogue, ship, self.facts))
+        self.assertIn('fits_inside', recorded(self.catalogue, ship, self.facts))
+
+    def test_build_specific_list_entries_follow_their_evidence(self):
+        version = '4.10.3-LIVE.13165946'
+        dated = {'sources': ['S2'], 'date': '2026-11-17'}
+        facts = self.recorded(fits_inside=[
+            {'what': 'a Pulse', 'kind': 'vehicle', **dated},
+            {'what': 'a Fury', 'kind': 'ship', 'game_versions': [version], **dated},
+        ])
+        self.catalogue.manifest['game_version'] = version
+        self.assertEqual([row['what'] for row in recorded(self.catalogue, 'TEST_Ship', facts)['fits_inside']],
+                         ['a Pulse'])
+        self.catalogue.reviewed_source_revision = '1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0'
+        self.assertEqual(recorded(self.catalogue, 'TEST_Ship', facts), facts['ships']['TEST_Ship'])
+        del self.catalogue.reviewed_ships['TEST_Ship']
+        self.assertEqual(recorded(self.catalogue, 'TEST_Ship', facts), {})
 
     def test_every_recorded_fact_names_a_known_source_and_a_date(self):
         ships, sources = self.facts['ships'], self.facts['sources']

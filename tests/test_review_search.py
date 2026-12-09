@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from citizensolver.engine import ShipModel
-from citizensolver.ship_roster import exclusion, reviewed_removals, reviewed_ships
+from citizensolver.ship_roster import exclusion, review_changes, reviewed_removals, reviewed_ships, seller_exceptions
 from citizensolver.validation import export_checks, validate_snapshot
 from citizensolver.workbench import search_workbench, shortlist
 from tests.helpers import fixture, market_fixture
@@ -140,7 +140,12 @@ class ReviewSearch(unittest.TestCase):
             stable: {'UUID': old[stable]['uuid']},
             removed: {'UUID': old[removed]['uuid']},
         }
-        self.assertEqual(reviewed_ships(version, records, source_revision='f' * 40), {})
+        provisional = reviewed_ships(version, records, source_revision='f' * 40)
+        self.assertEqual(set(provisional), {galaxy, cargo, stable})
+        self.assertNotIn('uex_vehicle_id', provisional[galaxy])
+        self.assertNotIn('stats_differ', provisional[cargo])
+        self.c.reviewed_ships = provisional
+        self.assertIsNone(exclusion(self.c, {'ClassName': cargo}, {'usd': 400, 'pledge_on_sale': True}))
         roster = reviewed_ships(version, records, source_revision=revision)
         self.assertEqual(set(roster), {galaxy, cargo, stable})
         self.assertEqual(roster[stable], old[stable])
@@ -153,10 +158,42 @@ class ReviewSearch(unittest.TestCase):
 
         records[stable]['UUID'] = records[galaxy]['UUID']
         self.assertNotIn(stable, reviewed_ships(version, records, source_revision=revision))
-        self.assertEqual(reviewed_removals(version, 'f' * 40), {})
-        removals = reviewed_removals(version, revision)
+        removals = reviewed_removals(version)
         self.assertEqual(len(removals), 6)
         self.assertEqual(removals[removed]['uuid'], old[removed]['uuid'])
+
+    def test_live_identity_history_excludes_future_retired_changed_and_unreviewed_records(self):
+        titan, redeemer, galaxy = 'AEGS_Avenger_Titan', 'AEGS_Redeemer', 'RSI_Galaxy'
+        retired, alias = 'AEGS_Hammerhead_Showdown', 'AEGS_Redeemer_New'
+        pinned = '4.10.3-LIVE.13165946'
+        later = '5.0.0-LIVE.14000000'
+        old = reviewed_ships('4.10.2-LIVE.12913470')
+        records = {name: {'UUID': old[name]['uuid']} for name in (titan, redeemer, retired)}
+        records.update({galaxy: {'UUID': '01051d26-084e-4b4f-9566-ebd2251db0aa'}, alias: records[redeemer]})
+        self.assertEqual(set(reviewed_ships('4.10.3-LIVE.13165945', records)), {titan, redeemer, retired})
+        self.assertEqual(reviewed_ships('4.10.3-PTU.13165946', records), {})
+        self.assertEqual(reviewed_ships('4.10.1-LIVE.12800000', records), {})
+        self.assertEqual(reviewed_removals('4.10.3-PTU.13165946'), {})
+        self.assertEqual(reviewed_removals(later), reviewed_removals(pinned))
+        carried = reviewed_ships(later, records, source_revision='1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0')
+        self.assertEqual(set(carried), {titan, redeemer, galaxy})
+        self.assertNotIn('pilot_remote_mounts', carried[redeemer])
+        self.assertNotIn('uex_vehicle_id', carried[galaxy])
+        identities, vehicle_ids = seller_exceptions()
+        self.assertIn((galaxy, records[galaxy]['UUID']), identities)
+        self.assertIn(90, vehicle_ids)
+
+        candidate = dict(records, **{titan: {'UUID': 'new-uuid'}})
+        del candidate[retired]
+        del records[alias]
+        self.assertNotIn(titan, reviewed_ships(later, candidate))
+        self.assertEqual(review_changes(later, records, candidate), {
+            'changed_ship_identities': {titan: {'previous_uuid': records[titan]['UUID'], 'current_uuid': 'new-uuid'}},
+            'added_ship_ids': [alias],
+            'retired_ship_ids': [retired],
+        })
+        self.assertEqual(review_changes(later, None, candidate)['changed_ship_identities'],
+                         review_changes(later, records, candidate)['changed_ship_identities'])
 
     def test_reviewed_pilot_mount_annotation_is_build_specific(self):
         self.assertEqual(reviewed_ships('4.10.2-LIVE.12913470')['AEGS_Redeemer']['pilot_remote_mounts'],
