@@ -19,7 +19,7 @@ LOCAL_4102_HASHES = {
     "ships.json": "3d948fa251f1833dbdb592dc78ec430b9b0adcd4712d7e22f74196923d7c2310",
     "ship-items.json": "26f16a8cbc2d7cc422dca070ab0913500970c3aebd89b78551a36eb19fe90684",
 }
-PATCH_4103_INPUT_DIGEST = "14b545c18dbb86c0ef85590cad5314898edd4d5e019d34fdabc5cc8b0c0682e5"
+PATCH_4103_INPUT_DIGEST = "032df6ecdc25d1580334d947023bb5bdfac675c6da1d9455cb2dc0973f032355"
 DEFAULT_REVISION, DEFAULT_VERSION = PATCH_4103_REVISION, PATCH_4103_VERSION
 DEFAULT_DATA = Path(__file__).resolve().parent.parent / "data"
 SWAPPABLE = {"WeaponGun", "Shield", "PowerPlant", "Cooler", "Radar", "FlightController"}
@@ -65,13 +65,15 @@ def write_bytes(path, value):
 
 
 def combat_input_digest(ships, items, mounts):
-    """Compare parsed export inputs across JSON formatting and object key order."""
+    """Fingerprint records without depending on top-level order or JSON formatting."""
     digest = hashlib.sha256()
     for records in (ships, items, [{name: {key: value for key, value in row.items() if key != 'raw_sha256'}
                                    for name, row in mounts.items()}]):
-        for record in records:
-            digest.update(json.dumps(record, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8'))
-            digest.update(b'\n')
+        fingerprints = (hashlib.sha256(json.dumps(record, sort_keys=True, separators=(',', ':'),
+                                                  ensure_ascii=False).encode('utf-8')).digest()
+                        for record in records)
+        for record in sorted(fingerprints):
+            digest.update(record)
         digest.update(b'\0')
     return digest.hexdigest()
 

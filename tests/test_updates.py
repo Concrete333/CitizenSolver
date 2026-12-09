@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from citizensolver.catalogue import Catalogue, PATCH_4103_REVISION, PATCH_4103_VERSION, sync, write_json
+from citizensolver.catalogue import Catalogue, PATCH_4103_REVISION, PATCH_4103_VERSION, combat_input_digest, sync, write_json
 from citizensolver.updates import check_updates, ensure_data
-from citizensolver.validation import IDRIS_P_CONFLICTS, validate_snapshot
+from citizensolver.validation import IDRIS_P_CONFLICTS, IDRIS_P_OWNERSHIP_DIGESTS, SnapshotValidationError, combat_hold, ownership_digest, validate_snapshot
 from citizensolver.workbench import search_workbench
 from tests.helpers import fixture, REVISION
 
@@ -161,7 +161,15 @@ class Updates(unittest.TestCase):
             self.assertEqual(check_updates(self.root / 'fresh', force=True)['state'], 'held')
             activate.assert_not_called()
 
-    def test_pinned_gun_disagreement_is_reported_and_held_by_exact_identity(self):
+    def test_export_fingerprint_ignores_top_level_record_order(self):
+        ships = [{'ClassName':'a', 'Loadout':[1,2]}, {'ClassName':'b'}]
+        items = [{'stdItem':{'ClassName':'itemA'}}, {'stdItem':{'ClassName':'itemB'}}]
+        fingerprint = combat_input_digest(ships, items, {})
+        self.assertEqual(fingerprint, combat_input_digest(ships[::-1], items[::-1], {}))
+        ships[0]['Loadout'].reverse()
+        self.assertNotEqual(fingerprint, combat_input_digest(ships, items, {}))
+
+    def test_gun_disagreement_is_held_by_exact_identity_and_ownership_evidence(self):
         name = 'AEGS_Idris_P'
         gun = self.source.items.pop('laser')
         gun['ClassName'] = 'APAR_BallisticGatling_S4'
@@ -173,18 +181,30 @@ class Updates(unittest.TestCase):
                                        for i in range(8)]
         self.source.ships[name] = ship
         self.source.manifest.update(game_version=PATCH_4103_VERSION, source_revision=PATCH_4103_REVISION)
-        self.source.reviewed_source_revision = PATCH_4103_REVISION
-        report = validate_snapshot(self.source)
-        checks = report['export_checks']
-        self.assertEqual(len(checks['reviewed_disagreements']), 1)
-        self.assertEqual(checks['unexplained_counts'], {})
-        combat = search_workbench(self.source, {'scope':'ship', 'ship':name, 'goal':'pvp'})
-        self.assertFalse(combat['results'])
-        self.assertIn('Pilot gun ownership unresolved', combat['skipped'][0]['reason'])
-        cargo = search_workbench(self.source, {'scope':'ship', 'ship':name, 'goal':'cargo'})['results'][0]
-        self.assertEqual(cargo['metrics']['cargo_scu'], 20)
-        self.assertIsNone(cargo['metrics']['reference_duration_dps'])
-        # A different count or identity in the same field must still reject activation.
-        ship['Loadout'].pop()
-        with self.assertRaisesRegex(ValueError, 'Export-total mismatches'):
-            validate_snapshot(self.source)
+        with patch.dict(IDRIS_P_OWNERSHIP_DIGESTS, {name:ownership_digest(ship)}):
+            for version in (PATCH_4103_VERSION, '4.11.0-LIVE.14000000'):
+                self.source.manifest['game_version'] = version
+                ship['Description'] = 'Unrelated description'
+                report = validate_snapshot(self.source)
+                checks = report['export_checks']
+                self.assertEqual(len(checks['reviewed_disagreements']), 1)
+                self.assertEqual(checks['unexplained_counts'], {})
+                self.assertEqual(report['changed_combat_evidence'], [])
+            combat = search_workbench(self.source, {'scope':'ship', 'ship':name, 'goal':'pvp'})
+            self.assertFalse(combat['results'])
+            self.assertIn('Pilot gun ownership unresolved', combat['skipped'][0]['reason'])
+            cargo = search_workbench(self.source, {'scope':'ship', 'ship':name, 'goal':'cargo'})['results'][0]
+            self.assertEqual(cargo['metrics']['cargo_scu'], 20)
+            self.assertIsNone(cargo['metrics']['reference_duration_dps'])
+            # The aggregate is unchanged, but a different hardpoint needs review.
+            ship['Loadout'][-1]['HardpointName'] = 'differentStation'
+            with self.assertRaisesRegex(SnapshotValidationError, f'Combat ownership evidence changed for {name}') as error:
+                validate_snapshot(self.source)
+            checks = error.exception.report['export_checks']
+            self.assertEqual(checks['unexplained_counts'], {'pilot_and_controllable_guns':1})
+            self.assertEqual(checks['reviewed_disagreements'], [])
+            self.assertEqual(checks['mismatches'][0]['actual'], {gun['ClassName']:8})
+            # When independent totals agree, validation reports the evidence change.
+            ship['Weaponry']['FixedWeapons'] = {'Weapons':[{'ClassName':gun['ClassName']}] * 8}
+            self.assertEqual(validate_snapshot(self.source)['changed_combat_evidence'], [name])
+            self.assertIsNone(combat_hold(self.source, name))
