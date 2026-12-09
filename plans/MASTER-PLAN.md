@@ -13,7 +13,7 @@ The 4.10.3 target picker contained 252 selectable ships. Of those, 240 could be 
 
 ### Release work in progress
 
-- **CS1 — Patch continuity.** An otherwise identical export under a new source SHA currently drops the reviewed roster from 282 to zero. Verify a usable Finder after a fresh install and an upgrade, carry forward stable identities, and give a specific reason when a candidate needs review. Exercise a later LIVE series, channel separation and rollback.
+- **CS1 — Patch continuity accepted** at `91f4be2`, integrated at `c816b33`. Reordering ship records or editing the Titan’s description retained all 282 reviewed identities and four Idris-P combat exclusions. A simulated later LIVE series kept the 14 eligible solo haulers. Moving a disputed Idris hardpoint held the update and named the ship. Rollback restored the Titan save and original price caches. The prepared-bank keys for the pinned 4.10.2 and 4.10.3 catalogues were unchanged. The public 5.0 catalogue and installed hotfix 13220821 still require their own checks.
 - **CS2 — Static release candidate.** Build the full 4.10.3 bank with corrected ammunition, serve its static export locally, and compare hauling and combat shortlists and an exact saved fit across the live, prepared and static paths. Keep the bank and preview available for integration review. Both assignments start at `60c5c32`.
 
 ### Remaining follow-up
