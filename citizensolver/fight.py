@@ -12,7 +12,8 @@ import statistics
 from .catalogue import kind
 from .engine import MODEL_VERSION, ModelError, ShipModel, weapon_stats
 from .equipment import offers_for
-from .ship_facts import FIGHTS, gun_ports, load_facts, recorded, seat_assignment
+from .gun_ownership import review_key
+from .ship_facts import FIGHTS, gun_controls, gun_ports, load_facts, recorded, seat_assignment
 from .validation import combat_hold
 from .workbench import ACTIVITIES
 
@@ -56,8 +57,9 @@ def clamp(x, lo=0.0, hi=1.0):
 def inputs(catalogue, equipment):
     """What the measure depends on; it is worked out again only when one of these changes."""
     sold = sorted(k for k, item in catalogue.items.items() if kind(item) == 'WeaponGun' and offers_for(item, equipment))
+    key = review_key(catalogue)
     return [SCHEMA, catalogue.manifest['revision'], MODEL_VERSION, catalogue.reviewed_ships, sold, load_facts(), P,
-            sorted(FIGHTERS), ACTIVITIES['combat']['roles']]
+            sorted(FIGHTERS), ACTIVITIES['combat']['roles'], *([key] if key else [])]
 
 
 # ---------------------------------------------------------------- reading the snapshot
@@ -127,7 +129,7 @@ def read(catalogue, equipment, facts, folder, *, ships_to_read=None):
         except (ModelError, KeyError, ValueError, TypeError):
             continue
         kept = recorded(catalogue, name, facts)
-        controls = kept.get('crew_guns', {})
+        controls = gun_controls(catalogue, name, kept)
         rows = []
         for here, who in gun_ports(catalogue, s, kept):
             p = here[-1]

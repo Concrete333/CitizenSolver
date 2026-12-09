@@ -14,6 +14,7 @@ from . import fight, fight_loadouts
 from .catalogue import DEFAULT_DATA, kind, walk_ports
 from .engine import MODEL_VERSION, ModelError
 from .equipment import annotate_equipment, offers_for
+from .gun_ownership import review_key
 from .market import HANGARS, BANDS, landing_market
 from .optimizer import PRIORITIES, Search, optimize
 from .ship_facts import load_facts, profile as ship_profile, ship_art
@@ -168,12 +169,13 @@ def refresh_index(index, catalogue, market, equipment, directory):
 
 def descriptor(catalogue, market, equipment, folder=DEFAULT_DATA):
     wanted = identity(catalogue, market, equipment)
+    ownership = review_key(catalogue)
     root = Path(folder) / 'precomputed'
     paths = sorted(root.glob('*/index.json'), key=lambda p: (p.parent.name == wanted, p.stat().st_mtime), reverse=True)
     for path in paths:
         index = json.loads(path.read_text(encoding='utf-8'))
         if (index['data']['revision'] != catalogue.manifest['revision'] or index['model_version'] != MODEL_VERSION
-                or index.get('fight_version') != fight_loadouts.VERSION):
+                or index.get('fight_version') != fight_loadouts.VERSION or index.get('gun_ownership') != ownership):
             continue
         index = refresh_index(index, catalogue, market, equipment, path.parent)
         generation = index['generation']
@@ -251,7 +253,8 @@ def role_facts(ship):
 
 
 def stock_generation(catalogue):
-    return digest([catalogue.manifest['revision'], MODEL_VERSION, CONDITIONS])
+    key = review_key(catalogue)
+    return digest([catalogue.manifest['revision'], MODEL_VERSION, CONDITIONS, *([key] if key else [])])
 
 
 def stock_index(catalogue, market, bank=None, fights=None):
@@ -461,6 +464,7 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
                         'cargo': {'metrics': detail['cargo']['metrics']} if detail['cargo'] else None,
                         'roster_exclusions': [roster_exclusion(catalogue, ship, record, variants) for variants in (False, True)]})
     index = {'schema': SCHEMA, 'fight_version': fight_loadouts.VERSION, 'generation': generation, 'data': catalogue.manifest, 'model_version': MODEL_VERSION,
+             'gun_ownership': review_key(catalogue),
              'created_at': datetime.now(timezone.utc).isoformat(), 'conditions': CONDITIONS, 'recipes': recipes,
              'priorities': PRIORITIES, 'objectives': OBJECTIVES, 'hangars': HANGARS, 'size_bands': BANDS,
              'market': market, 'equipment_downloaded_at': equipment.get('downloaded_at'), 'ships': entries,
@@ -473,6 +477,8 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
 
 def export_site(catalogue, market, equipment, index, folder, destination):
     """Write a local static preview. This does not publish or authorize distribution."""
+    if index.get('gun_ownership') != review_key(catalogue):
+        raise ValueError('Prepare a new build bank for the reviewed gun ownership before exporting.')
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
     static = Path(__file__).with_name('static')

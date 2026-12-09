@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .catalogue import kind, walk_ports
 from .engine import ModelError, ShipModel
+from .gun_ownership import review_hold, reviewed_mounts
 
 FACTS = Path(__file__).with_name('ship_facts.json')
 ART = Path(__file__).with_name('ship_art.json')
@@ -183,6 +184,19 @@ def recorded(catalogue, name, facts):
     return kept if applicable == kept else applicable
 
 
+def gun_controls(catalogue, ship_id, kept):
+    controls = kept.get('crew_guns', {})
+    mounts = reviewed_mounts(catalogue, ship_id)
+    if not mounts:
+        return controls
+    seats = {name:m['seat'] for name, m in mounts.items() if m['operator'] == 'gunner' and m.get('seat')}
+    handoffs = {name:m['handoff_seat'] for name, m in mounts.items() if m.get('handoff_seat')}
+    if not seats and not handoffs:
+        return controls
+    return {**controls, 'seats': {**controls.get('seats', {}), **seats, **handoffs},
+            'shared_turrets': [*controls.get('shared_turrets', []), *handoffs]}
+
+
 def seat_assignment(controls, chain):
     """Return the operator seat and the group of guns it can aim together."""
     for port in chain:
@@ -199,7 +213,8 @@ def gun_ports(catalogue, ship, kept=None):
     """Gun ports, their ancestry and their operator when the pilot flies alone."""
     if kept is None:
         kept = recorded(catalogue, ship['ClassName'], load_facts())
-    fixes = kept.get('crew_guns') or {}
+    fixes = gun_controls(catalogue, ship['ClassName'], kept)
+    mounts = reviewed_mounts(catalogue, ship['ClassName'])
     remote = {t['HardpointName'] for t in ship.get('RemoteTurrets', [])}
     pilot, gunner = set(fixes.get('pilot_fires', []) + fixes.get('shared_turrets', [])), set(fixes.get('needs_gunner', []))
     pilot.update(fixes.get('pilot_handoff', {}))
@@ -212,8 +227,13 @@ def gun_ports(catalogue, ship, kept=None):
             here = chain + [port]
             if kind(port) == 'WeaponGun':
                 names = {p.get('HardpointName') for p in here}
+                reviewed = mounts.get(here[0].get('HardpointName'), {}).get('operator')
                 if any((p.get('Type') or '').startswith('Turret.PDCTurret') for p in here):
                     who = 'auto'
+                elif reviewed == 'pilot':
+                    who = 'pilot'
+                elif reviewed == 'gunner':
+                    who = 'crew'
                 elif names & pilot:
                     who = 'pilot'
                 elif names & gunner or any(p.get('IsPilotSlaveable') is False for p in here):
@@ -301,6 +321,19 @@ def profile(catalogue, ship, facts=None):
             out['shared_gun_stations'] = count
             jobs['gun'] = max(jobs['gun'], count, ship.get('WeaponCrew') or 0)
             out['turret_control'] = kept['crew_guns']['text']
+    if reviewed_mounts(catalogue, ship['ClassName']):
+        if reason := review_hold(catalogue, ship['ClassName']):
+            out['turret_control'] = reason
+        else:
+            stations = set()
+            controls = gun_controls(catalogue, ship['ClassName'], kept)
+            shared = set(controls.get('shared_turrets', []))
+            for chain, operator in gun_ports(catalogue, ship, kept):
+                if chain[-1].get('ClassName') and (operator in {'remote', 'crew'} or
+                                                  any(p.get('HardpointName') in shared for p in chain)):
+                    seat = seat_assignment(controls, chain)
+                    stations.add(seat[0] if seat else chain[0]['PortId'])
+            jobs['gun'] = len(stations)
     seating = ship.get('Seating') or {}
     seats = seating.get('Seats') or []
     # Some escape-pod bunks are exported as seats, along with their loose bedding.
