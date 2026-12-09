@@ -6,18 +6,17 @@ fight is a whole bounty from the game's own ladder: the target and its escorts. 
 those of verification/combat_measure_trial.py; plans/combat-measure-design-2026-11-20.md
 explains them. Precompute works this out when the ready-made builds are prepared and keeps it.
 """
-import json
 import math
 import statistics
-from pathlib import Path
 
 from .catalogue import kind
 from .engine import MODEL_VERSION, ModelError, ShipModel, weapon_stats
 from .equipment import offers_for
 from .ship_facts import FIGHTS, gun_ports, load_facts, recorded, seat_assignment
+from .validation import combat_hold
 from .workbench import ACTIVITIES
 
-SCHEMA = 2
+SCHEMA = 3
 # Every number that is not read from the game files, with its reason.
 P = {
     'outline': 0.5,          # share of its box a ship's outline fills
@@ -64,7 +63,6 @@ def inputs(catalogue, equipment):
 # ---------------------------------------------------------------- reading the snapshot
 def read(catalogue, equipment, facts, folder, *, ships_to_read=None):
     """The ships a player can own and their guns, with the hand-kept corrections."""
-    exports = sorted(Path(folder).glob('export-*/items'))
     guns, ships = {}, {}
 
     def gun(name):
@@ -88,13 +86,14 @@ def read(catalogue, equipment, facts, folder, *, ships_to_read=None):
                 guns[name]['rocket'] = True
         return guns[name]
 
-    def mount_item(name):
+    def mount_item(port):
+        name = port.get('ClassName')
         if name in catalogue.items:
             return catalogue.items[name]
-        for found in exports:      # manned turret bases are not in ship-items.json; their own files hold the swing speeds
-            path = found / (name.lower() + '.json')
-            if path.exists():
-                return (json.loads(path.read_text(encoding='utf-8')).get('Item') or {}).get('stdItem') or {}
+        # Manned turret bases may only have movement data in the snapshot's raw export.
+        mount = catalogue.turret_mounts.get(name)
+        if mount and mount['UUID'] == port.get('UUID'):
+            return mount
         return {}
 
     def swing(item):
@@ -123,7 +122,7 @@ def read(catalogue, equipment, facts, folder, *, ships_to_read=None):
 
     for name, s in (catalogue.ships if ships_to_read is None else ships_to_read).items():
         status = catalogue.reviewed_ships.get(name, {}).get('status')
-        if not s.get('IsSpaceship') or status not in ('player', 'variant'):
+        if not s.get('IsSpaceship') or status not in ('player', 'variant') or combat_hold(catalogue, name):
             continue
         try:
             model = ShipModel(catalogue, s)
@@ -140,7 +139,7 @@ def read(catalogue, equipment, facts, folder, *, ships_to_read=None):
                 who = 'crew:' + here[0]['PortId']     # a friend mans one turret
             mount = None
             for x in (here[:-1] if who.startswith('crew') else reversed(here[:-1])):   # a gunner swings the turret; a pilot gun has its own mount
-                mount = swing(mount_item(x['ClassName'])) if x.get('ClassName') else None
+                mount = swing(mount_item(x))
                 if mount:
                     break
             if who.startswith('crew') and not mount:
@@ -153,7 +152,7 @@ def read(catalogue, equipment, facts, folder, *, ships_to_read=None):
                     rows[-1]['seat'], rows[-1]['station'] = assignment
                 for part in here[:-1]:
                     if part.get('HardpointName') in controls.get('shared_turrets', []):
-                        gunner_mount = swing(mount_item(part['ClassName']))
+                        gunner_mount = swing(mount_item(part))
                         if gunner_mount:
                             rows[-1].update(station=part['PortId'], gunner_mount=gunner_mount)
                         break

@@ -48,6 +48,11 @@ market:{ships:{best:{auec:1000,in_game_listing:true},middle:{auec:750,in_game_li
 const discovery={...body,guided:true,role_first:true,activity:'combat',search:{...body.search,equipment_mode:'stock'}};
 const shortlist=Ranking.rank(purchase,discovery);
 assert.deepEqual(shortlist.results.map(r=>r.id),['best','lower']);
+const held={...purchase,ships:purchase.ships.map(entry=>entry.ship.id==='best' ?
+  {...entry,combat_hold:'Pilot gun ownership unresolved'} : entry)};
+assert.equal(Ranking.rank(held,{...discovery,session_gunners:1}).ordered.some(row=>row.ship.id==='best'),false);
+assert.equal(Ranking.rank(held,discovery).skipped.find(row=>row.ship==='best').reason,'Pilot gun ownership unresolved');
+assert.equal(Ranking.rank(held,{...body,scope:'ship',ship:'best',search:{weights:{shields:100},equipment_mode:'stock'}}).results.length,1);
 assert.deepEqual(shortlist.remaining.map(r=>r.id),['middle']);
 assert.equal(shortlist.ships_qualified,3);
 const empty=Ranking.rank(purchase,{...discovery,max_auec:200});

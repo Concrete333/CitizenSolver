@@ -9,6 +9,7 @@ from .ship_roster import exclusion as roster_exclusion
 from .market import BANDS, limits, exclusion, missing_budget_prices, landing_market
 from .equipment import annotate_equipment
 from .ship_facts import profile as ship_profile
+from .validation import combat_hold
 
 OBJECTIVES = [
     {"id": "catalogue", "name": "Ship facts and prices", "category": "Browse", "detail": "Cheapest first.", "metric": "cargo_scu", "unit": "SCU"},
@@ -209,6 +210,8 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
             reason = None
         reason = reason or (roster_exclusion(catalogue, ship, record, body.get('include_variants', False))
                   if scope == 'class' else None)
+        if combat and not reason:
+            reason = combat_hold(catalogue, ship['ClassName'])
         if not reason and scope == 'class' and not has_quantum_drive(ship):
             reason = 'Needs a carrier ship: no fitted quantum drive'
         if not reason:

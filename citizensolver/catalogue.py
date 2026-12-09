@@ -8,11 +8,13 @@ from pathlib import Path
 import re
 import tempfile
 from datetime import datetime, timezone
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 SOURCE = "StarCitizenWiki/scunpacked-data"
-DEFAULT_REVISION = "1340c8303709904165e2da0fa7060bce0624260b"
-DEFAULT_VERSION = "4.10.2-LIVE.12881860"
+PATCH_4103_REVISION = "1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0"
+PATCH_4103_VERSION = "4.10.3-LIVE.13165946"
+DEFAULT_REVISION, DEFAULT_VERSION = PATCH_4103_REVISION, PATCH_4103_VERSION
 DEFAULT_DATA = Path(__file__).resolve().parent.parent / "data"
 SWAPPABLE = {"WeaponGun", "Shield", "PowerPlant", "Cooler", "Radar", "FlightController"}
 
@@ -42,8 +44,22 @@ def write_json(path, value):
             os.unlink(temporary)
 
 
+def write_bytes(path, value):
+    """Atomically write a file while preserving its exact bytes."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(dir=path.parent, suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(value)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observed_at=None, channel=None):
-    """Stage a pinned export and its raw sequences, validate, then activate atomically."""
+    """Stage an immutable export and its raw inputs, validate, then activate atomically."""
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         if revision != "latest":
             raise ValueError("Use a full commit SHA or 'latest'.")
@@ -52,12 +68,26 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
         version = commit["commit"]["message"].splitlines()[0]
         observed_at = commit['commit']['committer']['date']
     version = version or (DEFAULT_VERSION if revision == DEFAULT_REVISION else "unidentified build")
+    if revision == PATCH_4103_REVISION and version != PATCH_4103_VERSION:
+        raise ValueError('The pinned export must use its published build label')
+    if revision == PATCH_4103_REVISION:
+        observed_at = observed_at or '2026-12-08T13:55:39Z'
     folder = Path(folder)
     previous = Catalogue(folder) if (folder / 'manifest.json').exists() else None
+    from .validation import SnapshotValidationError, validate_snapshot, version_parts
+    if version != 'synthetic':
+        _, source_channel, change = version_parts(version)
+        if channel and source_channel != channel:
+            raise ValueError('Candidate channel differs; last working snapshot retained')
+        if previous and previous.manifest['game_version'] != 'synthetic':
+            _, old_channel, old_change = version_parts(previous.manifest['game_version'])
+            if old_channel != source_channel or change < old_change:
+                raise ValueError('Refusing a channel switch or older build; use a separate data folder')
+        channel = source_channel
     source_revision = revision
     snapshot = folder / 'staging' / source_revision
     snapshot.mkdir(parents=True, exist_ok=True)
-    hashes = {}
+    hashes, exports = {}, {}
     for name in ("ships.json", "ship-items.json"):
         path = snapshot / name
         if path.exists():
@@ -72,9 +102,10 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
                 raise ValueError(f"Unexpected or empty {name}; previous snapshot is still active.")
             write_json(path, contents)
         hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        exports[name] = contents
     from concurrent.futures import ThreadPoolExecutor
-    from .local_import import apply_sequences
-    items = json.loads((snapshot / 'ship-items.json').read_text(encoding='utf-8'))
+    from .local_import import apply_sequences, turret_mounts
+    items = exports['ship-items.json']
     sequence_items = [r['stdItem'] for r in items if any(m.get('FireType') == 'sequence'
                       for m in (r.get('stdItem', {}).get('Weapon') or {}).get('Modes', []))]
     def enrich(item):
@@ -85,13 +116,36 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
         if not path.exists():
             raw = get_bytes(f'https://raw.githubusercontent.com/{SOURCE}/{source_revision}/items/{name.lower()}.json')
             # Only complete, valid JSON is cached.
-            write_json(path, json.loads(raw))
+            json.loads(raw)
+            write_bytes(path, raw)
         raw = path.read_bytes()
         return name, apply_sequences(item, raw)
     with ThreadPoolExecutor(max_workers=4) as workers:
         sequence_hashes = dict(workers.map(enrich, sequence_items))
     write_json(snapshot / 'ship-items.json', items)
     hashes['ship-items.json'] = hashlib.sha256((snapshot / 'ship-items.json').read_bytes()).hexdigest()
+    if version != 'synthetic':
+        def raw_mount(name):
+            if not re.fullmatch(r'[\w-]+', name):
+                raise ValueError('Invalid raw turret identity')
+            path = snapshot / 'raw-turrets' / (name.lower() + '.json')
+            if path.exists():
+                return path.read_bytes()
+            try:
+                raw = get_bytes(f'https://raw.githubusercontent.com/{SOURCE}/{source_revision}/items/{name.lower()}.json')
+            except HTTPError as exc:
+                if exc.code == 404:
+                    return None
+                raise
+            json.loads(raw)
+            write_bytes(path, raw)
+            return raw
+
+        mounts = turret_mounts(exports['ships.json'], items, raw_mount, workers=4)
+        if mounts:
+            write_json(snapshot / 'turret-mounts.json', mounts)
+            hashes['turret-mounts.json'] = hashlib.sha256((snapshot / 'turret-mounts.json').read_bytes()).hexdigest()
+    del exports, contents, items
     revision = hashlib.sha1(json.dumps([source_revision, hashes], sort_keys=True).encode()).hexdigest()
     stamp_path = snapshot / 'download.json'
     if not stamp_path.exists():
@@ -101,16 +155,8 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
     manifest = {"source": SOURCE, "revision": revision, "game_version": version,
                 "source_revision": source_revision, "sequence_record_sha256": sequence_hashes,
                 "downloaded_at": stamp['downloaded_at'], "observed_at": observed_at or stamp.get('observed_at'), "sha256": hashes}
-    from .validation import SnapshotValidationError, validate_snapshot, version_parts
-    if version != 'synthetic':
-        _, source_channel, change = version_parts(version)
-        manifest['channel'] = source_channel
-        if channel and source_channel != channel:
-            raise ValueError('Candidate channel differs; last working snapshot retained')
-        if previous and previous.manifest['game_version'] != 'synthetic':
-            _, old_channel, old_change = version_parts(previous.manifest['game_version'])
-            if old_channel != source_channel or change < old_change:
-                raise ValueError('Refusing a channel switch or older build; use a separate data folder')
+    if channel is not None:
+        manifest['channel'] = channel
     candidate = Catalogue(snapshot, manifest=manifest)
     try:
         manifest['validation'] = validate_snapshot(candidate, previous)
@@ -119,17 +165,16 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
         raise
     manifest['model_version'] = manifest['validation']['model_version']
     manifest['serving_permission'] = 'Unresolved; local use only. No public dataset or imagery distribution authorized.'
-    if previous:
-        write_json(folder / 'previous-manifest.json', previous.manifest)
     destination = folder / revision
     destination.mkdir(parents=True, exist_ok=True)
-    import shutil
     for name in hashes:
         target = destination / name
         if not target.exists():
-            shutil.copyfile(snapshot / name, target)
+            write_bytes(target, (snapshot / name).read_bytes())
     Catalogue(destination, manifest=manifest)
     write_json(destination / "manifest.json", manifest)
+    if previous and previous.manifest['revision'] != revision:
+        write_json(folder / 'previous-manifest.json', previous.manifest)
     write_json(folder / "manifest.json", manifest)
     return manifest
 
@@ -187,7 +232,7 @@ class Catalogue:
                 raise ValueError("Invalid snapshot revision")
             folder = folder / revision
         for filename, digest in self.manifest.get("sha256", {}).items():
-            if filename not in {"ships.json", "ship-items.json"}:
+            if filename not in {"ships.json", "ship-items.json", "turret-mounts.json"}:
                 raise ValueError("Unexpected snapshot filename")
             if hashlib.sha256((folder / filename).read_bytes()).hexdigest() != digest:
                 raise ValueError(f"Snapshot checksum mismatch: {filename}")
@@ -211,10 +256,16 @@ class Catalogue:
             ship['Name'] = display_name(ship)
         self.ships = {s['ClassName']: s for s in ships}
         self.items = {x['stdItem']['ClassName']: x['stdItem'] for x in raw_items if x.get('stdItem')}
+        self.turret_mounts = (json.loads((folder / 'turret-mounts.json').read_bytes())
+                              if 'turret-mounts.json' in self.manifest.get('sha256', {}) else {})
         self.by_type = {k: [i for i in self.items.values() if kind(i) == k] for k in SWAPPABLE}
         self._options = {}
         from .ship_roster import reviewed_ships
-        self.reviewed_ships = reviewed_ships(self.manifest["game_version"])
+        self.reviewed_ships = reviewed_ships(self.manifest["game_version"], self.ships,
+                                             source_revision=self.manifest.get("source_revision"))
+        for name, review in self.reviewed_ships.items():
+            if 'display_name' in review:
+                self.ships[name]['Name'] = review['display_name']
         from .combat import reference_targets
         self.reference_targets = reference_targets(self.ships, self.reviewed_ships)
 

@@ -8,6 +8,7 @@ import time
 from .engine import ModelError, ShipModel, validate_component
 from .catalogue import display_name, kind
 from .equipment import offers_for, reported_unit_price
+from .validation import combat_hold
 
 GOALS = ("damage", "burst", "alpha", "stealth", "balanced", "pve", "pvp", "shields", "shield_regen", "handling", "speed", "scm_speed", "custom")
 PRIORITIES = {"firepower": ("reference_duration_dps", 1500), "shields": ("shield_hp", 10000),
@@ -142,6 +143,11 @@ def dominates(a, b):
 
 def optimize(catalogue, ship, request=None, component_market=None, *, purchase=False):
     request = request or Search()
+    if (request.goal in {'damage', 'burst', 'alpha', 'pve', 'pvp', 'balanced', 'stealth'}
+            or request.goal == 'custom' and request.weights.get('firepower', 0)
+            or request.min_dps or request.min_range or request.min_velocity):
+        if reason := combat_hold(catalogue, ship['ClassName']):
+            raise ModelError(reason)
     started = time.monotonic()
     model = ShipModel(catalogue, ship, request.mounts)
     component_market = component_market or {"items": {}}

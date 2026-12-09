@@ -5,9 +5,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from citizensolver.catalogue import Catalogue, sync, write_json
+from citizensolver.catalogue import Catalogue, PATCH_4103_REVISION, PATCH_4103_VERSION, sync, write_json
 from citizensolver.updates import check_updates, ensure_data
-from citizensolver.validation import validate_snapshot
+from citizensolver.validation import IDRIS_P_CONFLICTS, validate_snapshot
+from citizensolver.workbench import search_workbench
 from tests.helpers import fixture, REVISION
 
 
@@ -108,3 +109,45 @@ class Updates(unittest.TestCase):
         with patch('citizensolver.catalogue.get_json',side_effect=AssertionError('Cached source')), self.assertRaisesRegex(ValueError,'checksum'):
             sync(self.root,'b'*40,'4.10.2-LIVE.124')
         self.assertEqual((self.root/'manifest.json').read_bytes(),original)
+
+    def test_repeat_sync_preserves_rollback_and_fresh_discovery_holds_ptu(self):
+        self.active_version()
+        original = (self.root / 'manifest.json').read_bytes()
+        with patch('citizensolver.catalogue.get_json', side_effect=self.source_json):
+            first = sync(self.root, 'b'*40, '4.10.2-LIVE.124')
+            repeated = sync(self.root, 'b'*40, '4.10.2-LIVE.124')
+        self.assertEqual(first['revision'], repeated['revision'])
+        self.assertEqual((self.root / 'previous-manifest.json').read_bytes(), original)
+
+        commit = self.source_json('/commits/')
+        commit['commit']['message'] = '4.10.3-PTU.125'
+        with patch('citizensolver.updates.get_json', return_value=commit), patch('citizensolver.updates.sync') as activate:
+            self.assertEqual(check_updates(self.root / 'fresh', force=True)['state'], 'held')
+            activate.assert_not_called()
+
+    def test_pinned_gun_disagreement_is_reported_and_held_by_exact_identity(self):
+        name = 'AEGS_Idris_P'
+        gun = self.source.items.pop('laser')
+        gun['ClassName'] = 'APAR_BallisticGatling_S4'
+        self.source.items[gun['ClassName']] = gun
+        ship = self.source.ships.pop('TEST_Ship')
+        ship.update(ClassName=name, UUID=IDRIS_P_CONFLICTS[name], Weaponry={}, Cargo=20)
+        root_gun, *remaining = ship['Loadout']
+        ship['Loadout'] = remaining + [{**root_gun, 'ClassName':gun['ClassName'], 'PortId':f'gun{i}'}
+                                       for i in range(8)]
+        self.source.ships[name] = ship
+        self.source.manifest.update(game_version=PATCH_4103_VERSION, source_revision=PATCH_4103_REVISION)
+        report = validate_snapshot(self.source)
+        checks = report['export_checks']
+        self.assertEqual(len(checks['reviewed_disagreements']), 1)
+        self.assertEqual(checks['unexplained_counts'], {})
+        combat = search_workbench(self.source, {'scope':'ship', 'ship':name, 'goal':'pvp'})
+        self.assertFalse(combat['results'])
+        self.assertIn('Pilot gun ownership unresolved', combat['skipped'][0]['reason'])
+        cargo = search_workbench(self.source, {'scope':'ship', 'ship':name, 'goal':'cargo'})['results'][0]
+        self.assertEqual(cargo['metrics']['cargo_scu'], 20)
+        self.assertIsNone(cargo['metrics']['reference_duration_dps'])
+        # A different count or identity in the same field must still reject activation.
+        ship['Loadout'].pop()
+        with self.assertRaisesRegex(ValueError, 'Export-total mismatches'):
+            validate_snapshot(self.source)

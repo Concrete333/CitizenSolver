@@ -43,10 +43,12 @@ def check_updates(folder=DEFAULT_DATA, *, force=False):
         commit = get_json(f'https://api.github.com/repos/{SOURCE}/commits/master')
         revision = commit['sha']
         version = commit['commit']['message'].splitlines()[0].strip()
-        numbers, channel, change = version_parts(version)
+        _, channel, change = version_parts(version)
         status['candidate'] = {'revision':revision, 'game_version':version, 'channel':channel,
                                'observed_at':commit['commit']['committer']['date']}
-        if active:
+        if active is None and channel != 'LIVE':
+            status.update(state='held', message=f'Public candidate is {channel}. Fresh installations use the pinned LIVE fallback.')
+        elif active:
             _, old_channel, old_change = version_parts(active.manifest['game_version'])
             if channel != old_channel:
                 status.update(state='held', message=f'Public candidate is {channel}; active {old_channel} retained. Channels use separate data folders.')
@@ -56,7 +58,7 @@ def check_updates(folder=DEFAULT_DATA, *, force=False):
                 status.update(state='current', message='Latest public revision already active; software validation checked. Gameplay coverage remains limited.')
             else:
                 active = None  # Candidate needs staging and full contract checks.
-        if active is None:
+        if active is None and status['state'] == 'checking':
             manifest = sync(folder, revision, version, observed_at=status['candidate']['observed_at'], channel=channel)
             status.update(state='activated', active_validation=manifest['validation'],
                           message=f'Validated {version} activated. Saved builds retain their original calculations.')

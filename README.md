@@ -61,7 +61,7 @@ python -m citizensolver evaluate RSI_Meteor
 python -m citizensolver optimize RSI_Meteor --goal balanced --out builds/meteor.json
 ```
 
-`CitizenSolver.cmd` with arguments forwards to `python -m citizensolver`. Downloads and project-local builds are git-ignored. Browser exports go to your browser's download folder. Fresh installation checks the public candidate and uses the pinned `4.10.2-LIVE.12881860` source only as a validated fallback. Raw sequence records are imported from the same commit. Every calculation captures one immutable snapshot.
+`CitizenSolver.cmd` with arguments forwards to `python -m citizensolver`. Downloads and project-local builds are git-ignored. Browser exports go to your browser's download folder. A fresh installation checks for a public LIVE candidate and falls back to the pinned `4.10.3-LIVE.13165946` export if discovery or activation fails. Weapon sequence and turret records come from the same commit as the catalogue. Every calculation captures one immutable snapshot.
 
 ## Useful searches
 

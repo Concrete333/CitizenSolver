@@ -25,6 +25,17 @@ class ShipFacts(unittest.TestCase):
         facts['ships'] = {'TEST_Ship': ship}
         return validate(facts)
 
+    def test_build_specific_control_facts_require_the_reviewed_ship_identity(self):
+        ship = 'RSI_Galaxy_TEMP_Medical'
+        self.catalogue.manifest['game_version'] = '4.10.3-LIVE.13165946'
+        self.assertNotIn('crew_guns', recorded(self.catalogue, ship, self.facts))
+        self.catalogue.reviewed_ships[ship] = {'status': 'variant', 'variant_of': 'RSI_Galaxy'}
+        kept = recorded(self.catalogue, ship, self.facts)
+        self.assertEqual(len(kept['crew_guns']['shared_turrets']), 3)
+        self.assertTrue(any(f.get('medivac') for f in kept['fits_inside']))
+        self.catalogue.manifest['game_version'] = '4.10.3-LIVE.13220821'
+        self.assertNotIn('crew_guns', recorded(self.catalogue, ship, self.facts))
+
     def test_every_recorded_fact_names_a_known_source_and_a_date(self):
         ships, sources = self.facts['ships'], self.facts['sources']
         self.assertTrue(ships)
@@ -109,6 +120,14 @@ class ShipFacts(unittest.TestCase):
                        {'armor_threshold': {'ballistic': -1, 'laser': 330, **dated}}):
             with self.subTest(broken=broken), self.assertRaises(ValueError):
                 self.recorded(**broken)
+
+    def test_automated_defense_guns_are_not_crew_guns(self):
+        gun = {**self.ship['Loadout'][0], 'PortId': 'pdc.gun'}
+        self.ship['Loadout'].append({'PortId': 'pdc', 'HardpointName': 'pdc',
+                                     'Loadout': [gun], 'Type': 'Turret.PDCTurret'})
+        self.ship['PdcTurrets'] = [{'HardpointName': 'pdc'}]
+        self.assertEqual(itemgetter('pilot_guns', 'crew_guns', 'auto_guns')(
+            profile(self.catalogue, self.ship, self.facts)), (1, 0, 1))
 
     def test_editing_power_and_combat_agree_when_a_gunner_takes_over(self):
         from citizensolver.engine import ShipModel
