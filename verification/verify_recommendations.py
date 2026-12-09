@@ -1,4 +1,5 @@
-"""Pinned local acceptance replay. Only the temporary directory receives generated files."""
+"""Check current recommendations or replay the 20 November capture, offline."""
+import argparse
 import json
 from pathlib import Path
 import subprocess
@@ -10,30 +11,73 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from citizensolver import fight
 from citizensolver.precompute import digest, identity
 from citizensolver.catalogue import Catalogue, DEFAULT_DATA
-from citizensolver.engine import ShipModel
+from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.equipment import annotate_equipment, read_equipment
 from citizensolver.fight_loadouts import context, evaluate_fit, scenario
 from citizensolver.market import read_market
-from citizensolver.precompute import candidate_row, fit_key, compact_write, encode_index, export_site, read_fight, stock_index
+from citizensolver.precompute import (candidate_row, compact_write, encode_index, export_site, fit_key,
+                                      options_payload, read_fight, refresh_index, stock_index)
 from citizensolver.workbench import search_workbench
 
 
-def verify(root):
-    c = Catalogue()
-    assert c.manifest['revision'] == '1fc283c48f620d2e43974cb99b0dfb6ac68ddb28'
-    equipment, market = read_equipment(DEFAULT_DATA), read_market(DEFAULT_DATA)
-    print('Price caches:', market['downloaded_at'], equipment['downloaded_at'])
+HISTORICAL_REVISION = '1fc283c48f620d2e43974cb99b0dfb6ac68ddb28'
+HISTORICAL_MARKET = '2026-11-20T21:28:26.247113+00:00'
+HISTORICAL_EQUIPMENT = '2026-11-20T21:28:16.449282+00:00'
+
+
+def verify(folder, root, *, historical, browser):
+    c = Catalogue(folder)
+    equipment, market = read_equipment(folder), read_market(folder)
+    if historical:
+        assert c.manifest['revision'] == HISTORICAL_REVISION, 'Use the recorded historical game snapshot'
+        assert MODEL_VERSION == 'scm-estimate-10', 'Historical replay requires calculation model scm-estimate-10'
+        assert (market['downloaded_at'], equipment['downloaded_at']) == (HISTORICAL_MARKET, HISTORICAL_EQUIPMENT), (
+            'Historical replay requires the recorded ship and component price captures')
     generation = identity(c, market, equipment)
-    source = DEFAULT_DATA / 'precomputed' / generation
-    bank = json.loads((source/'index.json').read_bytes())
-    fights = read_fight(DEFAULT_DATA, c)
-    print('Game, model, bank, fight key:', c.manifest['game_version'],bank['model_version'],generation,fights['key'])
-    assert market['downloaded_at']=='2026-11-20T21:28:26.247113+00:00' and equipment['downloaded_at']=='2026-11-20T21:28:16.449282+00:00'
-    assert bank['model_version']=='scm-estimate-10' and len(bank['ships'])==281
-    assert fights['key']==digest(fight.inputs(c, equipment)), 'The replay needs the current fight rules on the pinned catalogue'
-    export_site(c,market,equipment,bank,DEFAULT_DATA,root)
-    compact_write(root/'cold.json', stock_index(c,market,fights=fights))
-    compact_write(root/'prepared.json', stock_index(c,market,bank,fights))
+    source = folder / 'precomputed' / generation
+    bank_path = source / 'index.json'
+    bank = json.loads(bank_path.read_bytes()) if bank_path.is_file() else None
+    fights = read_fight(folder, c)
+    stale_fights = fights is not None and fights['key'] != digest(fight.inputs(c, equipment))
+    if stale_fights:
+        fights = None
+    if historical:
+        assert bank and len(bank['ships']) == 281, f'Historical build bank required at {bank_path}'
+        assert fights, 'Historical replay requires its saved fight measure'
+    print('Game, model:', c.manifest['game_version'], MODEL_VERSION, flush=True)
+    print('Reviewed ship identities:', len(c.reviewed_ships), flush=True)
+    print('Price caches:', market['downloaded_at'], equipment['downloaded_at'], flush=True)
+    print('Fight measure:', fights['key'] if fights else 'pending', flush=True)
+    compact_write(root / 'cold.json', stock_index(c, market))
+    if fights:
+        compact_write(root / 'measured-cold.json', stock_index(c, market, fights=fights))
+    if bank and not stale_fights:
+        assert (bank['generation'], bank['data']['revision'], bank['model_version']) == (
+            generation, c.manifest['revision'], MODEL_VERSION)
+        print('Prepared bank:', generation, flush=True)
+        export_site(c, market, equipment, bank, folder, root)
+        # Reprice the exported copy so the recorded fit details and active caches can be checked without mutating the bank.
+        exported_bank = root / 'precomputed' / generation
+        refresh_index(bank, c, market, equipment, exported_bank)
+        assert (bank['market']['downloaded_at'], bank['equipment_downloaded_at']) == (
+            market['downloaded_at'], equipment['downloaded_at'])
+        options = json.loads((root / 'options.json').read_bytes())
+        options['precomputed']['version'] = bank['market_version']
+        compact_write(root / 'options.json', options)
+        compact_write(root / 'prepared.json', stock_index(c, market, bank, fights))
+        if historical:
+            verify_historical_fits(c, equipment, market, bank, exported_bank, root)
+    else:
+        reason = 'saved fight data uses older component listings' if stale_fights else f'bank pending ({generation})'
+        print(f'Prepared and static export comparisons skipped: {reason}', flush=True)
+        compact_write(root / 'options.json', options_payload(c, market, equipment, None))
+    subprocess.run(['node', str(Path(__file__).with_name('replay_recommendations.js')), str(root),
+                    'historical' if historical else 'current'], check=True)
+    if browser:
+        verify_browser(root)
+
+
+def verify_historical_fits(c, equipment, market, bank, source, root):
     new_entries, examples = [], []
     for key, opponent, people, solo in [('DRAK_Buccaneer','players',1,False), ('AEGS_Hammerhead_GS','big',4,False),
                                          ('RSI_Scorpius','players',2,True), ('AEGS_Gladius','players',1,False)]:
@@ -87,7 +131,6 @@ def verify(root):
                     row = next(row for row in detail['candidates'] if row['id'] == fit_key(fit))
                     recorded = row['combat']['players/0']
                     assert (recorded['wins'], recorded['score']) == (wins, out['score'])
-                    assert detail['builds'][row['id']]['shopping']['total'] == price
         if key=='RSI_Scorpius':
             out=live['combat_outcome']
             assert (out['baseline_wins'],out['wins'],out['alone']['baseline_wins'],out['alone']['wins'])==(42,47,30,36)
@@ -103,26 +146,38 @@ def verify(root):
                 print('Gladius stock lock',port,fit['combat_outcome']['wins'],flush=True)
     compact_write(root/'combat-index.json',encode_index({**bank,'ships':new_entries,'generation':'comparison'}))
     compact_write(root/'comparisons.json',examples)
-    subprocess.run(['node',str(Path(__file__).with_name('replay_recommendations.js')),str(root)],check=True)
-    if '--browser' in sys.argv:
-        from functools import partial
-        from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-        from threading import Thread
-        class QuietHandler(SimpleHTTPRequestHandler):
-            def log_message(self,*args):
-                pass
-        with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=str(root))) as server:
-            thread=Thread(target=server.serve_forever,daemon=True)
-            thread.start()
-            try:
-                subprocess.run(['node', str(Path(__file__).with_name('check_recommendation_controls.js')),
-                                f'http://127.0.0.1:{server.server_port}/'],check=True)
-            finally:
-                server.shutdown()
-                thread.join()
+
+
+def verify_browser(root):
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    class QuietHandler(SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=str(root))) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            subprocess.run(['node', str(Path(__file__).with_name('check_recommendation_controls.js')),
+                            f'http://127.0.0.1:{server.server_port}/'], check=True)
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 if __name__=='__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_subparsers(dest='mode', required=True)
+    current = modes.add_parser('current', help='Check the selected active snapshot and its current saved prices')
+    current.add_argument('--data', type=Path, default=DEFAULT_DATA)
+    historical = modes.add_parser('historical', help='Replay the recorded snapshot, prices and fits')
+    historical.add_argument('--data', type=Path, required=True, help='Separate historical capture directory')
+    historical.add_argument('--browser', action='store_true', help='also run the recorded Playwright controls')
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        verify(Path(directory))
+        verify(args.data.resolve(), Path(directory), historical=args.mode == 'historical',
+               browser=getattr(args, 'browser', False))
 

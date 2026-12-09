@@ -51,6 +51,8 @@ const SessionPicks = (() => {
       fight: activities.includes('combat') ? pick(answers.fight,['players','small','big','any']) : null,
       focus: pick(answers.focus,['everything','one_job']), brings: pick(answers.brings,['nothing','vehicle','ship'])};
   }
+  const hasPreference = (a, base) => !!(a.activities.length || a.who || a.length || a.focus || a.brings ||
+    base.max_auec!=null || base.max_usd!=null);
   const friends = a => a.who==='friend' ? 1 : a.who==='group' ? (a.people || 3)-1 : 0;
   // A seat that needs a second person adds nothing when the ship must work alone.
   const alone = a => a.who==='alone' || a.solo==='yes';
@@ -131,11 +133,10 @@ const SessionPicks = (() => {
   // How it does in the fight the player picked, for the friends coming along; skipping counts as a bit of everything.
   const fightFor = (row, a) => row.ship.fight?.[a.fight || 'any'];
   const fightRow = (row, a) => fightFor(row, a)?.rows?.[Math.min(2,friends(a))] || null;
+  const fightReady = index => index.fight_ready ?? index.ships.some(({ship}) => !!ship.fight);
   // For fighting, an alternative never sits more than one band below the ship it stands beside.
   const nearBand = (row, pick, activity, a) => activity!=='combat' || !fightRow(pick, a) || (fightRow(row, a)?.band ?? -1)>=fightRow(pick, a).band-1;
   function fightOrder(rows, a) {
-    // Until the fight measure has been worked out, fighting ships keep the score order.
-    if(!rows.some(row => row.ship.fight)) return rows;
     const listed = rows.filter(row => fightRow(row, a));
     const good = row => Number(!friends(a) && !!fightFor(row, a).good);
     return listed.sort((x,y) => fightRow(y,a).band-fightRow(x,a).band || good(y)-good(x) || fightRow(x,a).place-fightRow(y,a).place);
@@ -171,7 +172,7 @@ const SessionPicks = (() => {
     const gains = row => ['solo','jobs','medical','cargo','guns','size','price'].filter(g=>relevant(g) && better(row,pick,g,a,activity,currency));
     for(const compared of profile(pick).compare || []) {
       const row = others.find(r => r.ship.id===compared.ship);
-      if(row) return {row, gains:gains(row), why:compared.why};
+      if(row) return {row, gains:gains(row), recorded:true, why:compared.why};
     }
     for(const weakness of weaknesses(pick, a, activity)) {
       const row = others.find(r => better(r,pick,weakness,a,activity,currency));
@@ -181,7 +182,13 @@ const SessionPicks = (() => {
   }
 
   function rank(index, base, answers, suggest=true) {
-    const a = normal(answers), chosen = a.activities.length ? a.activities : ['general'];
+    const a = normal(answers);
+    if(!hasPreference(a,base)) return {request:base, session:a, needs_preference:true, results:[], remaining:[], ships_qualified:0};
+    return rankChoices(index,base,a,suggest);
+  }
+  function rankChoices(index, base, a, suggest) {
+    const fight_pending = a.activities.includes('combat') && !fightReady(index);
+    const chosen = a.activities.length ? a.activities.filter(activity => activity!=='combat' || !fight_pending) : ['general'];
     const currency = base.max_usd!=null ? 'usd' : 'auec';
     const lists = {}, reports = [], requests = {};
     for(const activity of chosen) {
@@ -209,7 +216,7 @@ const SessionPicks = (() => {
     const keys = new Map(rows.map(row => [row, key(row,a,index)]));
     rows.sort((x,y)=>ahead(keys.get(x),keys.get(y)));
     const picks = [];
-    if(chosen.length>1 && a.focus==='one_job') {
+    if(chosen.length>1 && a.focus==='one_job' || fight_pending) {
       for(const activity of chosen) {
         const top = rows.find(row => row.activities.includes(activity) && !picks.includes(row));
         if(top) {top.pick_for=activity; top.pick='best'; picks.push(top);}
@@ -238,17 +245,17 @@ const SessionPicks = (() => {
     const first = reports[0];
     let suggestion=null;
     if(suggest && !rows.length && base['max_'+currency]!=null) {
-      const more=rank(index,{...base,['max_'+currency]:null},answers,false);
+      const more=rankChoices(index,{...base,['max_'+currency]:null},a,false);
       const cheapest=[...more.results,...more.remaining].filter(r=>price(r,currency)!=null).sort((x,y)=>carry(y,a)-carry(x,a) || price(x,currency)-price(y,currency))[0];
       if(cheapest) {
-        const amount=price(cheapest,currency), shown=rank(index,{...base,['max_'+currency]:amount},answers,false).results[0];
+        const amount=price(cheapest,currency), shown=rankChoices(index,{...base,['max_'+currency]:amount},a,false).results[0];
         if(shown) suggestion={ship:shown.ship.name,filter:'max_'+currency,amount,unchecked:carry(shown,a)===0};
       }
     }
     // Each row keeps the search it was ranked with, under the first activity it came from.
     return {...first, request:{...base, role_first:true, guided:true, activity:chosen[0], session:a}, requests, session:a, goal:'session',
       results:picks, remaining:rows.filter(row => !picks.includes(row)), ships_qualified:rows.length,
-      suggestion, carrier:null, skipped:[]};
+      fight_pending, suggestion, carrier:null, skipped:[]};
   }
 
   // ---------- Words ----------
@@ -262,10 +269,11 @@ const SessionPicks = (() => {
   function who(a) {
     const people = {alone:'You play alone', friend:'You play with a friend', group:'You play with a regular group'}[a.who];
     const time = {hour:'for about an hour', few:'for two or three hours', evening:'for a whole evening'}[a.length];
-    let [one, two] = (a.activities.length ? a.activities : ['general']).map(x=>WANT[x](a));
+    const subject = [people || (time ? 'You play' : ''), time].filter(Boolean).join(' ');
+    if(!a.activities.length) return subject ? subject+'.' : null;
+    let [one, two] = a.activities.map(x=>WANT[x](a));
     if(two?.endsWith(' together')) one = one.replace(/ together$/, '');
     const wants = 'want '+one+(two ? (one.includes(' and ') ? ', and ' : ' and ')+two : '');
-    const subject = [people || (time ? 'You play' : ''), time].filter(Boolean).join(' ');
     return (subject ? `${subject} and ${wants}` : `You ${wants}`)+(a.focus==='everything' ? ' in one ship.' : '.');
   }
   const reach = km => km>=1e6 ? `${number(km/1e6)} million km` : `${number(km)} km`;
@@ -375,20 +383,24 @@ const SessionPicks = (() => {
     // Players' own reason for weighing the two comes after what this player's answers ask for.
     if(other.why && !gains.includes('jobs')) return `For ${other.why}, look at ${name}.`;
     const words = {jobs:a.who==='friend' ? 'a seat your friend can work' : 'seats your friends can work', medical:'a medical bed aboard',
-      cargo:activity==='ground' ? 'loot room' : 'more cargo room', guns:'stronger guns', size:'a smaller ship that comes back sooner'};
+      cargo:activity==='ground' ? 'loot room' : 'more cargo room', guns:profile(row).pilot_guns===0?'pilot-controlled guns':'larger pilot guns',
+      size:p.claim ? 'a claim time of '+minutes(p.claim.minutes) : null};
     const reasons = gains.filter(g => words[g]).slice(0,2).map(g => words[g]);
     if(reasons.length) return `For ${join(reasons)}, look at ${name}.`;
     const cost = price(other.row, currency);
     if(gains.includes('price') && row.pick==='best' && !row.cheaper && other.row.pick==='other' && nearBand(other.row,row,activity,a) && (!row.fight_rating || other.row.fight_rating?.band>=row.fight_rating.band)) return `For a cheaper start, look at ${name}${cost ? `, which costs ${currency==='usd' ? '$'+number(cost) : number(cost)+' aUEC'}` : ''}.`;
-    return `Players also weigh it against ${name}.`;
+    if(other.recorded) return `Players also weigh it against ${name}.`;
+    return gains.includes('price') ? `${capital(name)} costs less at ${currency==='usd'?'$'+number(cost):number(cost)+' aUEC'}.` : null;
   }
   const sentences = text => (text.match(/[^.!?]+[.!?]+/g) || []).length;
   function reason(row, report) {
     const a = report.session || normal(), activity = row.pick_for || row.activities?.[0] || a.activities[0] || 'general';
     const currency = report.request?.max_usd!=null ? 'usd' : 'auec';
-    const first = who(a)+(a.activities.length>1 && row.activities.length===1?' This pick covers '+CHOICES.find(c=>c[0]===activity)[1].toLowerCase()+'.':''), last = row.cheaper ? 'For a cheaper start, look at the '+shortName(row.cheaper.ship.name)+' at '+(currency==='usd'?'$'+number(price(row.cheaper,currency)):number(price(row.cheaper,currency))+' aUEC')+'.' : otherSentence(row, a, activity, currency);
+    const first = who(a) || (report.request?.['max_'+currency]!=null ? 'It fits your ship budget.' : null);
+    const coverage = a.activities.length>1 && row.activities.length===1 ? 'This pick covers '+CHOICES.find(c=>c[0]===activity)[1].toLowerCase()+'.' : null;
+    const last = row.cheaper ? 'For a cheaper start, look at the '+shortName(row.cheaper.ship.name)+' at '+(currency==='usd'?'$'+number(price(row.cheaper,currency)):number(price(row.cheaper,currency))+' aUEC')+'.' : otherSentence(row, a, activity, currency);
     const give = giving(row, a, activity, row.other).slice(0,2);
-    let room = 6-1-(last ? 1 : 0);
+    let room = 6-[first,coverage,last].filter(Boolean).length;
     // A fighting ship's reason is its fight; what it gives up comes only if there is room.
     const loss = give.length && !(activity==='combat' && fightRow(row, a)) ? [give[0]] : [];
     room -= loss.length;
@@ -400,7 +412,7 @@ const SessionPicks = (() => {
     if(room>0 && give[loss.length]) {loss.push(give[loss.length]); room--;}
     const order = new Map(doing(row, a, activity).map((item,i)=>[item[0],i]));
     chosen.sort((x,y)=>order.get(x[0])-order.get(y[0]));
-    const parts = [first, ...chosen.map(c=>c[0]), ...loss, last].filter(Boolean);
+    const parts = [first, coverage, ...chosen.map(c=>c[0]), ...loss, last].filter(Boolean);
     const p = profile(row);
     while(parts.reduce((n,text)=>n+sentences(text),0)<4) {
       const extra = p.claim && !parts.some(t=>/minute/.test(t)) ? `A lost one is back in ${minutes(p.claim.minutes)}.`
@@ -460,6 +472,6 @@ const SessionPicks = (() => {
       && price(row,currency)<=price(lead,currency)*.9) return 'A cheaper start';
     return {best:'Best fit', other:'The other choice', cheaper:'A cheaper start'}[row.pick] || 'Also fits';
   }
-  return {CHOICES, QUESTIONS, normal, rank, reason, three, seven, label, shortName, maker, quick, otherChoice};
+  return {CHOICES, QUESTIONS, normal, hasPreference, fightReady, rank, reason, three, seven, label, shortName, maker, quick, otherChoice};
 })();
 if(typeof module!=='undefined') module.exports=SessionPicks;

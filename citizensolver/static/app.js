@@ -29,6 +29,7 @@ const fitControls = ['ship-filter','ship','min-cargo','equipment-mode','goal','o
 const viewControls = {guided:guidedControls, owned:fitControls,
   advanced:[...budgetControls,...fitControls,'role','include-unknown-prices','include-variants','ingame','hangar']};
 const preferenceKey = 'citizensolver-preferences';
+const finderPrompt = 'Choose at least one preference or set a ship budget to see your shortlist.';
 const compareShips = [];
 function makeWeights(values) { return Object.fromEntries(Object.keys(definitions).map(k => [k, values[k] || 0])); }
 function scope() {return view==='advanced' ? document.querySelector('input[name="scope"]:checked').value : view==='owned' ? 'ship' : 'class';}
@@ -329,10 +330,10 @@ async function loadShipDetail(index,entry) {
   }
   return shipDetails.get(key);
 }
-async function rankStock(request) {
+async function rankStock(request, checkFight = false) {
   const isCurrent=index=>index?.data.revision===options.data.revision && index.model_version===options.model_version &&
     index.market_downloaded_at===(options.market.downloaded_at ?? null);
-  if(!isCurrent(stockIndex)) {
+  if(!isCurrent(stockIndex) || (checkFight && request.guided && answers.activities?.includes('combat') && !SessionPicks.fightReady(stockIndex))) {
     const index=BuildRanking.decode(await api('/stock.json'));
     if(index.schema!==1) throw Error('Please reload the page to get the latest ships.');
     if(!isCurrent(index)) {
@@ -510,9 +511,10 @@ function resultRow(report,index) {
 function emptyResults(report) {
   const {request,suggestion}=report;
   if(report.session) {
+    if(report.fight_pending && !request.activity) return '<div class="empty"><p>Choose another activity for now, or try again in a moment.</p></div>';
     const money=amount=>request.max_usd!=null?'$'+number(amount):number(amount)+' aUEC';
     const raise=suggestion?.amount!=null;
-    return `<div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>No ship fits every answer</h3>
+    return `<div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>${report.fight_pending?'No ship fits your other activity within these limits':'No ship fits every answer'}</h3>
       <p>${raise?`A budget of ${escapeHTML(money(suggestion.amount))} brings in the ${escapeHTML(SessionPicks.shortName(suggestion.ship))}.`:'Try another answer, or skip one.'}</p>
       ${raise?`<button type="button" class="btn btn-plain btn-small" data-suggest>Raise my budget to ${escapeHTML(money(suggestion.amount))}</button>`:''}</div></div>`;
   }
@@ -543,7 +545,8 @@ function showResults(report) {
   if(report.session) {
     $('result-context').textContent=sessionContext(report);
     const n=report.ships_qualified;
-    setStatus(n?`${number(n)} ${n===1?'ship fits':'ships fit'} your answers.${n>report.results.length?' These fit best.':''}`:'');
+    setStatus(report.fight_pending ? 'Fight results are still being prepared.'+(n?' Showing ships for your other activity.':'')
+      : n?`${number(n)} ${n===1?'ship fits':'ships fit'} your answers.${n>report.results.length?' These fit best.':''}`:'');
     for(const id of ['result-limits','exclusions']) $(id).hidden=true;
     if(report.results.length) renderResultCards($('results'),report,report.results);
     else $('results').innerHTML=emptyResults(report);
@@ -623,10 +626,12 @@ async function submit(event, moveFocus = true) {
     invalid.reportValidity();
     return;
   }
-  if(view==='guided' && !answers.activities?.length && !$('budget-band').value) {
-    clearResults();setStatus('Choose an activity or a ship budget to see your shortlist.');return;
-  }
   const request = readRequest();
+  if(view==='guided' && !SessionPicks.hasPreference(SessionPicks.normal(answers),request)) {
+    clearResults();setStatus(finderPrompt);
+    if(moveFocus) focusSection($('search-status'));
+    return;
+  }
   if(view==='owned') {
     request.upgrade=true;
     if(request.combat && selectedFitView==='owned' && chosenBuild?.ship.id===request.ship) {
@@ -644,7 +649,7 @@ async function submit(event, moveFocus = true) {
   if(!quiet) {setBusy(true); setStatus(view==='guided'?'Finding your ships…':'Searching…');}
   try {
     const useBank=options.local_api===false || !request.upgrade && $('depth').value==='precomputed' && options.precomputed?.ready;
-    showResults(await (request.role_first ? rankStock(request) : useBank ? rankBuilds(request) : runJob('/api/search', request)));
+    showResults(await (request.role_first ? rankStock(request,moveFocus) : useBank ? rankBuilds(request) : runJob('/api/search', request)));
     if(selectedFitView===view) selectedFitView=null;
     views[view].dirty=false;
     if(moveFocus) focusSection($('results-heading'));
@@ -772,7 +777,7 @@ function renderQuestions() {
   $('crew-jobs').onchange=()=>{answers.jobs=$('crew-jobs').value;storePreferences();markDirty();};
   $('people').oninput=()=>{answers.people=Number($('people').value);storePreferences();};
   $('item').onchange=()=>{answers.item=$('item').value;storePreferences();markDirty();};
-  $('start-again').onclick=()=>{answers={}; $('budget-band').value=''; $('budget').value=''; $('custom-budget').hidden=true;clearResults();showAnswers();storePreferences();};
+  $('start-again').onclick=()=>{answers={}; $('budget-band').value=''; $('budget').value=''; $('custom-budget').hidden=true;clearResults();setStatus(finderPrompt);showAnswers();storePreferences();};
 }
 function showAnswers() {
   const a=SessionPicks.normal(answers);
@@ -871,6 +876,11 @@ setInterval(async () => {
   if (busy || !options || options.local_api===false) return;
   try {const previous=options.data.revision; await loadOptions();
     if(previous!==options.data.revision) {shipOptions(); renderLibrary(); if(chosenBuild && selectedFitView===view) renderChosen(); setStatus('New game data is in use. Search again to use it; saved builds stay as they were.','dirty');}
+    const pending=views.guided.report;
+    if(!busy && view==='guided' && pending?.fight_pending) {
+      const report=await rankStock(readRequest(),true);
+      if(!busy && view==='guided' && views.guided.report===pending && !report.fight_pending) showResults(report);
+    }
   } catch(error) { $('update-status').textContent='Could not check for new game data.'; }
 },30000);
 

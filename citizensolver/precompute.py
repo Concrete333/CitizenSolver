@@ -257,6 +257,7 @@ def stock_index(catalogue, market, bank=None, fights=None):
                     for role in activity['roles']}
     qualifiers = {activity['qualify'] for activity in ACTIVITIES.values() if activity.get('qualify') and activity['goal'] == 'catalogue'}
     ranked_qualifiers = {activity['qualify'] for activity in ACTIVITIES.values() if activity.get('qualify') and activity['goal'] != 'catalogue'}
+    fight_ready = fights is not None
     fights = (fights or {}).get('ships', {})
     existing = {entry['ship']['id']: entry for entry in bank['ships']} if bank else {}
     ship_facts = load_facts()
@@ -303,7 +304,8 @@ def stock_index(catalogue, market, bank=None, fights=None):
     return encode_index({'schema': SCHEMA, 'generation': bank['generation'] if bank else stock_generation(catalogue),
                          'data': catalogue.manifest, 'model_version': MODEL_VERSION, 'conditions': CONDITIONS,
                          'objectives': OBJECTIVES, 'activities': ACTIVITIES, 'hangars': HANGARS, 'size_bands': BANDS,
-                         'ships': entries, 'dynamic': bank is None, 'market_downloaded_at': market.get('downloaded_at'),
+                         'ships': entries, 'dynamic': bank is None, 'fight_ready': fight_ready,
+                         'market_downloaded_at': market.get('downloaded_at'),
                          'scope': 'Stock equipment and rated facts from the active snapshot.'})
 
 

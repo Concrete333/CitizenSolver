@@ -1,5 +1,18 @@
 # Verification
 
+## Recommendation replay
+
+```powershell
+python verification/verify_recommendations.py current --data data
+python verification/verify_recommendations.py historical --data data/recommendation-replay-2026-11-20
+```
+
+The current check uses the selected catalogue and saved ship and component prices. It checks the recorded questions with that data, verifies a solo hauling shortlist within 5 million aUEC, and checks whether combat is still pending. If the matching build bank is ready, it compares the freshly calculated, prepared and exported stock cards. The selected build needs a matching reviewed roster to return recommendations.
+
+The historical replay uses the 4.10.2 snapshot at revision `1fc283c48f620d2e43974cb99b0dfb6ac68ddb28` and calculation model `scm-estimate-10`. It checks the 17 saved scenarios and their model-10 picks, exact combat fits and recorded prices. Add `--browser` to replay the controls with Playwright and Chromium. Both commands work offline and write generated files into a temporary directory.
+
+Keep the historical capture in an ignored directory. It needs the original manifest, revision directory, fitted turret records under `export-12913470/items`, market and equipment caches from 20 November, and the saved fight measure and complete model-10 bank under `precomputed`. The retained model-9 bank `6e288c19ff9665fb840c84b7547b941cdb4bcc6d14c56e752f3ef89c4d9c843d` preserved the matched records. Its `market` contains the ship prices. Its `equipment_source` and `component_prices` provide metadata and offers for the part prices, keyed by the snapshot's item UUID in `equipment-market.json`. Those records reproduce the model-10 bank identity `8603a412326f2f7f08a3e88d21b3b4a26401e6a273cd5e17f2d6652d184ff6fe` and fight key `0a3c3c8d8d7b278d72062cbf1608aa64b6a5fcce0e59a0d83e6b56f9ca7e93dd`.
+
 Current constrained coverage and download measurements are in the [13 November catalogue follow-up](catalogue-coverage-2026-11-13.md); the guided flow and cache repair are in the [second-review follow-up](review2-fixes-2026-11-13.md). These supersede the initial [precomputation report](precompute-browser-2026-11-13.md) where stated. The pinned snapshot is **4.10.2-LIVE.12913470**, model 7 / validation contract 4. The figures below are dated checkpoints, not current coverage claims.
 
 The latest check passed 114 Python tests, six JavaScript suites, 10,277 exact build replays and 224 Python/browser comparisons. All twelve reproduced constrained cases meet or beat fresh quick searches; the ranking download is 51.4% smaller before gzip and 20.6% smaller at the local server’s gzip setting. All 160 guided stock results and scores remain unchanged. The bank remains finite; the linked report records the scope and limits.

@@ -3,11 +3,38 @@
 const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
 const S=require('../citizensolver/static/session.js'), R=require('../citizensolver/static/ranking.js');
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
-const root=process.argv[2], options=read(path.join(root,'options.json'));
-const indexes=['cold.json','prepared.json','stock.json'].map(name=>({...R.decode(read(path.join(root,name))),market:options.market}));
+const [, , root, mode]=process.argv, historical=mode==='historical', options=read(path.join(root,'options.json'));
+assert.ok(historical || mode==='current', 'Choose historical or current recommendations');
+const loadIndex=name=>({...R.decode(read(path.join(root,name))),market:options.market});
+const exists=name=>fs.existsSync(path.join(root,name));
+const cold=loadIndex('cold.json'), measured=exists('measured-cold.json');
+const primary=measured ? loadIndex('measured-cold.json') : cold;
+const indexes=exists('prepared.json') ? [primary,loadIndex('prepared.json'),loadIndex('stock.json')] : [primary];
+const cards=report=>report.results.map(row=>[row.ship.id,S.label(row,report),S.reason(row,report).join(' ')]);
+const names=report=>report.results.map(row=>S.shortName(row.ship.name)).join(' | ');
+const pinnedPicks=[
+  'Cutter | Syulen | Mustang Alpha',
+  'Aurora Mk II | Syulen | Mustang Alpha',
+  'Buccaneer | Aurora Mk II',
+  'Constellation Mk IV Andromeda | Cutlass Black | Gladiator',
+  'RAFT | Freelancer MAX | Freelancer',
+  'Prospector | Golem',
+  'Perseus | Polaris | Corsair',
+  'Fortune | Vulture | Salvation',
+  'M80 | Corsair | Talon',
+  'Zeus Mk II ES | Cutter',
+  'Asgard | Corsair | Cutter',
+  'C8R Pisces Rescue | Cutlass Red',
+  'M50 Interceptor | 350r | Mustang Gamma',
+  'Constellation Mk IV Taurus | Freelancer MAX | Cutter',
+  'Constellation Mk IV Taurus | Cutlass Black',
+  'Hull C | Ironclad | Hermes',
+  'MOLE',
+];
 const runs=fs.readFileSync(path.join(__dirname,'fit-for-purpose-runs-2026-11-20.md'),'utf8').split(/^### Player /m).slice(1);
 assert.equal(runs.length,17);
-for(const section of runs) {
+let recommendations=0;
+for(const [i, section] of runs.entries()) {
   const title=section.split('\n')[0].trim(), words=section.match(/^Answers: (.*)/m)[1].trim().replace(/\.$/,'').split(' · ');
   const answers={activities:[]}, base={search:{}};
   for(const word of words) {
@@ -22,12 +49,32 @@ for(const section of runs) {
     }
   }
   const start=performance.now();
+  const combat=answers.activities.includes('combat');
+  const pending=S.rank(cold,base,answers);
+  assert.equal(Boolean(pending.fight_pending),combat,'cold fight status '+title);
+  const withoutCombat=answers.activities.filter(activity=>activity!=='combat');
+  if(combat && !withoutCombat.length) assert.equal(pending.results.length,0,'pending combat '+title);
+  if(combat && withoutCombat.length) {
+    assert.ok([...pending.results,...pending.remaining].every(row=>!row.activities.includes('combat')),'pending mixed results '+title);
+  }
   const results=indexes.map(index=>S.rank(index,base,answers));
-  const cards=r=>r.results.map(x=>[x.ship.id,S.label(x,r),S.reason(x,r).join(' ')]);
-  assert.deepEqual(cards(results[0]),cards(results[1]),'cold/prepared '+title);
-  assert.deepEqual(cards(results[1]),cards(results[2]),'prepared/export '+title);
-  if(title==='3') assert.ok(results[0].results.some(r=>r.ship.id==='DRAK_Cutlass_Black'));
-  if(title==='4') {
+  const first=results[0];
+  for(const [i, report] of results.entries()) {
+    assert.equal(Boolean(report.fight_pending),combat && !measured,'fight status '+title);
+    if(!report.fight_pending || withoutCombat.length) {
+      assert.equal(report.data.revision,options.data.revision,title);
+      assert.equal(report.market_downloaded_at,options.market.downloaded_at,title);
+    }
+    assert.equal(new Set(report.results.map(row=>row.ship.id)).size,report.results.length,title);
+    for(const [limit,currency] of [['max_auec','auec'],['max_usd','usd']]) {
+      if(base[limit]!=null) assert.ok(report.results.every(row=>row.market[currency]>0 && row.market[currency]<=base[limit]),title);
+    }
+    if(i) assert.deepEqual(cards(report),cards(first),(i===1?'cold/prepared ':'cold/export ')+title);
+  }
+  recommendations+=first.results.length;
+  if(historical) assert.equal(names(first),pinnedPicks[i],'historical picks '+title);
+  if(historical && title==='3') assert.ok(first.results.some(r=>r.ship.id==='DRAK_Cutlass_Black'));
+  if(historical && title==='4') {
     for(const [budget,name,scu] of [[3e6,'Golem OX',64],[5e6,'Freelancer',66],[10e6,'RAFT',192]]) {
       const report=S.rank(indexes[0],{...base,max_auec:budget},answers);
       const cheaper=report.results.find(r=>S.label(r,report)==='A cheaper start');
@@ -37,13 +84,27 @@ for(const section of runs) {
       assert.equal(new Set(report.results.map(r=>r.ship.id)).size,report.results.length);
     }
   }
-  if(title==='14') {
-    const rows=[...results[0].results,...results[0].remaining];
+  if(historical && title==='14') {
+    const rows=[...first.results,...first.remaining];
     const hauler=rows.find(r=>r.ship.id==='CRUS_Starlifter_C2');
     assert.ok(hauler && results[0].results.every(r=>r.ship.profile.seats>=3));
     console.log('C2 eligible:',hauler.ship.cargo,'SCU;',hauler.ship.profile.seats,'recorded seats.');
   }
-  console.log(title,results[0].results.map(x=>S.shortName(x.ship.name)).join(' | '),((performance.now()-start)/3).toFixed(1)+'ms');
+  console.log(title,names(first) || (first.fight_pending?'Combat ratings pending':'No eligible ships'),
+    ((performance.now()-start)/(indexes.length+1)).toFixed(1)+'ms');
+}
+assert.ok(recommendations,'No recommendations from the selected snapshot');
+const mixed=S.rank(cold,{search:{}},{who:'alone',activities:['hauling','combat'],fight:'big'});
+assert.ok(mixed.fight_pending && mixed.results.length,'Cold combat should still allow hauling picks');
+assert.ok(mixed.results.every(row=>row.activities.length===1 && row.activities[0]==='hauling'));
+if(!historical) {
+  const budget=5e6;
+  const hauling=S.rank(primary,{search:{},max_auec:budget},{who:'alone',length:'hour',activities:['hauling'],focus:'one_job'});
+  assert.ok(hauling.results.length && hauling.results.every(row=>
+    row.ship.cargo>0 && row.market.auec>0 && row.market.auec<=budget),'Solo hauling should offer ships with cargo under 5m aUEC');
+  console.log('Solo hauling within 5m aUEC:',names(hauling));
+  console.log('Current-patch recommendation smoke passed for',options.data.game_version);
+  process.exit(0);
 }
 for(const index of indexes) {
   for(const [id,jobs] of [['DRAK_Corsair',3],['ORIG_400i',2],['CRUS_Starlifter_C2',1],['AEGS_Vanguard_Harbinger',1]]) {
