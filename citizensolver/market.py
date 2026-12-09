@@ -4,12 +4,14 @@ from datetime import datetime, timezone
 import json
 import math
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
 
 from .catalogue import Catalogue, DEFAULT_DATA, get_json, write_json
 from .combat import BANDS
 
 UEX_API = 'https://api.uexcorp.uk/2.0/'
+REVIEWED_UEX = 'Reviewed UEX ID and exact expected name'
 
 HANGARS = ("Small", "Medium", "Large", "Extra Large")
 # Dock classes smaller than Small also fit a Small hangar. These are source
@@ -53,6 +55,8 @@ def normalize(rows):
 
 def uex_prices(catalogue, vehicles, purchases, rentals):
     """Exact UUIDs or reviewed IDs only; never inherit a base ship's quote."""
+    from .ship_roster import seller_exceptions
+    exceptional_ships, claimed = seller_exceptions()
     by_id = {v['id']: v for v in vehicles}
     if len(by_id) != len(vehicles):
         raise ValueError('Duplicate UEX vehicle IDs; previous cache retained')
@@ -60,7 +64,7 @@ def uex_prices(catalogue, vehicles, purchases, rentals):
     for vehicle in vehicles:
         if vehicle.get('uuid'):
             by_uuid[vehicle['uuid'].casefold()].append(vehicle)
-    claimed = {r['uex_vehicle_id'] for r in catalogue.reviewed_ships.values() if 'uex_vehicle_id' in r}
+    claimed.update(r['uex_vehicle_id'] for r in catalogue.reviewed_ships.values() if 'uex_vehicle_id' in r)
     offers = {'purchase': defaultdict(list), 'rental': defaultdict(list)}
     for mode, rows, field in [('purchase', purchases, 'price_buy'), ('rental', rentals, 'price_rent')]:
         for row in rows:
@@ -81,7 +85,11 @@ def uex_prices(catalogue, vehicles, purchases, rentals):
             vehicle = by_id.get(reviewed['uex_vehicle_id'])
             if vehicle and vehicle.get('name_full') != reviewed['uex_vehicle_name']:
                 vehicle = None
-            basis = 'Reviewed UEX ID and exact expected name'
+            basis = REVIEWED_UEX
+        elif (ship['ClassName'], ship.get('UUID')) in exceptional_ships:
+            # A past explicit exception may be protecting against a misleading UUID.
+            unresolved.append(ship['ClassName'])
+            continue
         else:
             candidates = by_uuid.get((ship.get('UUID') or '').casefold(), [])
             vehicle = candidates[0] if len(candidates) == 1 and candidates[0]['id'] not in claimed else None
@@ -139,9 +147,52 @@ def sync_market(folder=DEFAULT_DATA):
     return result
 
 
-def read_market(folder=DEFAULT_DATA):
+def _without_reviewed_uex(record):
+    row = {key: value for key, value in record.items()
+           if key not in {'uex_identity', 'rental_auec_per_day', 'rental_locations'}}
+    if row.get('price_source') == 'UEX':
+        buy = positive(row.pop('fleetyards_auec', None))
+        locations = row.pop('fleetyards_locations', [])
+        row.update(auec=buy, locations=locations if buy else [], in_game_listing=bool(buy),
+                   price_source='FleetYards' if buy else None)
+    return row
+
+
+def market_for_catalogue(catalogue, market):
+    """Keep dated quotes only for exact identities shared with a cache's source snapshot."""
+    revision = market.get('identity_revision')
+    if not revision or revision == catalogue.manifest['revision']:
+        return market
+    if not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}', revision):
+        return {**market, 'ships': {}}
+    try:
+        previous = json.loads((catalogue.data_folder / revision / 'ships.json').read_bytes())
+    except (OSError, ValueError):
+        return {**market, 'ships': {}}
+    if not isinstance(previous, list):
+        return {**market, 'ships': {}}
+    previous_ids = {ship['ClassName']: ship.get('UUID') for ship in previous
+                    if isinstance(ship, dict) and isinstance(ship.get('ClassName'), str)}
+    records = {}
+    for name, ship in catalogue.ships.items():
+        uuid = ship.get('UUID')
+        key = name.casefold()
+        if not uuid or previous_ids.get(name) != uuid or key not in market['ships']:
+            continue
+        record = market['ships'][key]
+        external = record.get('uex_identity') or {}
+        if external.get('basis') == REVIEWED_UEX:
+            review = catalogue.reviewed_ships.get(name, {})
+            if (external.get('id'), external.get('name')) != (review.get('uex_vehicle_id'), review.get('uex_vehicle_name')):
+                record = _without_reviewed_uex(record)
+        records[key] = record
+    return {**market, 'ships': records}
+
+
+def read_market(folder=DEFAULT_DATA, *, catalogue=None):
     path = Path(folder) / "market.json"
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"ships": {}, "downloaded_at": None}
+    market = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"ships": {}, "downloaded_at": None}
+    return market if catalogue is None else market_for_catalogue(catalogue, market)
 
 
 def landing_market(catalogue, market):

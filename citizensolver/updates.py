@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .catalogue import Catalogue, DEFAULT_DATA, SOURCE, get_json, sync, write_json
 from .engine import MODEL_VERSION
-from .validation import validate_snapshot, version_parts
+from .validation import CONTRACT_VERSION, IDENTITY_REPORT_FIELDS, SnapshotValidationError, validate_snapshot, version_parts
 
 CHECK_SECONDS = 6 * 60 * 60
 CACHE_SECONDS = 24 * 60 * 60
@@ -23,12 +23,17 @@ def read_status(folder=DEFAULT_DATA):
     return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'message':'Update check pending; cached data remains usable.'}
 
 
+def identity_review(report):
+    return {key: report[key] for key in IDENTITY_REPORT_FIELDS if key in report}
+
+
 def check_updates(folder=DEFAULT_DATA, *, force=False):
     folder = Path(folder)
     status = read_status(folder)
-    if not force and status.get('model_version') == MODEL_VERSION and status.get('state') != 'checking' and not stale(status.get('checked_at'), CHECK_SECONDS):
+    if (not force and status.get('model_version') == MODEL_VERSION and status.get('contract_version') == CONTRACT_VERSION
+            and status.get('state') != 'checking' and not stale(status.get('checked_at'), CHECK_SECONDS)):
         return status
-    status = {'checked_at':datetime.now(timezone.utc).isoformat(), 'model_version':MODEL_VERSION,
+    status = {'checked_at':datetime.now(timezone.utc).isoformat(), 'model_version':MODEL_VERSION, 'contract_version':CONTRACT_VERSION,
               'state':'checking', 'message':'Checking public candidates; saved calculations are unchanged.'}
     write_json(folder / 'update-status.json', status)
     try:
@@ -42,27 +47,39 @@ def check_updates(folder=DEFAULT_DATA, *, force=False):
                 status['active_validation_warning'] = str(exc)
         commit = get_json(f'https://api.github.com/repos/{SOURCE}/commits/master')
         revision = commit['sha']
-        version = commit['commit']['message'].splitlines()[0].strip()
-        _, channel, change = version_parts(version)
-        status['candidate'] = {'revision':revision, 'game_version':version, 'channel':channel,
+        version = commit['commit']['message'].partition('\n')[0].strip()
+        status['candidate'] = {'revision':revision, 'game_version':version,
                                'observed_at':commit['commit']['committer']['date']}
+        numbers, channel, change = version_parts(version)
+        status['candidate']['channel'] = channel
         if active is None and channel != 'LIVE':
             status.update(state='held', message=f'Public candidate is {channel}. Fresh installations use the pinned LIVE fallback.')
         elif active:
-            _, old_channel, old_change = version_parts(active.manifest['game_version'])
+            old_version = active.manifest['game_version']
+            old_numbers, old_channel, old_change = version_parts(old_version)
             if channel != old_channel:
                 status.update(state='held', message=f'Public candidate is {channel}; active {old_channel} retained. Channels use separate data folders.')
+            elif revision == active.manifest.get('source_revision') and version != old_version:
+                status.update(state='held', message=f'Active source revision was labeled {old_version}; discovery returned {version}.')
+            elif change == old_change and numbers != old_numbers:
+                status.update(state='held', message=f'Build {change} has conflicting patch labels ({old_version} and {version}).')
             elif change < old_change:
                 status.update(state='current', message=f'Local {active.manifest["game_version"]} is newer than public {version}; retained.')
             elif revision == active.manifest.get('source_revision'):
                 status.update(state='current', message='Latest public revision already active; software validation checked. Gameplay coverage remains limited.')
-            else:
-                active = None  # Candidate needs staging and full contract checks.
-        if active is None and status['state'] == 'checking':
+        if status['state'] == 'checking':
             manifest = sync(folder, revision, version, observed_at=status['candidate']['observed_at'], channel=channel)
             status.update(state='activated', active_validation=manifest['validation'],
+                          identity_review=identity_review(manifest['validation']),
                           message=f'Validated {version} activated. Saved builds retain their original calculations.')
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+            if changed := manifest['validation']['changed_combat_evidence']:
+                status['message'] += f' Review changed combat ownership evidence for {", ".join(changed)}.'
+    except SnapshotValidationError as exc:
+        status.update(state='held', identity_review=identity_review(exc.report),
+                      message=f'Candidate held by validation: {exc}')
+    except (ValueError, KeyError, TypeError) as exc:
+        status.update(state='held', message=f'Candidate held: {exc}')
+    except OSError as exc:
         status.update(state='failed', message=f'Update not activated; last working snapshot retained: {exc}')
     write_json(folder / 'update-status.json', status)
     return status

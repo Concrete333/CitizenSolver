@@ -60,7 +60,10 @@ def turret_mounts(ships, items, read_raw, *, workers=1):
     standard = {row['stdItem']['ClassName'] for row in items if row.get('stdItem')}
     wanted = {}
     for ship in ships:
-        for port, _ in walk_ports(ship['Loadout']):
+        loadout = ship.get('Loadout')
+        if not isinstance(loadout, list):
+            raise ValueError(f'Missing or invalid Loadout for {ship.get("ClassName", "unnamed ship")}')
+        for port, _ in walk_ports(loadout):
             name, uuid = port.get('ClassName'), port.get('UUID')
             if not name or name in standard or not uuid or kind(port) not in {'Turret', 'TurretBase', 'UtilityTurret'}:
                 continue

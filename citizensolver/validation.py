@@ -1,31 +1,87 @@
 """The shared model/data activation contract. Software checks are not game measurements."""
 from collections import Counter
+import hashlib
 import json
 import math
 import re
 from datetime import datetime, timezone
 
-from .catalogue import PATCH_4103_REVISION, PATCH_4103_VERSION
+from .catalogue import PATCH_4103_VERSION, SOURCE, kind
 from .engine import MODEL_VERSION, ModelError, ShipModel, weapon_stats
 from .combat import nonnegative as nonnegative_actual
-from .ship_roster import reviewed_removals
+from .ship_roster import review_changes, reviewed_identity_rows, reviewed_removals
 
-CONTRACT_VERSION = 5
-SUPPORTED_SERIES = {(4, 10)}
+CONTRACT_VERSION = 7
+IDENTITY_REPORT_FIELDS = ('changed_ship_identities', 'added_ship_ids', 'retired_ship_ids')
 IDRIS_P_CONFLICTS = {
     'AEGS_Idris_P': '4b0585b0-b60b-4c52-a744-d812e5e9ad58',
     'AEGS_Idris_P_FW_25': 'e829391e-d1de-408a-ad23-cfa80003f559',
     'AEGS_Idris_P_TSG': '841e3ff7-7e71-4573-82a9-909973ae3c05',
     'AEGS_Idris_P_Collector_Military': 'deb6d97e-38ce-48a2-9e12-d63eb01a0207',
 }
+# The four ownership records from the pinned 4.10.3 export. Keep this separate
+# from the whole-catalogue fingerprint that authorizes positive overrides.
+IDRIS_P_OWNERSHIP_DIGESTS = {
+    'AEGS_Idris_P': 'c6460f819d254f4d694899e1ac881afac92c4f598c0a1b3ff1c6487f1fd8e6ea',
+    'AEGS_Idris_P_FW_25': '8dce53bbf81a52fe8302113a676afa252664627c14cd330b4506167725a3418f',
+    'AEGS_Idris_P_TSG': 'd6d5e5d0d9417ae79250082282974b803f3e210b184e3a41e647546414a3a148',
+    'AEGS_Idris_P_Collector_Military': 'cf19608f96bbde0c5f9bc13da4e8d476937c1ba76b2b7b4b4d3818b099bff2e6',
+}
+TURRET_GROUPS = ('RemoteTurrets', 'MannedTurrets', 'PdcTurrets', 'AutonomousTurrets')
+
+
+def _port_paths(ports, ancestors=()):
+    for port in ports:
+        lineage = (*ancestors, port)
+        yield lineage
+        yield from _port_paths(port.get('Loadout', []), lineage)
+
+
+def ownership_digest(ship):
+    """Fingerprint fitted gun paths, summary controls and their operating stations."""
+    def fields(row, keys):
+        return tuple(row.get(key) for key in keys)
+
+    def ordered(rows):
+        return sorted(rows, key=json.dumps)
+
+    def controls(row):
+        return fields(row, ('HardpointName', 'ClassName', 'UUID', 'Type', 'MountType', 'TurretRole', 'IsPilotSlaveable'))
+
+    fixed = ship.get('Weaponry', {}).get('FixedWeapons', {}).get('Weapons', [])
+    evidence = {
+        'fixed': ordered(controls(row) for row in fixed),
+        'summary': {group: ordered((controls(row), row.get('TurretClassName'), row.get('TurretType'),
+                                    ordered(controls(gun) for gun in row.get('Weapons', [])))
+                                   for row in ship.get(group, [])) for group in TURRET_GROUPS},
+        'loadout': ordered(tuple(controls(port) for port in path) for path in _port_paths(ship['Loadout'])
+                           if kind(path[-1]) == 'WeaponGun' and path[-1].get('ClassName')),
+        'mounts': ordered((controls(mount), ordered(controls(gun) for gun in payload),
+                           ordered(fields(station, ('Kind', 'SeatPortId')) for station in mount.get('OperatingStations', [])))
+                          for mount in ship.get('MountingPositions', []) if
+                          (payload := [row for row in mount.get('Payload', []) if kind(row) == 'WeaponGun'])),
+        'seats': ordered(fields(seat, ('HardpointName', 'ClassName', 'Role', 'SeatType'))
+                         for seat in (ship.get('Seating') or {}).get('Seats', [])),
+        'weapon_crew': ship.get('WeaponCrew'),
+    }
+    return hashlib.sha256(json.dumps(evidence, sort_keys=True).encode('utf-8')).hexdigest()
+
+
+def _reviewed_ownership(catalogue, ship_id):
+    if ship_id not in IDRIS_P_CONFLICTS or catalogue.ships[ship_id].get('UUID') != IDRIS_P_CONFLICTS[ship_id]:
+        return None
+    version = catalogue.manifest['game_version']
+    if version == 'synthetic':
+        return None
+    _, channel, change = version_parts(version)
+    if channel != 'LIVE' or change < version_parts(PATCH_4103_VERSION)[2]:
+        return None
+    return ownership_digest(catalogue.ships[ship_id]) == IDRIS_P_OWNERSHIP_DIGESTS.get(ship_id)
 
 
 def combat_hold(catalogue, ship_id):
-    """The pinned export disagrees with its loadout about these exact gun stations."""
-    if (catalogue.manifest.get('source_revision') == PATCH_4103_REVISION
-            and catalogue.manifest['game_version'] == PATCH_4103_VERSION
-            and ship_id in IDRIS_P_CONFLICTS
-            and catalogue.ships[ship_id].get('UUID') == IDRIS_P_CONFLICTS[ship_id]):
+    """The reviewed export disagrees with its loadout about these exact gun stations."""
+    if _reviewed_ownership(catalogue, ship_id):
         return 'Pilot gun ownership unresolved: export summary lists zero controllable guns, loadout lists eight'
     return None
 
@@ -39,7 +95,7 @@ class SnapshotValidationError(ValueError):
 def exported_guns(ship):
     """Independent aggregate evidence; do not derive expectations with the model walker."""
     weapons = list(ship.get('Weaponry', {}).get('FixedWeapons', {}).get('Weapons', []))
-    for group in ('RemoteTurrets', 'MannedTurrets', 'PdcTurrets', 'AutonomousTurrets'):
+    for group in TURRET_GROUPS:
         for turret in ship.get(group, []):
             if turret.get('IsPilotSlaveable') is True:
                 weapons.extend(turret.get('Weapons', []))
@@ -50,17 +106,12 @@ def export_checks(model, result=None):
     ship = model.ship
     expected_guns = exported_guns(ship)
     actual_guns = Counter(model.stock[p] for p in model.exported_control_ports)
-    def paths(ports, ancestors=()):
-        for port in ports:
-            lineage = (*ancestors, port)
-            yield lineage
-            yield from paths(port.get('Loadout', []), lineage)
-    all_paths = list(paths(ship['Loadout']))
+    all_paths = list(_port_paths(ship['Loadout']))
     fitted_hp = sum(model.catalogue.items[p[-1]['ClassName']]['Shield']['MaxShieldHealth']
                     for p in all_paths if p[-1].get('Type', '').split('.')[0] == 'Shield') if result else 0
     active_hp = sum(model.catalogue.items[p['id']]['Shield']['MaxShieldHealth']
                     for p in result['shield_configuration']['active']) if result else 0
-    expected_ports = sorted(lineage[-1]['PortId'] for lineage in paths(ship['Loadout'])
+    expected_ports = sorted(lineage[-1]['PortId'] for lineage in all_paths
                             if lineage[-1].get('Type', '').split('.')[0] == 'WeaponGun'
                             and all(p.get('IsPilotSlaveable') is not False for p in lineage))
     comparisons = ({'pilot_and_controllable_ports': (expected_ports, sorted(model.exported_control_ports))}
@@ -163,6 +214,8 @@ def coverage(catalogue):
             feasible += result['feasible']
         except ModelError as exc:
             unsupported.append({'ship':ship['id'], 'reason':str(exc)})
+        except (AttributeError, IndexError, KeyError, TypeError) as exc:
+            raise ValueError(f'Incompatible modeled fields for {ship["id"]}: {exc}') from exc
     reviewed = [m for m in mismatches if m['field'] == 'pilot_and_controllable_guns'
                 and m['expected'] == {} and m['actual'] == {'APAR_BallisticGatling_S4': 8}
                 and combat_hold(catalogue, m['ship'])]
@@ -171,6 +224,8 @@ def coverage(catalogue):
             'feasible_stock': feasible, 'supported_ids': supported, 'unsupported': unsupported,
             'components': len(catalogue.items), 'infeasible':infeasible,
             'reference_targets': catalogue.reference_targets, 'unknown_reference_damage': unknown_reference_damage,
+            'changed_combat_evidence': sorted(name for name in IDRIS_P_CONFLICTS.keys() & catalogue.ships.keys()
+                                              if _reviewed_ownership(catalogue, name) is False),
             'shield_hp_source_disagreements': shield_disagreements,
             'export_checks': {'checked_ships':len(supported), 'checked_gun_ships':checked_guns, 'mismatches':mismatches,
                               'counts':dict(Counter(m['field'] for m in mismatches)),
@@ -181,36 +236,50 @@ def coverage(catalogue):
 def validate_snapshot(catalogue, previous=None):
     version = catalogue.manifest['game_version']
     if version != 'synthetic':
-        numbers, channel, _ = version_parts(version)
-        if numbers[:2] not in SUPPORTED_SERIES:
-            raise ValueError('Model/data contract has not been validated for this game series; last working snapshot retained')
+        _, channel, _ = version_parts(version)
     else:
         channel = 'TEST'
+    public_live = channel == 'LIVE' and catalogue.manifest.get('source') == SOURCE
     report = coverage(catalogue)
     report.update(contract_version=CONTRACT_VERSION, model_version=MODEL_VERSION, channel=channel,
                   checked_at=datetime.now(timezone.utc).isoformat(),
                   scope='Fitted shield sum, active shield export total, power, gun and missile inventory, reference damage coverage, exact replay and applicable references. Not gameplay certification.')
+    report.update(review_changes(version, previous.ships if previous else None, catalogue.ships))
+    report['reviewed_ship_count'] = len(catalogue.reviewed_ships)
+    current_reviews = reviewed_identity_rows(version)
+    prior_reviews = previous.reviewed_ships if previous else current_reviews
+    changed = [name for name in report['changed_ship_identities']
+               if any(rows.get(name, {}).get('status') in {'player', 'variant'} for rows in (prior_reviews, current_reviews))]
+    if changed:
+        raise SnapshotValidationError(f'Reviewed ship UUID changed: {", ".join(changed)}', report)
     if not report['ships'] or report['supported_stock'] / report['ships'] < .8:
         raise SnapshotValidationError('Less than 80% of listed stock ships are modelable; last working snapshot retained', report)
     if previous:
         before = coverage(previous)
         lost = set(before['supported_ids']) - set(report['supported_ids'])
-        removals = reviewed_removals(version, catalogue.manifest.get('source_revision'))
+        removals = reviewed_removals(version)
         retired = {name for name in lost & removals.keys() if name not in catalogue.ships
                    and previous.ships[name].get('UUID') == removals[name]['uuid']}
         report['reviewed_removed_ids'] = sorted(retired)
         lost -= retired
         report['lost_supported_ids'] = sorted(lost)
-        report['added_ship_ids'] = sorted(set(catalogue.ships) - set(previous.ships))
         if lost or report['components'] < before['components'] * .95:
-            raise SnapshotValidationError(f'Coverage regression ({len(lost)} previously supported ships or >5% fewer components); last working snapshot retained', report)
+            reason = f'Lost supported ship records: {", ".join(sorted(lost))}' if lost else 'Component coverage fell by more than 5%'
+            raise SnapshotValidationError(reason, report)
     else:
         before = {'reference_targets': {}, 'export_checks': {'unexplained_counts': {}}}
     missing_targets = [band for band, target in report['reference_targets'].items() if not target
-                       and (before['reference_targets'].get(band) or version == PATCH_4103_VERSION
-                            and catalogue.manifest.get('source_revision') == PATCH_4103_REVISION)]
+                       and (before['reference_targets'].get(band) or public_live)]
     if missing_targets:
         raise SnapshotValidationError(f'Reference armor targets missing: {", ".join(missing_targets)}; last working snapshot retained', report)
+    if public_live:
+        from .workbench import has_quantum_drive
+        infeasible = {row['ship'] for row in report['infeasible']}
+        report['reviewed_finder_stock'] = sum(
+            name not in infeasible and catalogue.reviewed_ships.get(name, {}).get('status') in {'player', 'variant'}
+            and has_quantum_drive(catalogue.ships[name]) for name in report['supported_ids'])
+        if not report['reviewed_finder_stock']:
+            raise SnapshotValidationError('No reviewed, feasible Finder stock fits with a quantum drive', report)
     previous_counts = before['export_checks']['unexplained_counts']
     if previous:
         saved = previous.manifest.get('validation', {})
@@ -219,6 +288,13 @@ def validate_snapshot(catalogue, previous=None):
     report['export_checks']['previous_counts'] = previous_counts
     growth = {field: count for field, count in report['export_checks']['unexplained_counts'].items()
               if count > previous_counts.get(field, 0)}
+    changed = set(report['changed_combat_evidence'])
+    conflicting = {row['ship'] for row in report['export_checks']['mismatches']
+                   if row['ship'] in changed and row['field'] in {'pilot_and_controllable_ports', 'pilot_and_controllable_guns'}}
+    if conflicting:
+        raise SnapshotValidationError(
+            f'Combat ownership evidence changed for {", ".join(sorted(conflicting))}; '
+            'control totals still disagree and require review', report)
     if growth:
         raise SnapshotValidationError(f'Export-total mismatches increased: {growth}; last working snapshot retained', report)
     try:

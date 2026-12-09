@@ -7,7 +7,7 @@
   "evidence": {
     "exact_market_identity": "Exact scIdentifier match in locally cached FleetYards models; historical identity only. Live search separately requires a recorded shop or active pledge sale.",
     "export_only": "Export exists but player identity/acquisition is unresolved. Excluded from Find a ship.",
-    "reviewed_export_family": "Explicit exact-ID grouping reviewed against export display identity; acquisition never inherited. stats_differ compares hull dimensions, size, crew, cargo, HP, mass, armor, cross-section, flight, pools and fitted supported component physics/slot sizes.",
+    "reviewed_export_family": "Explicit exact-ID grouping reviewed against export display identity; acquisition never inherited. For the reviewed export, stats_differ compares hull dimensions, size, crew, cargo, HP, mass, armor, cross-section, flight, pools and fitted supported component physics/slot sizes.",
     "outside_review": "plans/review-2026-11-12.md B1; exact named mission/non-player copies",
     "4.10.3_flight_ready": "Exact export identity and FleetYards scIdentifier, marked flight-ready. UEX reviewed IDs use exact names and are not proof of an offer. https://api.fleetyards.net/v1/models",
     "4.10.3_hornet_canards": "Pilot nose mounts. This export newly labels all nine fitted Hornet CanardTurrets non-slaveable remote mounts, including four single-seat F7As. The previous Mk II nose XML placed it in pilot weapon group 2. A same-patch owner report identifies the ball turret as the copilot station handoff. https://www.reddit.com/r/starcitizen/comments/1xxldls/",

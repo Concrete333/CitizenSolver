@@ -13,7 +13,7 @@ from uuid import uuid4
 from .catalogue import Catalogue, DEFAULT_DATA, display_name
 from .engine import ShipModel, MODEL_VERSION
 from .equipment import read_equipment, sync_equipment, offers_for, annotate_equipment
-from .market import read_market, sync_market
+from .market import market_for_catalogue, read_market, sync_market
 from .optimizer import Search, optimize
 from .workbench import search_workbench
 from .comparison import replay, compare_loadouts, change_mounts
@@ -26,7 +26,7 @@ STATIC = Path(__file__).with_name("static")
 
 def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updates=False, preview=False):
     solve_lock, state_lock, maintenance_lock, stock_lock = Lock(), Lock(), Lock(), Lock()
-    state = {"market": market or {"ships": {}, "downloaded_at": None}, "jobs": {},
+    state = {"market": market_for_catalogue(catalogue, market or {"ships": {}, "downloaded_at": None}), "jobs": {},
              "equipment": read_equipment(data_folder), 'catalogue':catalogue, 'updates':read_status(data_folder)}
     stop_maintenance = Event()
     stock_cache = None
@@ -51,27 +51,36 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
 
     def update_data(force=False):
         status = check_updates(data_folder, force=force)
+        if status.get('state') in {'failed', 'held'}:
+            with state_lock:
+                state['updates'] = status
+            return status
         current = Catalogue(data_folder)
+        changed = state['catalogue'].manifest['revision'] != current.manifest['revision']
+        market = read_market(data_folder, catalogue=current) if changed else state['market']
         with state_lock:
             state['updates'] = status
             state['catalogue'] = current
+            state['market'] = market
         return status
 
     def maintain():
         while not stop_maintenance.is_set():
             if maintenance_lock.acquire(blocking=False):
                 try:
-                    update_data()
-                    for key, refresh in [('equipment', sync_equipment), ('market', sync_market)]:
-                        if stale(state[key].get('downloaded_at'), CACHE_SECONDS):
-                            try:
-                                result = refresh(data_folder)
-                                with state_lock:
-                                    state[key] = result
-                            except (OSError, ValueError, KeyError, TypeError) as exc:
-                                with state_lock:
-                                    state['updates']['market_warning'] = f'{key} refresh failed; cached reports retained: {exc}'
-                    prepare()
+                    checked_at = state['updates'].get('checked_at')
+                    status = update_data()
+                    if status.get('state') not in {'failed', 'held'} or status.get('checked_at') == checked_at:
+                        for key, refresh in [('equipment', sync_equipment), ('market', sync_market)]:
+                            if stale(state[key].get('downloaded_at'), CACHE_SECONDS):
+                                try:
+                                    result = refresh(data_folder)
+                                    with state_lock:
+                                        state[key] = result
+                                except (OSError, ValueError, KeyError, TypeError) as exc:
+                                    with state_lock:
+                                        state['updates']['market_warning'] = f'{key} refresh failed; cached reports retained: {exc}'
+                        prepare()
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     with state_lock:
                         state['updates'] = {'state':'failed', 'message':f'Update failed; current session retained: {exc}'}
@@ -89,7 +98,8 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
             if refresh == 'updates':
                 with maintenance_lock:
                     result = update_data(force=True)
-                    prepare(progress)
+                    if result.get('state') not in {'failed', 'held'}:
+                        prepare(progress)
             elif refresh == 'precompute':
                 with maintenance_lock:
                     index = prepare(progress)
@@ -102,10 +112,11 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     prepare(progress)
                 result = {"downloaded_at": result["downloaded_at"], "count": len(result.get("ships", result.get("items", {})))}
             else:
-                current = state['catalogue']
+                with state_lock:
+                    current, market, equipment = state['catalogue'], state['market'], state['equipment']
                 if body.get('revision', current.manifest['revision']) != current.manifest['revision']:
                     raise ValueError('Data changed before the search started; refresh options and search again')
-                result = search_workbench(current, body, progress, market=state["market"], component_market=state["equipment"])
+                result = search_workbench(current, body, progress, market=market, component_market=equipment)
             with state_lock:
                 job.update(status="complete", result=result)
         except Exception as exc:
@@ -175,12 +186,14 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 self.send_body(200, stock_document(), 'application/json; charset=utf-8', 'no-cache')
             elif url.path == '/api/stock-detail':
                 try:
+                    with state_lock:
+                        catalogue, market, equipment = state['catalogue'], state['market'], state['equipment']
                     params = parse_qs(url.query)
                     generation = stock_generation(catalogue)
                     if params.get('generation') != [generation]:
                         raise ValueError('Stock details need the same snapshot and model. Search again to update the shortlist.')
                     ship = catalogue.ship(params.get('ship', [''])[0])
-                    detail = build_ship(catalogue, ship, state['market'], state['equipment'], recipes=())
+                    detail = build_ship(catalogue, ship, market, equipment, recipes=())
                     detail.update(ship=ship['ClassName'], generation=generation)
                     self.reply(200, detail)
                 except (ValueError, KeyError) as exc:

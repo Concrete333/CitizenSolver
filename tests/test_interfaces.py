@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 from threading import Thread
 from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.request import Request, urlopen
@@ -102,3 +103,63 @@ class Interfaces(unittest.TestCase):
             server.shutdown()
             thread.join(timeout=5)
             server.server_close()
+
+    def test_http_rejected_update_retains_market_and_replay(self):
+        root = Path(self.temp.name)
+        market = {'identity_revision': REVISION, 'ships': {'test_ship': {'auec': 500}}}
+        write_json(root / 'market.json', market)
+        prices = (root / 'market.json').read_bytes()
+        active = (root / 'manifest.json').read_bytes()
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(self.catalogue, market, data_folder=root))
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def request(path, body=None):
+            req = Request(f"http://127.0.0.1:{server.server_port}/api/{path}",
+                          data=json.dumps(body).encode() if body is not None else None,
+                          headers={"Content-Type": "application/json"})
+            with urlopen(req, timeout=5) as response:
+                return json.load(response)
+
+        try:
+            build = request('evaluate', {'ship': 'TEST_Ship'})
+            spec = {'ship': 'TEST_Ship', 'revision': REVISION, 'model_version': build['model_version'],
+                    'pips': build['power']['allocation'], 'equipment': build['equipment']}
+            with patch('citizensolver.updates.get_json', side_effect=OSError('offline')), patch(
+                    'citizensolver.server.Thread', side_effect=lambda target, args, daemon:
+                    SimpleNamespace(start=lambda: target(*args))), patch('citizensolver.server.compile_catalogue') as prepare:
+                job = request('updates/refresh', {})
+                status = request('jobs/' + job['id'])
+                prepare.assert_not_called()
+            self.assertEqual(status['status'], 'complete')
+            self.assertEqual(status['result']['state'], 'failed')
+            self.assertIn('offline', status['result']['message'])
+            self.assertEqual(request('options')['market']['ships'], market['ships'])
+            self.assertEqual(request('replay', spec)['metrics'], build['metrics'])
+            self.assertEqual((root / 'manifest.json').read_bytes(), active)
+            self.assertEqual((root / 'market.json').read_bytes(), prices)
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+            server.server_close()
+
+    def test_maintenance_keeps_quotes_on_rejection_then_refreshes_independently(self):
+        status = {'state': 'held', 'checked_at': '2026-12-09T16:00:00Z'}
+        with patch('citizensolver.server.Thread') as thread, patch('citizensolver.server.Event') as event, patch(
+                'citizensolver.server.sync_market', return_value={'ships': {}}) as market, patch(
+                'citizensolver.server.sync_equipment', return_value={'items': {}}) as equipment, patch(
+                'citizensolver.server.compile_catalogue') as prepare:
+            handler(self.catalogue, data_folder=self.temp.name, automatic_updates=True)
+            event.return_value.is_set.side_effect = [False, False, True]
+
+            def check(*args, **kwargs):
+                market.assert_not_called()
+                equipment.assert_not_called()
+                prepare.assert_not_called()
+                return status
+
+            with patch('citizensolver.server.check_updates', side_effect=check):
+                thread.call_args.kwargs['target']()
+            market.assert_called_once()
+            equipment.assert_called_once()
+            prepare.assert_called_once()

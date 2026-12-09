@@ -26,7 +26,7 @@ HISTORICAL_EQUIPMENT = '2026-11-20T21:28:16.449282+00:00'
 
 def verify(folder, root, *, historical, browser):
     c = Catalogue(folder)
-    equipment, market = read_equipment(folder), read_market(folder)
+    equipment, market = read_equipment(folder), read_market(folder, catalogue=c)
     if historical:
         assert c.manifest['revision'] == HISTORICAL_REVISION, 'Use the recorded historical game snapshot'
         assert MODEL_VERSION == 'scm-estimate-10', 'Historical replay requires calculation model scm-estimate-10'
