@@ -11,9 +11,13 @@ On the combined checkout, solo hauling under 5 million aUEC returned the RAFT, C
 
 The 4.10.3 target picker contained 252 selectable ships. Of those, 240 could be modeled and 12 returned a specific reason for unavailable inputs. The browser verified the two-gunner limit, preserved the outgoing timeline, and reopened archived builds. The full static bank and the installed game hotfix remain outside this acceptance.
 
-### Follow-up after the named-target test
+### Release work in progress
 
-- Before enabling unattended patch updates, carry forward verified class and UUID identities across later source revisions, report changed records, and check that fresh installs and upgrades retain a usable shortlist. Reusing the reviewed export with a different source SHA gave zero reviewed identities. Define and test the acceptance checks for a new LIVE series. The current gate allows only 4.10.
+- **CS1 — Patch continuity.** An otherwise identical export under a new source SHA currently drops the reviewed roster from 282 to zero. Verify a usable Finder after a fresh install and an upgrade, carry forward stable identities, and give a specific reason when a candidate needs review. Exercise a later LIVE series, channel separation and rollback.
+- **CS2 — Static release candidate.** Build the full 4.10.3 bank with corrected ammunition, serve its static export locally, and compare hauling and combat shortlists and an exact saved fit across the live, prepared and static paths. Keep the bank and preview available for integration review. Both assignments start at `60c5c32`.
+
+### Remaining follow-up
+
 - Resolve turret ownership for 159 reclassified gun paths across 59 inherited ship records, or expose the uncertainty wherever an affected solo or crew result is shown. Four Idris-P variants already have combat holds. The Liberator still needs lower-turret confirmation. The [migration review](../verification/patch-migration-2026-12-09.md) records the scope.
 - Group the changed parts in a saved or recommended fit by station. Show the lowest recorded total, the fewest-stop alternative and the dated quotes behind both. For hauling, show the credits left to buy cargo.
 - Check Sabre/Titan and Scorpius crew predictions against same-build gameplay observations. Record the fit, range, starting defenses and observable events. Keep contract duration and firing time separate.
