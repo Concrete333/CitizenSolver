@@ -14,6 +14,7 @@ from uuid import uuid4
 from .catalogue import Catalogue, DEFAULT_DATA, display_name
 from .engine import ShipModel, MODEL_VERSION
 from .equipment import read_equipment, sync_equipment, offers_for, annotate_equipment
+from .gun_ownership import mark_build
 from .market import market_for_catalogue, read_market, sync_market
 from .optimizer import Search, optimize
 from .workbench import search_workbench
@@ -162,6 +163,10 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 if body.get('revision', current.manifest['revision']) != current.manifest['revision']:
                     raise ValueError('Data changed before the search started; refresh options and search again')
                 result = search_workbench(current, body, progress, market=market, component_market=equipment)
+                for build in result['results']:
+                    mark_build(current, build)
+                if result.get('baseline'):
+                    mark_build(current, result['baseline'])
             with state_lock:
                 job.update(status="complete", result=result)
         except Exception as exc:
@@ -305,7 +310,8 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     return
                 if self.path in {'/api/recalculate', '/api/replay', '/api/compare'}:
                     result = (compare_loadouts(catalogue, body, equipment=state['equipment']) if self.path == '/api/compare'
-                              else replay(catalogue, body, recalculate=self.path == '/api/recalculate'))
+                              else replay(catalogue, body, recalculate=self.path == '/api/recalculate',
+                                          equipment_market=state['equipment']))
                     if self.path != '/api/compare':
                         if body.get('combat'):
                             from .fight_loadouts import score_build
@@ -348,6 +354,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     if body.get('combat'):
                         result['combat_outcome'] = evaluate_fit(catalogue, result, conditions, ctx)
                     annotate_equipment(result, catalogue, state["equipment"])
+                    mark_build(catalogue, result)
                 else:
                     request = Search(**body.get("search", {}))
                     if not solve_lock.acquire(blocking=False):
@@ -355,6 +362,10 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                         return
                     try:
                         result = optimize(catalogue, ship, request, state["equipment"])
+                        for build in result['results']:
+                            mark_build(catalogue, build)
+                        if result.get('baseline'):
+                            mark_build(catalogue, result['baseline'])
                     finally:
                         solve_lock.release()
                 self.reply(200, result)

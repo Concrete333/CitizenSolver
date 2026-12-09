@@ -118,6 +118,8 @@ For an exact ship from the active catalogue, send `stock_target` with its ship I
 
 `POST /api/recalculate` accepts one exact spec and explicitly permits an old revision/model. It checks the complete current topology, exact component compatibility, power and cooling. It never substitutes changed stock or incompatible equipment. The browser saves the response as a new copy, with its original parent/version and numerical/equipment differences; the original stays readable. Ordinary evaluation and search still reject mismatched versions when supplied.
 
+Exact replay and comparison require the saved `gun_ownership` fingerprint for each ship with a gun-ownership review. Current options provide the fingerprint per ship. When it differs from the saved value, recalculation uses current controls and the saved crew to assign active guns. The copied fit still has to support the saved equipment, mounts and power.
+
 `/api/compare` and `/api/recalculate` allow up to 1 MiB for multiple large equipment maps; other endpoints retain the 64 KiB bound. The UI stores no private game/resale credentials. `GET /api/options` additionally reports current model version, update status and software/reference coverage. Failed candidates do not replace the active catalogue.
 
 ## Verified mount changes and share links

@@ -2,6 +2,8 @@
 const BuildLibrary = (() => {
   const key = 'citizensolver-builds-v1';
   const clone = value => JSON.parse(JSON.stringify(value));
+  const validGunOwnership=value=>value==null || (typeof value==='string' && /^[0-9a-f]+$/i.test(value));
+  const ownershipMatches=(saved,expected)=>(saved ?? null)===(expected ?? null);
   function validate(entry) {
     const b = entry?.result;
     if (entry?.schema !== 1 || typeof entry.id !== 'string' || typeof entry.name !== 'string' ||
@@ -10,6 +12,7 @@ const BuildLibrary = (() => {
       throw new Error('This is not a complete CitizenSolver saved build (schema 1).');
     const numeric=value=>typeof value==='number' && Number.isFinite(value);
     if (!Object.values(b.metrics).every(v=>v===null || numeric(v)) ||
+        !validGunOwnership(b.gun_ownership) ||
         !Object.values(b.equipment).every(v=>typeof v==='string') ||
         !Object.values(b.power.allocation).every(v=>Number.isInteger(v) && v>=0) ||
         !numeric(entry.scenario.duration) || entry.scenario.duration<1 || entry.scenario.duration>3600 ||
@@ -44,17 +47,22 @@ const BuildLibrary = (() => {
   function remove(storage, id) {
     storage.setItem(key, JSON.stringify(read(storage).filter(entry=>entry.id!==id)));
   }
-  function current(entry, data, model) {return entry.result.data.revision === data.revision && entry.result.model_version === model;}
+  function compatibility(result, data, model, gunOwnership) {
+    if (result.data.revision!==data.revision || result.model_version!==model) return 'older_data';
+    return ownershipMatches(result.gun_ownership,gunOwnership) ? null : 'gun_ownership';
+  }
+  function current(entry, data, model, gunOwnership) {return compatibility(entry.result,data,model,gunOwnership)===null;}
   function spec(entry) {
     const b = entry.result;
     if(!b.scenario?.duration_seconds) throw Error('This saved result is missing its original firing duration. You can still view and export it.');
     return {...(entry.request.combat?{combat:entry.request.combat}:{}),...(b.fight_ports?{fight_ports:b.fight_ports}:{}),ship:b.ship.id, equipment:b.equipment, pips:b.power.allocation, duration:b.scenario.duration_seconds,
-      profile:b.scenario.power_profile, revision:b.data.revision, model_version:b.model_version, mounts:b.mounts || {}};
+      profile:b.scenario.power_profile, revision:b.data.revision, model_version:b.model_version, mounts:b.mounts || {},
+      ...(b.gun_ownership===undefined ? {} : {gun_ownership:b.gun_ownership})};
   }
   function fitIdentity(build, scenario = {}) {
     const ordered=value=>Object.entries(value || {}).sort(([a],[b])=>a.localeCompare(b));
     const duration=build.scenario?.duration_seconds;
-    return JSON.stringify([build.ship.id,build.data?.revision,build.model_version,build.equipment?null:build.kind || build.id,
+    return JSON.stringify([build.ship.id,build.data?.revision,build.model_version,build.gun_ownership ?? null,build.equipment?null:build.kind || build.id,
       ordered(build.equipment),build.fight_ports || null,ordered(build.mounts),ordered(build.power?.allocation),
       duration,scenario.duration ?? duration,scenario.hit_fraction ?? 1, ordered(scenario.combat || build.combat_outcome)]);
   }
@@ -64,7 +72,7 @@ const BuildLibrary = (() => {
     const string = v => typeof v === 'string' && v.length > 0;
     const s = value?.build, scenario = value?.scenario;
     if (value?.schema !== 1 || !string(value.name) || value.name.length > 120 ||
-        !s || ![s.ship,s.revision,s.model_version].every(string) ||
+        !s || ![s.ship,s.revision,s.model_version].every(string) || !validGunOwnership(s.gun_ownership) ||
         !map(s.equipment,string) || !map(s.pips,v=>Number.isInteger(v) && v>=0) ||
         (s.fight_ports!=null && !(Array.isArray(s.fight_ports) && s.fight_ports.every(string))) || !map(s.mounts || {},v=>v==='fixed') || !map(value.locks,string) ||
         !map(value.request,()=>true) || !map(value.request.search,()=>true) ||
@@ -117,6 +125,6 @@ const BuildLibrary = (() => {
     }
     return changes;
   }
-  return {create, read, save, rename, remove, duplicate, validate, current, spec, fitIdentity, differences, clone, shareLink, readShare};
+  return {create, read, save, rename, remove, duplicate, validate, current, compatibility, ownershipMatches, spec, fitIdentity, differences, clone, shareLink, readShare};
 })();
 if (typeof module !== 'undefined') module.exports = BuildLibrary;

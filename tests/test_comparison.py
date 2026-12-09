@@ -1,10 +1,12 @@
 import copy
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from citizensolver.comparison import compare_loadouts, replay
 from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.equipment import annotate_equipment
+from citizensolver.precompute import options_payload
 from citizensolver.workbench import search_workbench, shortlist
 from tests.helpers import market_fixture, fixture, gun
 
@@ -126,6 +128,40 @@ class SavedComparison(unittest.TestCase):
         self.assertIsNone(close['saved']['target_seconds'])
         self.assertIn('Ammunition runs out for cannon', close['saved']['reason'])
         self.assertEqual(report['results'][0]['timeline'][-1]['ammunition_remaining']['p0'], 0)
+
+    def test_reviewed_ownership_requires_a_copy_and_reassigns_old_explicit_stations(self):
+        target = self.named_target()
+        extra = copy.deepcopy(self.ship['Loadout'][0])
+        extra.update(PortId='turret', HardpointName='fixture-turret', IsPilotSlaveable=False)
+        self.ship['Loadout'].append(extra)
+        legacy = self.spec(ShipModel(self.catalogue, self.ship, fight_ports=['p0']).evaluate({'turret':'cannon'}))
+        legacy.update(fight_ports=['p0'], combat={'opponent':'players','people':1})
+        original = copy.deepcopy(legacy)
+        unaffected = self.spec(ShipModel(self.catalogue, target).evaluate())
+        resolved = {'TEST_Ship': {'fixture-turret': {'operator': 'pilot', 'label': 'Turret'}}}
+
+        with patch.object(self.catalogue, 'gun_ownership', resolved):
+            with self.assertRaisesRegex(ValueError, 'Gun controls changed'):
+                replay(self.catalogue, legacy)
+            body = {'builds':[legacy], 'stock_target':target['ClassName']}
+            with self.assertRaisesRegex(ValueError, 'Gun controls changed'):
+                compare_loadouts(self.catalogue, body)
+            current = replay(self.catalogue, legacy, recalculate=True)
+            self.assertEqual(legacy, original)
+            self.assertEqual(current['equipment'], original['equipment'])
+            self.assertEqual(current['power']['allocation'], original['pips'])
+            self.assertEqual({g['port']:g['id'] for g in current['weapons']}, {'p0':'laser','turret':'cannon'})
+            self.assertNotIn('fight_ports', current)
+            options = options_payload(self.catalogue, market_fixture(self.catalogue), {}, None)
+            ownership = {s['id']:s.get('gun_ownership') for s in options['ships']}
+            self.assertEqual(current['gun_ownership'], ownership['TEST_Ship'])
+            self.assertIsNotNone(ownership['TEST_Ship'])
+            self.assertIsNone(ownership[target['ClassName']])
+            self.assertNotIn('gun_ownership', replay(self.catalogue, unaffected))
+            updated = {**self.spec(current), 'gun_ownership':current['gun_ownership']}
+            report = compare_loadouts(self.catalogue, {**body, 'builds':[updated]})
+            self.assertEqual(report['named_matchup']['results'][0]['status'], 'modeled')
+            self.assertEqual(len(report['named_matchup']['results'][0]['saved_guns']), 2)
 
     def test_changed_component_quantities_and_unknown_total(self):
         model=ShipModel(self.catalogue,self.ship)

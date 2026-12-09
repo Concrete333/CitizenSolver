@@ -1,9 +1,10 @@
 """Replay exact fits, project outgoing damage, and compare named matchups."""
 import math
 from .engine import MODEL_VERSION, ModelError, ShipModel, _finite_damage
+from .gun_ownership import ship_key
 
 
-def replay(catalogue, spec, *, recalculate=False, duration=None):
+def replay(catalogue, spec, *, recalculate=False, duration=None, equipment_market=None):
     if not recalculate and (spec.get('revision') != catalogue.manifest['revision'] or spec.get('model_version') != MODEL_VERSION):
         raise ValueError('Saved version differs. Retain the original and explicitly recalculate a copy first.')
     if not isinstance(spec.get('pips'), dict):
@@ -11,15 +12,30 @@ def replay(catalogue, spec, *, recalculate=False, duration=None):
     ship = catalogue.ships.get(spec['ship'])
     if ship is None:
         raise ValueError('Unknown exact ship identity in saved build')
-    model = ShipModel(catalogue, ship, spec.get("mounts", {}), fight_ports=spec.get("fight_ports"))
+    ownership = ship_key(catalogue, spec['ship'])
+    changed = spec.get('gun_ownership') != ownership
+    if changed and not recalculate:
+        raise ValueError('Gun controls changed for this saved build. Keep the original and update a copy before replaying it.')
+    saved_ports = spec.get('fight_ports')
+    model = ShipModel(catalogue, ship, spec.get('mounts', {}), fight_ports=None if changed else saved_ports)
     equipment = spec.get('equipment')
     if not isinstance(equipment, dict) or set(equipment) != set(model.stock):
         raise ValueError('Exact equipment topology differs or is missing. A new manual build is required; original retained.')
     swaps = {p: name for p, name in equipment.items() if name != model.stock[p]}
+    if changed and (saved_ports is not None or spec.get('combat')):
+        from . import fight
+        from .fight_loadouts import fighting_stations, scenario
+
+        conditions = scenario(spec.get('combat') or {'opponent':'players'})
+        measure = fight.Measure(*fight.read(catalogue, equipment_market or {}, fight.load_facts(), catalogue.data_folder,
+                                           ships_to_read={spec['ship']: model.ship}))
+        model = fighting_stations(model, measure, conditions['gunners'], swaps)
     result = model.evaluate(swaps, pips=spec['pips'], profile=spec.get('profile', 'damage'),
                             duration=duration if duration is not None else spec.get('duration', 120))
     if not result['feasible']:
         raise ModelError('; '.join(result['violations']))
+    if ownership is not None:
+        result['gun_ownership'] = ownership
     return result
 
 

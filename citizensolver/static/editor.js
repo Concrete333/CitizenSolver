@@ -27,7 +27,7 @@ const plainViolation = text => VIOLATIONS.find(([pattern])=>pattern.test(text))?
 async function chooseFit(build, request, entry = null) {
   setBusy(true);
   try {
-    const current = build.data.revision === options.data.revision && build.model_version === options.model_version;
+    const current = buildCompatibility(build)===null;
     const hasLoadout=Array.isArray(build.loadout) && build.power.bounds && Number.isFinite(build.scenario?.duration_seconds);
     const components = hasLoadout && current && options.local_api!==false ? await api('/api/components?ship='+
       encodeURIComponent(build.ship.id)+'&mounts='+encodeURIComponent(JSON.stringify(build.mounts || {}))+'&fight_ports='+encodeURIComponent(JSON.stringify(build.fight_ports || null))) : {ports:[], revision:build.data.revision};
@@ -57,25 +57,28 @@ async function chooseFit(build, request, entry = null) {
 }
 function renderChosen(editorOpen = false) {
   const b = chosenBuild, shop = chosenRequest.search.equipment_mode !== 'best';
-  const current = b.data.revision === options.data.revision && b.model_version === options.model_version;
-  const editable = current && options.local_api!==false && componentOptions.ports.length>0;
+  const compatibility=buildCompatibility(b);
+  const editable = !compatibility && options.local_api!==false && componentOptions.ports.length>0;
+  const archiveNotice=compatibility==='gun_ownership'
+    ? 'Gun controls changed for this ship. This build shows its saved figures. To change it, open Saved builds and press Update to new game data.'
+    : 'This build uses older game data. To change it, open Saved builds and press Update to new game data.';
   const miner=options.activities.mining?.roles.includes(b.ship.role);
   const roleFacts=options.ships.find(ship=>ship.id===b.ship.id)?.role_facts || [];
-  const rows = componentOptions.ports.map((port,index) => {
+  const rows = (editable ? componentOptions.ports : []).map((port,index) => {
     const fitted = b.loadout.find(i=>i.port===port.port);
     const portName = ShipUI.portLabel(fitted) || fitted.port;
     const choices = port.choices.map(c=>`<option value="${escapeHTML(c.id)}" ${c.id===fitted.id?'selected':''} ${shop && c.id!==port.stock && !c.offers.length?'disabled':''}>${escapeHTML(c.name)}${c.id===port.stock?' · comes with the ship':c.offers.length?' · sold in game':''}</option>`).join('');
     return `<div class="editor-port" role="group" aria-labelledby="port-${index}"><div><label id="port-${index}" for="component-${index}">${escapeHTML(portName)}</label><small>${escapeHTML(ShipUI.partKind(fitted.type,fitted.size))}</small></div><select id="component-${index}" data-component="${index}">${choices}</select><label class="check"><input type="checkbox" data-lock="${index}" ${lockedPorts.has(port.port)?'checked':''} aria-label="Keep ${escapeHTML(portName)}">Keep</label></div>`;
   }).join('');
   $('selected-fit').innerHTML = `<div class="fit-top"><div><p class="eyebrow">YOUR BUILD</p><h3>${escapeHTML(b.ship.name)}</h3></div></div>
-    <div class="save-controls"><label for="build-name">Build name</label><input id="build-name" maxlength="120" value="${escapeHTML(chosenName || b.ship.name + ' build')}"><div class="editor-actions"><button class="quiet" type="button" data-editor-action="save">Save</button><button class="quiet" type="button" data-editor-action="export">Download</button><button class="quiet" type="button" data-editor-action="share">Share link</button><button class="quiet" type="button" data-editor-action="compare">Compare</button><button class="quiet" type="button" data-editor-action="undo" ${buildHistory.length?'':'disabled'} ${editable?'':'hidden'}>Undo</button>${editable?'<button class="quiet" type="button" data-editor-action="reset">Back to how it opened</button>':''}${options.local_api===false?'<button class="quiet" type="button" data-editor-action="continue-local">Open on my computer</button>':''}</div><div id="build-share" hidden></div><p id="save-status" tabindex="-1" class="status" role="status"></p>${current?'': '<p class="status dirty">This build uses older game data. To change it, open Saved builds and press Update to new game data.</p>'}</div>
+    <div class="save-controls"><label for="build-name">Build name</label><input id="build-name" maxlength="120" value="${escapeHTML(chosenName || b.ship.name + ' build')}"><div class="editor-actions"><button class="quiet" type="button" data-editor-action="save">Save</button><button class="quiet" type="button" data-editor-action="export">Download</button><button class="quiet" type="button" data-editor-action="share">Share link</button><button class="quiet" type="button" data-editor-action="compare">Compare</button><button class="quiet" type="button" data-editor-action="undo" ${buildHistory.length?'':'disabled'} ${editable?'':'hidden'}>Undo</button>${editable?'<button class="quiet" type="button" data-editor-action="reset">Back to how it opened</button>':''}${options.local_api===false?'<button class="quiet" type="button" data-editor-action="continue-local">Open on my computer</button>':''}</div><div id="build-share" hidden></div><p id="save-status" tabindex="-1" class="status" role="status"></p>${compatibility?`<p class="status dirty">${archiveNotice}</p>`:''}</div>
     ${options.local_api===false?'<p class="hint">To change parts, open CitizenSolver on your computer.</p>':''}${insightHTML(b)}${referenceDamageHTML(b)}${missileHTML(b.missiles)}${weaponReachHTML(b.weapons, chosenRequest.search.min_range)}${fittedSystemsHTML(b)}
     <details class="fit-details"><summary>Parts to buy</summary>${shoppingHTML(b)}</details>
     <details class="fit-details equipment-editor" ${editorOpen?'open':''} ${editable?'':'hidden'}><summary>Change parts</summary>
     ${miner?`<p>Mining parts stay as they are here.${roleFacts.length?' It comes with '+escapeHTML(roleFacts.join(', '))+'.':''}</p>`:''}
     <p>Tick Keep on a part to hold on to it when you look for the best parts.</p>
     <div class="editor-ports">${rows}</div><button class="quiet" type="button" data-editor-action="preferences">Change what to improve</button><label for="edit-profile">Power goes to</label><select id="edit-profile"><option value="damage">Guns</option><option value="balanced">A bit of everything</option><option value="stealth">Staying hidden</option></select><label class="check"><input id="exact-pips" type="checkbox">Set power by hand</label><div class="pip-editor">${Object.entries(b.power.bounds || {}).map(([port, bounds],i)=>`<label for="pip-${i}">${escapeHTML(b.loadout?.find(r=>r.port===port)?.name || (port==='weapons'?'Guns':port))}<input id="pip-${i}" data-pip="${escapeHTML(port)}" type="number" min="${Number(bounds[0])}" max="${Number(bounds[1])}" step="1" value="${Number(b.power.allocation[port])}"><small>${Number(bounds[0])} to ${Number(bounds[1])}</small></label>`).join('')}</div><div class="editor-actions"><button type="button" class="quiet" data-editor-action="apply">Use these parts</button><button type="button" class="quiet" data-editor-action="optimize">Find the best for the rest</button></div><p id="editor-status" class="status" role="status">Pick parts, then press Use these parts.</p></details>
-    <details class="fit-details" open ${options.local_api===false?'hidden':''}><summary>Fight test</summary><p>Saved builds use these when you compare them.</p><label for="scenario-duration">Fight length (seconds)</label><input id="scenario-duration" type="number" min="1" max="3600" value="${chosenScenario.duration}"><label for="scenario-hit">Share of shots that hit (0 to 1)</label><input id="scenario-hit" type="number" min="0" max="1" step="any" value="${chosenScenario.hit_fraction}"></details>`;
+    <details class="fit-details" open ${options.local_api===false || compatibility==='gun_ownership'?'hidden':''}><summary>Fight test</summary><p>Saved builds use these when you compare them.</p><label for="scenario-duration">Fight length (seconds)</label><input id="scenario-duration" type="number" min="1" max="3600" value="${chosenScenario.duration}"><label for="scenario-hit">Share of shots that hit (0 to 1)</label><input id="scenario-hit" type="number" min="0" max="1" step="any" value="${chosenScenario.hit_fraction}"></details>`;
   $('edit-profile').value = b.scenario?.power_profile || 'damage';
   $('selected-fit').hidden = false;
 }
@@ -119,6 +122,7 @@ $('selected-fit').addEventListener('click', async event => {
     } catch(error) {$('save-status').textContent=error.message;}
     return;
   }
+  if (buildCompatibility(chosenBuild)) {renderChosen(); return;}
   if (action === 'undo' || action === 'reset') {
     if (action === 'reset') {buildHistory.push(editState()); restoreEdit(BuildLibrary.clone(openedBuild));}
     else if (buildHistory.length) restoreEdit(buildHistory.pop());

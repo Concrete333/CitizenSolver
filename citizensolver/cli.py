@@ -9,6 +9,7 @@ import sys
 from .catalogue import Catalogue, DEFAULT_DATA, DEFAULT_REVISION, display_name, sync, write_json
 from .engine import ShipModel, MODEL_VERSION
 from .comparison import replay
+from .gun_ownership import mark_build
 from .optimizer import GOALS, Search, compare, optimize
 
 
@@ -184,13 +185,18 @@ def main(argv=None):
             if saved:
                 result = replay(catalogue, {"ship": ship['ClassName'], "equipment": saved['equipment'],
                     "mounts": saved.get('mounts', {}), "pips": saved['power']['allocation'],
+                    "fight_ports": saved.get('fight_ports'), "gun_ownership": saved.get('gun_ownership'),
                     "duration": saved['scenario']['duration_seconds'], "profile": saved['scenario']['power_profile'],
                     "revision": saved['data']['revision'], "model_version": saved['model_version']})
             else:
-                result = ShipModel(catalogue, ship).evaluate(profile=args.profile, duration=args.duration)
+                result = mark_build(catalogue, ShipModel(catalogue, ship).evaluate(profile=args.profile, duration=args.duration))
         else:
             request = Search(**{k: getattr(args, k) for k in Search.__dataclass_fields__ if hasattr(args, k)})
             result = optimize(catalogue, catalogue.ship(args.ship), request) if args.command == "optimize" else compare(catalogue, args.role, request, args.ships)
+            for build in result['results']:
+                mark_build(catalogue, build)
+            if result.get('baseline'):
+                mark_build(catalogue, result['baseline'])
         if args.out:
             write_json(args.out, result)
         if args.json:

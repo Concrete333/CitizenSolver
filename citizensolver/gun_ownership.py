@@ -129,8 +129,25 @@ def review_hold(catalogue, ship_id):
     return '. '.join(reasons) or None
 
 
+def _decisions(mounts):
+    return {name: (m['operator'], m.get('seat'), m.get('handoff_seat'), m['label'],
+                   *(['changed'] if m.get('changed') else [])) for name, m in mounts.items()}
+
+
+def ship_key(catalogue, ship_id):
+    if mounts := reviewed_mounts(catalogue, ship_id):
+        return digest(_decisions(mounts))
+    return None
+
+
+def mark_build(catalogue, result):
+    """Record the ownership used by a newly evaluated build."""
+    if ownership := ship_key(catalogue, result['ship']['id']):
+        result['gun_ownership'] = ownership
+    return result
+
+
 def review_key(catalogue):
-    decisions = {ship_id: {name: (m['operator'], m.get('seat'), m.get('handoff_seat'), m['label'],
-                                 *(['changed'] if m.get('changed') else [])) for name, m in mounts.items()}
+    decisions = {ship_id: _decisions(mounts)
                  for ship_id, mounts in getattr(catalogue, 'gun_ownership', {}).items()}
     return digest(decisions) if decisions else None

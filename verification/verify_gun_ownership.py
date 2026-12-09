@@ -188,6 +188,7 @@ def verify(seed, historical_folder, root, delta):
         try:
             options = request('/api/options')
             assert not options['precomputed']['ready'] and options['fight_key'] is None
+            ownership = {ship['id']:ship.get('gun_ownership') for ship in options['ships']}
             stock = request('/stock.json')
             data = dict(stock=stock, market=options['market'], generation=stock_generation(current),
                         f8c=F8C, freelancer=FREELANCER, hermes=HERMES)
@@ -205,7 +206,8 @@ def verify(seed, historical_folder, root, delta):
                 model = fighting_stations(ShipModel(current, current.ships[name]), measure, people-1, {})
                 fit = model.evaluate()
                 recorded = spec(fit, current.manifest)
-                recorded.update(combat={'people':people}, **({'fight_ports':fit['fight_ports']} if 'fight_ports' in fit else {}))
+                recorded.update(gun_ownership=ownership[name], combat={'people':people},
+                                **({'fight_ports':fit['fight_ports']} if 'fight_ports' in fit else {}))
                 outcome = request('/api/compare', {'builds':[recorded], 'stock_target':TITAN,
                                                     'ranges_m':[500,1000]})['named_matchup']['results'][0]
                 assert outcome['status'] == 'modeled', (case, outcome)
@@ -228,6 +230,7 @@ def verify(seed, historical_folder, root, delta):
                 assert result['status'] == 'missing_inputs' and combat_hold(current, name) in result['reason']
                 named_holds[name] = result['reason']
             hermes = spec(ShipModel(current, current.ships[HERMES]).evaluate(), current.manifest)
+            hermes['gun_ownership'] = ownership[HERMES]
             response = request('/api/compare', {'builds':[hermes], 'stock_target':TITAN})
             result = response['named_matchup']['results'][0]
             assert result['status'] == 'missing_inputs' and result['reason'] == finder['hermes_hold']
