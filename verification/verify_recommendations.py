@@ -8,8 +8,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from citizensolver import fight
-from citizensolver.precompute import digest, identity
+from citizensolver.precompute import identity
 from citizensolver.catalogue import Catalogue, DEFAULT_DATA
 from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.equipment import annotate_equipment, read_equipment
@@ -37,10 +36,7 @@ def verify(folder, root, *, historical, browser):
     source = folder / 'precomputed' / generation
     bank_path = source / 'index.json'
     bank = json.loads(bank_path.read_bytes()) if bank_path.is_file() else None
-    fights = read_fight(folder, c)
-    stale_fights = fights is not None and fights['key'] != digest(fight.inputs(c, equipment))
-    if stale_fights:
-        fights = None
+    fights = read_fight(folder, c, equipment)
     if historical:
         assert bank and len(bank['ships']) == 281, f'Historical build bank required at {bank_path}'
         assert fights, 'Historical replay requires its saved fight measure'
@@ -51,7 +47,7 @@ def verify(folder, root, *, historical, browser):
     compact_write(root / 'cold.json', stock_index(c, market))
     if fights:
         compact_write(root / 'measured-cold.json', stock_index(c, market, fights=fights))
-    if bank and not stale_fights:
+    if bank:
         assert (bank['generation'], bank['data']['revision'], bank['model_version']) == (
             generation, c.manifest['revision'], MODEL_VERSION)
         print('Prepared bank:', generation, flush=True)
@@ -68,9 +64,8 @@ def verify(folder, root, *, historical, browser):
         if historical:
             verify_historical_fits(c, equipment, market, bank, exported_bank, root)
     else:
-        reason = 'saved fight data uses older component listings' if stale_fights else f'bank pending ({generation})'
-        print(f'Prepared and static export comparisons skipped: {reason}', flush=True)
-        compact_write(root / 'options.json', options_payload(c, market, equipment, None))
+        print(f'Prepared and static export comparisons skipped: bank pending ({generation})', flush=True)
+        compact_write(root / 'options.json', options_payload(c, market, equipment, None, fights=fights))
     subprocess.run(['node', str(Path(__file__).with_name('replay_recommendations.js')), str(root),
                     'historical' if historical else 'current'], check=True)
     if browser:

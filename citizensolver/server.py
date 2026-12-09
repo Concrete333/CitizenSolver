@@ -31,10 +31,12 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
     stop_maintenance = Event()
     stock_cache = None
 
-    def stock_document(current, market):
+    def stock_document():
         nonlocal stock_cache
         with stock_lock:
-            fights = read_fight(data_folder, current)
+            with state_lock:
+                current, market, equipment = state['catalogue'], state['market'], state['equipment']
+            fights = read_fight(data_folder, current, equipment)
             if stock_cache is None or stock_cache[0]!=current.manifest['revision'] or stock_cache[1] is not market or stock_cache[3] is not fights:
                 value = stock_index(current, market, fights=fights)
                 body = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
@@ -165,11 +167,12 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 self.reply(200, catalogue.list_ships(parse_qs(url.query).get("role", [None])[0]))
             elif url.path in {"/api/options", "/options.json"}:
                 with state_lock:
+                    catalogue = state['catalogue']
                     self.reply(200, options_payload(catalogue, state['market'], state['equipment'],
                         descriptor(catalogue, state['market'], state['equipment'], data_folder),
-                        updates=state['updates'], preview=preview))
+                        fights=read_fight(data_folder, catalogue, state['equipment']), updates=state['updates'], preview=preview))
             elif url.path == '/stock.json':
-                self.send_body(200, stock_document(catalogue, state['market']), 'application/json; charset=utf-8', 'no-cache')
+                self.send_body(200, stock_document(), 'application/json; charset=utf-8', 'no-cache')
             elif url.path == '/api/stock-detail':
                 try:
                     params = parse_qs(url.query)

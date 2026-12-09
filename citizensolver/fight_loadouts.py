@@ -25,7 +25,7 @@ def scenario(value):
 def context(catalogue, equipment):
     from .precompute import read_fight
     folder = catalogue.data_folder
-    prepared = read_fight(folder, catalogue)
+    prepared = read_fight(folder, catalogue, equipment)
     last = getattr(catalogue, '_fight_context', None)
     if last and last[0] is equipment and last[1] is prepared:
         return last[2]

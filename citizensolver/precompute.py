@@ -1,6 +1,7 @@
 """Versioned local build catalogue. Ranking consumes files, never a live solve."""
 from copy import deepcopy
 from datetime import datetime, timezone
+from functools import lru_cache
 import hashlib
 import json
 import re
@@ -57,29 +58,30 @@ def fight_path(folder):
 
 def prepare_fight(catalogue, equipment, folder=DEFAULT_DATA):
     """The fight measure takes about a minute, so it is worked out here and kept, never while a page waits."""
+    if read_fight(folder, catalogue, equipment) is not None:
+        return
     key = digest(fight.inputs(catalogue, equipment))
     path = fight_path(folder)
-    if path.exists() and json.loads(path.read_text(encoding='utf-8')).get('key') == key:
-        return
     compact_write(path, {'key': key, 'fight_schema': fight.SCHEMA, 'revision': catalogue.manifest['revision'], 'model_version': MODEL_VERSION,
                          **fight.measure(catalogue, equipment, folder)})
 
 
-_kept_fight = {}
+@lru_cache(maxsize=1)
+def _fight_document(path, inode, modified, size):
+    return json.loads(path.read_text(encoding='utf-8'))
 
 
-def read_fight(folder, catalogue):
-    """The kept fight measure for this snapshot and model, or None until it has been worked out."""
+def read_fight(folder, catalogue, equipment):
+    """Return the kept measure when its inputs match the current catalogue and gun listings."""
     path = fight_path(folder)
     try:
         stamp = path.stat()
     except FileNotFoundError:
         return None
-    stamp = (str(path), stamp.st_ino, stamp.st_mtime_ns, stamp.st_size)
-    if _kept_fight.get('stamp') != stamp:
-        _kept_fight.update(stamp=stamp, value=json.loads(path.read_text(encoding='utf-8')))
-    value = _kept_fight['value']
-    return value if value.get('fight_schema') == fight.SCHEMA and value['revision'] == catalogue.manifest['revision'] and value['model_version'] == MODEL_VERSION else None
+    value = _fight_document(path, stamp.st_ino, stamp.st_mtime_ns, stamp.st_size)
+    if (value.get('fight_schema') == fight.SCHEMA and value.get('revision') == catalogue.manifest['revision']
+            and value.get('model_version') == MODEL_VERSION and value.get('key') == digest(fight.inputs(catalogue, equipment))):
+        return value
 
 
 def compact_write(path, value):
@@ -193,7 +195,7 @@ def prune_generations(folder, current):
             shutil.rmtree(path)
 
 
-def options_payload(catalogue, market, equipment, precomputed, *, local_api=True, updates=None, preview=False):
+def options_payload(catalogue, market, equipment, precomputed, *, fights=None, local_api=True, updates=None, preview=False):
     ships = catalogue.list_ships()
     facts = load_facts()
     for ship in ships:
@@ -207,7 +209,8 @@ def options_payload(catalogue, market, equipment, precomputed, *, local_api=True
             'objectives': OBJECTIVES, 'activities': ACTIVITIES, 'hangars': HANGARS,
             'data': catalogue.manifest, 'model_version': MODEL_VERSION, 'market': landing_market(catalogue,market),
             'equipment': {'downloaded_at': equipment.get('downloaded_at'), 'count': len(equipment.get('items', {}))},
-            'precomputed': precomputed, 'local_api': local_api, 'updates': updates or {}, 'calculation_preview': preview}
+            'precomputed': precomputed, 'fight_key': (fights or {}).get('key'),
+            'local_api': local_api, 'updates': updates or {}, 'calculation_preview': preview}
 
 
 def stock_search(catalogue, ship, equipment=None):
@@ -258,6 +261,7 @@ def stock_index(catalogue, market, bank=None, fights=None):
     qualifiers = {activity['qualify'] for activity in ACTIVITIES.values() if activity.get('qualify') and activity['goal'] == 'catalogue'}
     ranked_qualifiers = {activity['qualify'] for activity in ACTIVITIES.values() if activity.get('qualify') and activity['goal'] != 'catalogue'}
     fight_ready = fights is not None
+    fight_key = (fights or {}).get('key')
     fights = (fights or {}).get('ships', {})
     existing = {entry['ship']['id']: entry for entry in bank['ships']} if bank else {}
     ship_facts = load_facts()
@@ -304,7 +308,7 @@ def stock_index(catalogue, market, bank=None, fights=None):
     return encode_index({'schema': SCHEMA, 'generation': bank['generation'] if bank else stock_generation(catalogue),
                          'data': catalogue.manifest, 'model_version': MODEL_VERSION, 'conditions': CONDITIONS,
                          'objectives': OBJECTIVES, 'activities': ACTIVITIES, 'hangars': HANGARS, 'size_bands': BANDS,
-                         'ships': entries, 'dynamic': bank is None, 'fight_ready': fight_ready,
+                         'ships': entries, 'dynamic': bank is None, 'fight_ready': fight_ready, 'fight_key': fight_key,
                          'market_downloaded_at': market.get('downloaded_at'),
                          'scope': 'Stock equipment and rated facts from the active snapshot.'})
 
@@ -479,9 +483,10 @@ def export_site(catalogue, market, equipment, index, folder, destination):
     target.mkdir(parents=True, exist_ok=True)
     for name in ['index.json', 'ranking.json', *(s['file'] for s in index['ships'])]:
         shutil.copyfile(source / name, target / name)
-    compact_write(destination / 'stock.json', stock_index(catalogue, market, index, read_fight(folder, catalogue)))
+    fights = read_fight(folder, catalogue, equipment)
+    compact_write(destination / 'stock.json', stock_index(catalogue, market, index, fights))
     compact_write(destination / 'options.json', options_payload(catalogue, market, equipment,
         {'generation': generation, 'ready': True, 'version': index['market_version'],
          'url': f'/precomputed/{generation}/ranking.json', 'conditions': CONDITIONS},
-        local_api=False, updates={'message': 'Local static preview. Custom editing and live refresh require the local workbench.'}))
+        fights=fights, local_api=False, updates={'message': 'Local static preview. Custom editing and live refresh require the local workbench.'}))
     prune_generations(destination, generation)

@@ -332,14 +332,14 @@ async function loadShipDetail(index,entry) {
 }
 async function rankStock(request, checkFight = false) {
   const isCurrent=index=>index?.data.revision===options.data.revision && index.model_version===options.model_version &&
-    index.market_downloaded_at===(options.market.downloaded_at ?? null);
-  if(!isCurrent(stockIndex) || (checkFight && request.guided && answers.activities?.includes('combat') && !SessionPicks.fightReady(stockIndex))) {
+    index.market_downloaded_at===(options.market.downloaded_at ?? null) && (index.fight_key ?? null)===(options.fight_key ?? null);
+  if(!isCurrent(stockIndex) || (checkFight && request.guided && answers.activities?.includes('combat'))) {
     const index=BuildRanking.decode(await api('/stock.json'));
     if(index.schema!==1) throw Error('Please reload the page to get the latest ships.');
     if(!isCurrent(index)) {
       await loadOptions();
       if(!isCurrent(index))
-        throw Error('Prices were updating. Please try again.');
+        throw Error('The ship data was updating. Please try again.');
       request={...request, revision:options.data.revision, model_version:options.model_version};
     }
     stockIndex={...index,market:options.market};
@@ -347,6 +347,13 @@ async function rankStock(request, checkFight = false) {
   const report=request.guided && view==='guided' ? SessionPicks.rank(stockIndex,request,answers) : BuildRanking.rank(stockIndex,request);
   stockSources.set(report,stockIndex);
   return report;
+}
+async function updateFightShortlist() {
+  const current=views.guided.report;
+  if(view!=='guided' || !current?.session.activities.includes('combat') ||
+      stockSources.get(current)?.fight_key===options.fight_key) return;
+  const report=await rankStock(current.request);
+  if(view==='guided' && views.guided.report===current) showResults(report);
 }
 async function stockBuild(report,row) {
   const index=stockSources.get(report), entry=index.ships.find(e=>e.ship.id===row.ship.id);
@@ -719,7 +726,7 @@ $('results').addEventListener('click', event => {
 });
 $('refresh-equipment').addEventListener('click', async () => {
   setBusy(true);
-  try {await runJob('/api/equipment/refresh', {}); await loadOptions(); setStatus('Shop prices updated. Search again to use them.');}
+  try {await runJob('/api/equipment/refresh', {}); await loadOptions(); setStatus('Shop prices updated. Search again to use them.'); await updateFightShortlist();}
   catch(error) {setStatus(error.message, 'error');}
   finally {setBusy(false);}
 });
@@ -876,16 +883,12 @@ setInterval(async () => {
   if (busy || !options || options.local_api===false) return;
   try {const previous=options.data.revision; await loadOptions();
     if(previous!==options.data.revision) {shipOptions(); renderLibrary(); if(chosenBuild && selectedFitView===view) renderChosen(); setStatus('New game data is in use. Search again to use it; saved builds stay as they were.','dirty');}
-    const pending=views.guided.report;
-    if(!busy && view==='guided' && pending?.fight_pending) {
-      const report=await rankStock(readRequest(),true);
-      if(!busy && view==='guided' && views.guided.report===pending && !report.fight_pending) showResults(report);
-    }
+    if(!busy) await updateFightShortlist();
   } catch(error) { $('update-status').textContent='Could not check for new game data.'; }
 },30000);
 
 $('prepare-builds').addEventListener('click',async()=>{
   setBusy(true);
-  try {await runJob('/api/precompute',{}); await loadOptions(); setStatus('Ready-made builds are prepared.');}
+  try {await runJob('/api/precompute',{}); await loadOptions(); setStatus('Ready-made builds are prepared.'); await updateFightShortlist();}
   catch(error) {setStatus(error.message,'error');} finally {setBusy(false);}
 });

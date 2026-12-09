@@ -15,7 +15,7 @@ from urllib.error import HTTPError
 
 from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.optimizer import Search, optimize, meets, score
-from citizensolver.precompute import compact_write, compile_catalogue, descriptor, export_site, identity, encode_index, options_payload, read_fight, RECIPES
+from citizensolver.precompute import compact_write, compile_catalogue, descriptor, export_site, identity, encode_index, options_payload, read_fight, stock_index, RECIPES
 from citizensolver.server import handler
 from citizensolver.workbench import OBJECTIVES
 from tests.helpers import fixture, market_fixture
@@ -129,7 +129,7 @@ class Precompute(unittest.TestCase):
         thread.start()
         stock = lambda: json.load(urlopen(f'http://127.0.0.1:{server.server_port}/stock.json', timeout=5))['ships'][0]['ship']
         try:
-            self.assertNotIn('fight', stock(), 'Until it is worked out, fighting ships keep the score order')
+            self.assertNotIn('fight', stock(), 'Until it is worked out, stock ships have no fight rating')
             self.compile()
             path = self.root / 'precomputed' / 'fight.json'
             kept = json.loads(path.read_text(encoding='utf-8'))
@@ -146,8 +146,65 @@ class Precompute(unittest.TestCase):
             kept['model_version'] = 'an older model'
             compact_write(path, kept)
             os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
-            self.assertIsNone(read_fight(self.root, self.catalogue))
+            self.assertIsNone(read_fight(self.root, self.catalogue, self.equipment))
             self.assertNotIn('fight', stock())
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(5)
+
+    def test_gun_listing_refresh_expires_fight_ratings_in_server_and_export(self):
+        self.catalogue.items['cannon']['UUID'] = 'cannon-uuid'
+        self.equipment['items']['cannon-uuid'] = {'offers': [{'price': 20, 'shop': 'Test shop'}]}
+        compact_write(self.root / 'equipment-market.json', self.equipment)
+        index, _ = self.compile()
+        fight_path = self.root / 'precomputed' / 'fight.json'
+        kept = json.loads(fight_path.read_bytes())
+        kept['ships'] = {'TEST_Ship': {'players': {'rows': [{'band': 1, 'place': 1}]}}}
+        compact_write(fight_path, kept)
+        repriced = copy.deepcopy(self.equipment)
+        repriced['downloaded_at'] = '2026-11-14'
+        repriced['items']['cannon-uuid']['offers'][0]['price'] = 40
+        withdrawn = {'items': {}, 'downloaded_at': '2026-11-15'}
+        self.assertEqual(read_fight(self.root, self.catalogue, repriced)['key'], kept['key'])
+        self.assertIsNone(read_fight(self.root, self.catalogue, withdrawn))
+        server = ThreadingHTTPServer(('127.0.0.1', 0), handler(self.catalogue, self.market, self.root))
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f'http://127.0.0.1:{server.server_port}'
+        refresh = Request(base + '/api/equipment/refresh', data=b'{}', headers={'Content-Type': 'application/json'})
+
+        def get(path):
+            with urlopen(base + path, timeout=5) as response:
+                return json.load(response)
+
+        prepared = Event()
+        try:
+            with patch('citizensolver.server.sync_equipment', side_effect=[repriced, withdrawn]), \
+                 patch('citizensolver.server.compile_catalogue', side_effect=lambda *a, **kw: prepared.set()), \
+                 patch('citizensolver.server.stock_index', wraps=stock_index) as stock:
+                ready = get('/stock.json')
+                self.assertEqual((ready['fight_ready'], ready['fight_key']), (True, kept['key']))
+                for equipment, expected in [(repriced, kept['key']), (withdrawn, None)]:
+                    prepared.clear()
+                    with urlopen(refresh, timeout=5) as response:
+                        self.assertEqual(response.status, 202)
+                    self.assertTrue(prepared.wait(5))
+                    options = get('/options.json')
+                    self.assertEqual(options['equipment']['downloaded_at'], equipment['downloaded_at'])
+                    self.assertEqual(options['fight_key'], expected)
+                    served = get('/stock.json')
+                    self.assertEqual((served['fight_ready'], served['fight_key']), (expected is not None, expected))
+                    self.assertEqual('fight' in served['ships'][0]['ship'], expected is not None)
+                    self.assertEqual(get('/stock.json'), served)
+                    self.assertEqual(stock.call_count, 1 if expected else 2)
+                    site = self.root / 'site'
+                    export_site(self.catalogue, self.market, equipment, index, self.root, site)
+                    exported = json.loads((site / 'stock.json').read_bytes())
+                    static_options = json.loads((site / 'options.json').read_bytes())
+                    self.assertEqual(static_options['fight_key'], expected)
+                    self.assertEqual((exported['fight_ready'], exported['fight_key']), (expected is not None, expected))
+                    self.assertEqual('fight' in exported['ships'][0]['ship'], expected is not None)
         finally:
             server.shutdown()
             server.server_close()
