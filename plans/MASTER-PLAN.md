@@ -19,7 +19,7 @@ The 4.10.3 target picker contained 252 selectable ships. Of those, 240 could be 
 ### Next assignments
 
 - **CS1 — Crew and turret evidence.** Reconcile the 159 changed gun paths across 59 inherited ships. Verify which stations the pilot or a gunner can operate, and show uncertainty where it materially affects a combat recommendation or named matchup. The four Idris-P holds and the Liberator’s lower turret are existing controls. The [migration review](../verification/patch-migration-2026-12-09.md) records the affected families.
-- **CS2 — Long build recovery.** A full bank took longer than the background preparer's 30-minute budget. Its timeout is currently reported as an update failure and the normal worker waits an hour between passes. Verify that a fresh launcher installation can resume preparation automatically while players keep using stock recommendations.
+- **CS2 — Long build recovery accepted** at `75a9b75`. In a controlled cold launch the server paused after one of three ships, resumed automatically, and calculated each ship once. Stock search stayed usable and the same browser tab opened the finished fit. The reviewed 4.10.3 bank was ready 1.37 seconds after starting the test server and retained all 285 file hashes. The explicit CLI time limit still pauses. The Game data and prices panel now displays the source’s reason for a held update separately from a preparation error.
 
 ### Remaining follow-up
 

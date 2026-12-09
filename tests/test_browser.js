@@ -42,6 +42,16 @@ const root=path.resolve(__dirname,'..');
     await page.locator('#start-again').click();
     const stock=await (await context.request.get(address+'/stock.json')).json();
     const options=await (await context.request.get(address+'/options.json')).json();
+    const heldReason='Candidate held by validation: Reviewed ship UUID changed: TEST_Ship';
+    const failedPrep=await context.newPage();
+    await failedPrep.route('**/options.json',route=>route.fulfill({json:{...options,
+      updates:{state:'held',message:heldReason}, preparation:{state:'failed',error:'Storage timed out.'}}}));
+    await failedPrep.goto(address);
+    await failedPrep.waitForFunction(()=>!document.getElementById('solve').disabled);
+    await failedPrep.locator('.data-details summary').click();
+    assert.equal(await failedPrep.locator('#update-status').innerText(),heldReason);
+    assert.match(await failedPrep.locator('#build-catalogue').innerText(),/Could not prepare ready-made builds\. Storage timed out\./);
+    await failedPrep.close();
     const cold={...stock,fight_ready:false,fight_key:null};
     for(const entry of cold.ships) delete entry.ship.fight;
     const coldStock=route=>route.fulfill({json:cold});

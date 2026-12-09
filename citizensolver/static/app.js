@@ -605,7 +605,7 @@ function moreShips(report) {
   update();
 }
 const UPDATE_WORDS = {checking:'Checking for new game data.', current:'Your game data is up to date.', activated:'New game data is in use.',
-  held:'Newer game data is only on another server, so yours stays as it is.', failed:'Could not update game data. The current data is still in use.',
+  held:'The update needs review. The current game data is still in use.', failed:'Could not update game data. The current data is still in use.',
   fallback:'Using the last game data that worked.'};
 function renderPreparation(progress=options.preparation) {
   const ready=options.precomputed?.ready;
@@ -647,7 +647,9 @@ async function loadOptions(initial = false) {
   }
   shipFacts(); updateScope();
   if (initial && typeof renderLibrary === 'function') renderLibrary();
-  $('update-status').textContent = UPDATE_WORDS[options.updates?.state] || '';
+  const update = options.updates || {};
+  const reason = ['held','failed','fallback'].includes(update.state) && update.message;
+  $('update-status').textContent = reason || UPDATE_WORDS[update.state] || '';
   $('data-provenance').textContent = `Game data from Star Citizen ${options.data.game_version.split('-')[0]}${options.data.downloaded_at?', '+new Date(options.data.downloaded_at).toLocaleDateString():''}.`;
 }
 async function submit(event, moveFocus = true) {
