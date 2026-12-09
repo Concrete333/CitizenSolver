@@ -46,14 +46,18 @@ const held = R.rank(index, {scope: 'ship', ship: 'AEGS_Idris_P', goal: 'damage',
     search: {equipment_mode: 'stock'}});
 if (held.results.length || !held.skipped.some(row => row.reason.startsWith('Pilot gun ownership unresolved')))
     throw Error('Expected the exact Idris-P combat hold');
-const report = S.rank(index,
-    {max_auec: 5000000, require_ingame: true, search: {}},
-    {who: 'alone', length: 'hour', activities: ['combat'], fight: 'small'});
+const budget = {max_auec: 5000000, require_ingame: true, search: {}};
+const session = {who: 'alone', length: 'hour'};
+const combat = S.rank(index, budget, {...session, activities: ['combat'], fight: 'small'});
+if (!combat.fight_pending || combat.results.length)
+    throw Error('Fresh migration should show combat preparation before recommending a fighter');
+const report = S.rank(index, budget, {...session, activities: ['hauling']});
 const cards = report.results.map(row => ({
     id: row.ship.id, name: row.ship.name, fit: row.id, price: row.market.auec,
     label: S.label(row, report), reasons: S.reason(row, report), metrics: row.metrics,
 }));
-process.stdout.write(JSON.stringify({qualified: report.ships_qualified, cards, combat_hold: held.skipped[0]}));
+process.stdout.write(JSON.stringify({qualified: report.ships_qualified, cards,
+    fight_pending: combat.fight_pending, combat_hold: held.skipped[0]}));
 """
 
 

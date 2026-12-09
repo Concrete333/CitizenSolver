@@ -1,5 +1,24 @@
 # CitizenSolver work
 
+## Current priorities · 9 December 2026
+
+CS1's migration at `ded8405` and CS2's Finder and packaging fixes at `8dc77de` share checkpoint `52ec23c`. Both run together on public `4.10.3-LIVE.13165946` in the review worktree. The installed game reports hotfix `13220821`. Use the [Vantix Point comparison](vantix-point-review-2026-12-09.md) for the next two assignments.
+
+On the combined checkout, solo hauling under 5 million aUEC returned the RAFT, C1 Spirit and Freelancer immediately after migration. The RAFT's 106 equipment ports replayed exactly over the local API. Cold combat returned a preparation notice. Changing which guns are sold invalidates combat ratings in both the local Finder and static export. A price-only change reuses them. The 20 November historical replay can be run at code revision `8dc77de` with its captured data and original fight rules.
+
+1. **Correct ballistic ammunition in duels.** On 4.10.2, the Gladius’s Mantis GT-220 alone gets the same 7.84-second finish against an Avenger Titan with 4,314 rounds or one. Make each finite ballistic gun stop contributing when its rounds are spent. A miss still consumes a round. In a mixed fit, energy guns can continue after the ballistic gun empties. Check the full-magazine case, rockets, bounty endurance and saved-build comparisons for regressions. Ensure prepared fight scores from the old calculation are invalidated. [Duel calculation](../citizensolver/fight.py)
+2. **Test a saved build against a named ship.** Extend the existing Fight test after ship selection. Replay the saved equipment, mounts, power and crew, and compare that fit with its stock baseline against the same target under identical conditions. Start with a stock Sabre versus an Avenger Titan and a Scorpius with and without its gunner. Show what changes at two ranges and identify the gun, ammunition limit or penetration threshold responsible where the model supports that explanation. Label the firing assumptions and distinguish a modeled failure to finish from missing data. Retain the existing outgoing-damage timeline and archived-build behavior. Acceptance includes reopening the saved fit, selecting the exact target in the browser and reproducing the result with the corrected duel engine. Vantix’s displayed seconds are reference observations of its interface. [Saved-build comparison](../citizensolver/comparison.py) · [Fit scoring](../citizensolver/fight_loadouts.py)
+
+The two assignments can proceed in parallel from the accepted baseline. The ammunition owner maintains the shared damage calculation. The named-target owner maintains replay, comparison and the player interface. Verify the combined result before accepting the named-target feature.
+
+### Follow-up after the named-target test
+
+- Before enabling unattended patch updates, carry forward verified class and UUID identities across later source revisions, report changed records, and check that fresh installs and upgrades retain a usable shortlist. Reusing the reviewed export with a different source SHA gave zero reviewed identities. Define and test the acceptance checks for a new LIVE series. The current gate allows only 4.10.
+- Resolve turret ownership for 159 reclassified gun paths across 59 inherited ship records, or expose the uncertainty wherever an affected solo or crew result is shown. Four Idris-P variants already have combat holds. The Liberator still needs lower-turret confirmation. The [migration review](../verification/patch-migration-2026-12-09.md) records the scope.
+- Group the changed parts in a saved or recommended fit by station. Show the lowest recorded total, the fewest-stop alternative and the dated quotes behind both. For hauling, show the credits left to buy cargo.
+- Check Sabre/Titan and Scorpius crew predictions against same-build gameplay observations. Record the fit, range, starting defenses and observable events. Keep contract duration and firing time separate.
+- Surface source build and date beside patch-sensitive figures. Preserve the original exact fit when offering a migration. Exercise the Gladius/Revenant incompatibility through the recommended-fit replay path.
+
 ## Implemented initial version
 
 - Pinned public-data importer, checksums and atomic snapshot activation.

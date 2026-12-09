@@ -1,0 +1,28 @@
+# Vantix Point product review
+
+9 December 2026. The most useful addition to CitizenSolver would be a named opponent in the existing Fight test. A pilot could open a recommended fit, compare it with stock against one target and see which gun or assumption changes the outcome.
+
+## What was checked
+
+The downloaded Windows installer identifies itself as Vantix Point 0.6.14 and has a valid Authenticode signature. Its SHA-256 is `F39540C28BC4CBB00304BE09AEAFA90C3565525D54D35F06E4410691CB4610FA`. I read its packaged manifests without installing the overlay. I exercised the public Damage Sim and Matchup. Desktop-only features below come from the publisher’s descriptions. The browser and installer can update independently. [Official download](https://hud-manager.com/download)
+
+| Browser test | Observed result |
+| --- | --- |
+| Stock Sabre, four CF-337 Panthers, versus Avenger Titan. Missiles off, full armor, perfect aim. | At full shields the display gave 2.0 s to shields down, 3.0 s to armor down and 4.1 s to destruction. At 50% starting shields those became 1.0, 2.0 and 3.1 s. The page labels the latter two as estimates. These are simulator outputs. |
+| Open the Sabre’s gun row. | The four identical guns expand together. One volley has separate numbers for damage leaving the guns and damage at each defensive layer. The adjacent what-if tool can add extra guns to the combined headline result. CitizenSolver can keep stock and a feasible replacement fit side by side. |
+| Select Gladius and Medium in Matchup. | The planner gives seven objectives across five target classes. Its recommended mixed fit included a Revenant Gatling. On the 4.10.3-LIVE.13165946 export, all three Gladius pilot gun ports take S3, and none accepts any game record named Revenant Gatling. The standard Revenant in Vantix’s component table is S4. A named recommendation should resolve to a valid port and replay before reaching the player. |
+
+Sources for the workflows are the [Damage Sim](https://hud-manager.com/damage-sim) and [Gladius matchup](https://hud-manager.com/matchup?ship=Gladius&target=MEDIUM).
+
+## Where CitizenSolver can improve
+
+1. **Handle ordinary ballistic ammunition in duels.** On the active 4.10.2 build I ran the Gladius’s stock Mantis GT-220 alone against the Avenger Titan at continuous full hits. It returned 7.8437 seconds with 4,314 rounds. Changing that gun to one remaining round in memory produced the identical time. This path expires rockets, while ordinary ballistic depletion is handled elsewhere for bounties and saved-build timelines. The first regression check should show that one 32-damage projectile cannot finish a target with 2,500 vital HP and 4,320 starting shield HP. A second case should let remaining energy guns keep firing after a ballistic gun empties. [Duel damage](../citizensolver/fight.py) · [Saved-build comparison](../citizensolver/comparison.py)
+2. **Expose the existing fight model after selection.** Start with one saved fit, its stock baseline and one named target. Carry through the exact equipment, pips, crew and build. Show what changes at two selected ranges, what happens when the gunner leaves, and whether ammunition or penetration prevents a finish. Let the player drill into a weapon group. Show shield loss, armor effects and vital-part damage as events that can overlap. Tie every estimated time to its firing assumptions. CitizenSolver already computes per-distance results in both directions. Its saved Fight test currently shows outgoing damage and remaining rounds. [Duel calculation](../citizensolver/fight.py) · [Fit scoring](../citizensolver/fight_loadouts.py) · [Current comparison](../citizensolver/comparison.py)
+3. **Connect upgrades to the player’s actual starting point and shopping trip.** Vantix describes reading fitted parts from the in-game loadout screen and grouping a cart by shop. CitizenSolver can start from its existing saved or imported fits, list only the purchased differences, and group quantities by station. Compare fewest stops with lowest recorded price and show the quote dates. A hauler can use the same budget logic to see how much working capital is left to fill the hold. [Vantix release notes](https://hud-manager.com/whats-new) · [Cargo planner](https://hud-manager.com/cargo) · [CitizenSolver equipment pricing](../citizensolver/equipment.py)
+4. **Validate predictions against observed sessions.** Vantix documents showing a player’s median contract duration, finish rate and count from game logs. For CitizenSolver, separate contract duration from time spent firing. Start with same-build observations recording the two ships, fit, crew, starting defenses and range where available. Compare only events the recording can establish. A controlled Sabre/Titan run and a two-seat Scorpius run with and without its gunner would test different assumptions. [Vantix release notes](https://hud-manager.com/whats-new)
+
+## Lessons for patch updates
+
+The installer contains distinct LIVE and 5.0 PTU manifests, field provenance, source-freshness records and part-ID renames. Its LIVE manifest says `4.10.3-LIVE.13165946`, yet lists some 4.10.2 ship details, May hardpoints and September price inputs. A single patch badge cannot establish the age of a particular figure. Keep CitizenSolver’s immutable snapshots and exact-ID builds, show the source date where a player uses the number, and preserve a historical saved fit when offering a migration.
+
+The first acceptance journey after patch migration should open one recommended build, compare it against stock on the same target, explain one changed outcome, and list the compatible parts required to reproduce it. Comparing a predicted time with gameplay requires a separate measurement.
