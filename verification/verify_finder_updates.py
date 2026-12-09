@@ -18,10 +18,11 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from verify_patch_migration import assert_exact, checkpoint, read, run_guided, spec
-from citizensolver import catalogue, updates
+from citizensolver import catalogue, fight, updates
 from citizensolver.comparison import replay
 from citizensolver.engine import ShipModel
 from citizensolver.equipment import read_equipment
+from citizensolver.fight_loadouts import fighting_stations
 from citizensolver.gun_ownership import load_review
 from citizensolver.market import read_market
 from citizensolver.precompute import identity, stock_generation
@@ -51,8 +52,23 @@ F8C = 'ANVL_Lightning_F8C'
 F8C_STATION = 'hardpoint_weapon_turret'
 F8C_HOLD = 'Gun ownership evidence changed for the weapon turret on this build'
 FREELANCER = 'MISC_Freelancer'
+FREELANCER_SIDE_PORTS = {'loadout.40.loadout.0', 'loadout.40.loadout.1', 'loadout.41.loadout.0', 'loadout.41.loadout.1'}
+FREELANCER_AFT_PORTS = {'loadout.75.loadout.0.loadout.0', 'loadout.75.loadout.1.loadout.0'}
 HERMES = 'RSI_Hermes'
 HERMES_HOLD = 'Gun ownership unresolved for the remote turret on this build'
+STARFARER = 'MISC_Starfarer'
+STARFARER_HOLD = 'Gun ownership needs current station evidence for the side cannon left, the side cannon right on this build'
+LATER_STATION_LABELS = {
+    'ANVL_Asgard': 'the turret pilot',
+    'ANVL_Asgard_Collector_Military': 'the turret pilot',
+    'ANVL_Terrapin_Medic': 'the weapon nose',
+    'ANVL_Terrapin_Medic_Collector_Medic': 'the weapon nose',
+    'CRUS_Spirit_A1': 'the weapon nose',
+    'CRUS_Spirit_C1': 'the weapon nose',
+    'CRUS_Spirit_C1_Civilian': 'the weapon nose',
+    'GLSN_Shiv': 'the remote turret',
+    STARFARER: 'the side cannon left, the side cannon right',
+}
 REPLACEMENT_UUID = '00000000-0000-4000-8000-000000000001'
 RETIRED = 'VNCL_Mauler'
 ADDED = 'TEST_Finder_Update_Simulated'
@@ -61,11 +77,10 @@ PRICES = ('market.json', 'equipment-market.json')
 COMMITS = f'https://api.github.com/repos/{catalogue.SOURCE}/commits/'
 PINNED_BANK = '72c5345013ebad211bd8f4d5c3c902795e73fa66dae5f6f0734fe32a80c677e8'
 REVIEWED_ALTERNATIVE = ('MISC_Freelancer_MAX', 4039880)
-LATER_ALTERNATIVE = ('CRUS_Spirit_C1', 3118500)
 OWNERSHIP_FINDER = """
 const fs = require('node:fs');
 const R = require('./citizensolver/static/ranking');
-const {stock, market, f8c, freelancer, hermes} = JSON.parse(fs.readFileSync(0, 'utf8'));
+const {stock, market, f8c, freelancer, hermes, starfarer} = JSON.parse(fs.readFileSync(0, 'utf8'));
 const index = {...R.decode(stock), market};
 function rank(ship, goal) {
     return R.rank(index, {scope:'ship', ship, goal, search:{equipment_mode:'stock'}});
@@ -77,8 +92,9 @@ function guns(ship) {
     return {pilot:pilot_guns ?? null, crew:crew_guns ?? null, eligible:damage.results.length > 0,
             hold:entry.combat_hold ?? null, skipped:damage.skipped[0]?.reason ?? null};
 }
-process.stdout.write(JSON.stringify({f8c:guns(f8c), freelancer:guns(freelancer), hermes:guns(hermes),
-    hermes_cargo:rank(hermes, 'catalogue').results[0]?.metrics.cargo_scu ?? null}));
+process.stdout.write(JSON.stringify({f8c:guns(f8c), freelancer:guns(freelancer), hermes:guns(hermes), starfarer:guns(starfarer),
+    hermes_cargo:rank(hermes, 'catalogue').results[0]?.metrics.cargo_scu ?? null,
+    starfarer_cargo:rank(starfarer, 'catalogue').results[0]?.metrics.cargo_scu ?? null}));
 """
 
 
@@ -152,7 +168,7 @@ def gun_ownership_holds(current):
     return {name: reason for name in sorted(load_review()['ships']) if (reason := combat_hold(current, name))}
 
 
-def check_player_ownership(current, market, folder, *, f8c_pilot, freelancer_pilot, f8c_hold=None):
+def check_player_ownership(current, market, folder, *, f8c_hold=None, starfarer_hold=None):
     app = ThreadingHTTPServer(('127.0.0.1', 0), handler(current, market, folder, preview=True))
 
     def request(route, body=None):
@@ -168,21 +184,26 @@ def check_player_ownership(current, market, folder, *, f8c_pilot, freelancer_pil
         try:
             stock, options = request('/stock.json'), request('/api/options')
             assert stock['data']['revision'] == options['data']['revision'] == current.manifest['revision']
-            data = dict(stock=stock, market=options['market'], f8c=F8C, freelancer=FREELANCER, hermes=HERMES)
+            data = dict(stock=stock, market=options['market'], f8c=F8C, freelancer=FREELANCER, hermes=HERMES, starfarer=STARFARER)
             result = subprocess.run(['node', '-e', OWNERSHIP_FINDER], input=json.dumps(data), text=True,
                                     encoding='utf-8', capture_output=True, check=True, timeout=30)
             finder = json.loads(result.stdout)
-            assert finder['f8c']['pilot'] == f8c_pilot and finder['f8c']['hold'] == f8c_hold, finder
+            f8c = finder['f8c']
             if f8c_hold:
-                assert finder['f8c']['skipped'] == f8c_hold and not finder['f8c']['eligible'], finder
+                assert f8c['pilot'] is None and f8c['hold'] == f8c['skipped'] == f8c_hold and not f8c['eligible'], finder
+            else:
+                assert (f8c['pilot'], f8c['crew'], f8c['hold']) == (8, 0, None), finder
             freelancer = finder['freelancer']
-            assert (freelancer['pilot'], freelancer['crew'], freelancer['hold']) == (freelancer_pilot, 6 - freelancer_pilot, None), finder
-            if freelancer_pilot:
-                assert freelancer['eligible'], finder
+            assert (freelancer['pilot'], freelancer['crew'], freelancer['hold'], freelancer['eligible']) == (4, 2, None, True), finder
             assert finder['hermes']['skipped'] == HERMES_HOLD and not finder['hermes']['eligible'], finder
-            assert finder['hermes_cargo'] == 288, finder
+            assert finder['hermes_cargo'] == 288 and finder['starfarer_cargo'] == 291, finder
 
-            saved = spec(ShipModel(current, current.ship(SHIP)).evaluate(), current.manifest)
+            ownership = {ship['id']: ship.get('gun_ownership') for ship in options['ships']}
+
+            def saved_spec(fit):
+                return {**spec(fit, current.manifest), 'gun_ownership': ownership[fit['ship']['id']]}
+
+            saved = saved_spec(ShipModel(current, current.ship(SHIP)).evaluate())
             named = {}
             for name, hold in ((F8C, f8c_hold), (HERMES, HERMES_HOLD)):
                 matchup = request('/api/compare', {'builds': [saved], 'stock_target': name})['named_matchup']
@@ -192,8 +213,39 @@ def check_player_ownership(current, market, folder, *, f8c_pilot, freelancer_pil
                     assert matchup['target_guns'] is None, matchup
                     named[name] = outcome
                 else:
-                    assert outcome['status'] == 'modeled' and len(matchup['target_guns']) == f8c_pilot, matchup
+                    assert outcome['status'] == 'modeled' and len(matchup['target_guns']) == 8, matchup
                     named[name] = {'status': outcome['status'], 'target_gun_ports': [gun['port'] for gun in matchup['target_guns']]}
+
+            if starfarer_hold:
+                starfarer = finder['starfarer']
+                assert starfarer['hold'] == starfarer['skipped'] == starfarer_hold and not starfarer['eligible'], finder
+                matchup = request('/api/compare', {'builds': [saved], 'stock_target': STARFARER})['named_matchup']
+                outcome = matchup['results'][0]
+                assert outcome == {'status': 'missing_inputs', 'reason': 'Stock target inputs unavailable. ' + starfarer_hold}, outcome
+                assert matchup['target_guns'] is None, matchup
+                starfarer_named = {'as_target': outcome}
+                starfarer_fit = ShipModel(current, current.ship(STARFARER)).evaluate()
+                matchup = request('/api/compare', {'builds': [saved_spec(starfarer_fit)], 'stock_target': SHIP})['named_matchup']
+                assert matchup['results'][0] == {'status': 'missing_inputs', 'reason': starfarer_hold}, matchup
+                starfarer_named['as_attacker'] = matchup['results'][0]
+                named[STARFARER] = starfarer_named
+
+            ship = current.ship(FREELANCER)
+            measure = fight.Measure(*fight.read(current, read_equipment(folder), load_facts(), folder,
+                                                ships_to_read={FREELANCER: ship}))
+            solo_fit = ShipModel(current, ship).evaluate()
+            crew_fit = fighting_stations(ShipModel(current, ship), measure, 1, {}).evaluate()
+            crew_saved = {**saved_spec(crew_fit), 'fight_ports': crew_fit['fight_ports'], 'combat': {'people': 2}}
+            matchup = request('/api/compare', {'builds': [saved_spec(solo_fit), crew_saved],
+                                              'stock_target': SHIP})['named_matchup']
+            cases = ((1, FREELANCER_SIDE_PORTS), (2, FREELANCER_SIDE_PORTS | FREELANCER_AFT_PORTS))
+            for (people, expected_ports), outcome in zip(cases, matchup['results'], strict=True):
+                assert outcome['status'] == 'modeled' and outcome['people'] == people, outcome
+                for key in ('saved_guns', 'stock_guns'):
+                    ports = [gun['port'] for gun in outcome[key]]
+                    assert len(ports) == len(expected_ports) and set(ports) == expected_ports, outcome
+            named[FREELANCER] = [{key: outcome[key] for key in ('status', 'people', 'saved_guns', 'stock_guns')}
+                                 for outcome in matchup['results']]
         finally:
             app.shutdown()
             thread.join()
@@ -231,7 +283,7 @@ def check_later_finder(current, market, folder):
     assert reasons[excluded[0]].startswith('Hidden by ship review:'), reasons
     assert reasons[excluded[1]].startswith('No recorded acquisition route'), reasons
     assert reasons[ADDED] == 'Ship identity/acquisition unreviewed for this build', reasons
-    return {**check_guided(current, market, folder, LATER_ALTERNATIVE), **check_projected_prices(current, market), 'exclusions': reasons}
+    return {**check_guided(current, market, folder, REVIEWED_ALTERNATIVE), **check_projected_prices(current, market), 'exclusions': reasons}
 
 
 def update(folder, source, revision=PINNED, build=VERSION, ships=None, *, no_download=False):
@@ -322,7 +374,7 @@ def verify(seed, root):
     described_market = read_market(root, catalogue=described)
     described_prices = check_projected_prices(described, described_market)
     described_guided = check_guided(described, described_market, root, REVIEWED_ALTERNATIVE)
-    described_ownership = check_player_ownership(described, described_market, root, f8c_pilot=8, freelancer_pilot=4)
+    described_ownership = check_player_ownership(described, described_market, root)
     described_bank = identity(described, described_market, equipment)
     assert described_bank not in {baseline_bank, equivalent_bank}
     described_fit = ShipModel(described, described.ship(SHIP)).evaluate()
@@ -386,10 +438,9 @@ def verify(seed, root):
     assert all(combat_hold(changed_f8c, name) == combat_hold(baseline, name) for name in f8c_idris_holds)
     check_references(changed_f8c)
     f8c_market = read_market(root, catalogue=changed_f8c)
-    f8c_ownership = check_player_ownership(changed_f8c, f8c_market, root, f8c_pilot=None, freelancer_pilot=4,
-                                           f8c_hold=F8C_HOLD)
+    f8c_ownership = check_player_ownership(changed_f8c, f8c_market, root, f8c_hold=F8C_HOLD)
 
-    checkpoint('Simulated compatible later LIVE series retaining 22 gun ownership and four Idris disputes')
+    checkpoint('Simulated compatible later LIVE series with verified operating stations and retained disputes')
     result = update(root, source, COMPATIBLE, LATER, ships=edited_ships(source, later_fixture))
     assert result['state'] == 'activated', result['message']
     later = catalogue.Catalogue(root)
@@ -399,7 +450,10 @@ def verify(seed, root):
     assert 'crew_guns' not in recorded(later, 'AEGS_Redeemer', facts)
     later_holds = check_idris_holds(later.manifest['validation'])
     assert all(combat_hold(later, name) == combat_hold(baseline, name) for name in later_holds)
-    assert gun_ownership_holds(later) == baseline_ownership_holds
+    later_ownership_holds = gun_ownership_holds(later)
+    new_holds = {name: f'Gun ownership needs current station evidence for {labels} on this build'
+                 for name, labels in LATER_STATION_LABELS.items()}
+    assert later_ownership_holds == {**baseline_ownership_holds, **new_holds}, later_ownership_holds
     check_references(later)
     later_review = result['identity_review']
     assert later_review['added_ship_ids'] == [ADDED], later_review
@@ -409,7 +463,7 @@ def verify(seed, root):
     assert_saved(catalogue.Catalogue(root / SNAPSHOT, manifest=baseline.manifest))
     later_market = read_market(root, catalogue=later)
     later_finder = check_later_finder(later, later_market, root)
-    later_ownership = check_player_ownership(later, later_market, root, f8c_pilot=6, freelancer_pilot=0)
+    later_ownership = check_player_ownership(later, later_market, root, starfarer_hold=STARFARER_HOLD)
     later_bank = identity(later, later_market, equipment)
     assert later_bank not in {baseline_bank, equivalent_bank, described_bank}
 
@@ -454,7 +508,7 @@ def verify(seed, root):
         'simulated_later_live': {'label': LATER, 'revision': later.manifest['revision'],
                                  'reviewed': len(later.reviewed_ships), 'review': later_review,
                                  'idris_conflict_holds': later_holds, 'finder': later_finder,
-                                 'gun_ownership_holds': baseline_ownership_holds, 'player_ownership': later_ownership,
+                                 'gun_ownership_holds': later_ownership_holds, 'player_ownership': later_ownership,
                                  'prepared_bank_key': later_bank},
         'rollback': {'revision': SNAPSHOT, 'saved_ship': SHIP, 'exact_saved_replay': True, 'price_caches_unchanged': True},
     }

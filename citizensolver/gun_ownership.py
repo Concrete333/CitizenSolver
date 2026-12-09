@@ -84,6 +84,27 @@ def load_review():
     return json.loads(Path(__file__).with_name('gun_ownership.json').read_text(encoding='utf-8'))
 
 
+def station_supports(mount, ship):
+    # The matching fingerprint proves the candidate has these fitted seat links.
+    if mount.get('handoff_seat') or len(mount['stations']) != 1:
+        return False
+    station = mount['stations'][0]
+    seat = station['hardpoint']
+    role = station['role']
+    if not seat or mount.get('seat', seat) != seat:
+        return False
+    if mount['operator'] == 'pilot':
+        return station['kind'] == 'Pilot' and role == 'Helmsman'
+    if station['kind'] != 'Crew':
+        return False
+    if role in {'Turret', 'CoHelmsman'}:
+        return True
+    # The Zeus export labels the separate dual-stick gunner seat as Helmsman.
+    return role == 'Helmsman' and seat == 'hardpoint_seat_gunner' and any(
+        s.get('HardpointName') == seat and s.get('SeatType') == 'DUAL_STICK'
+        for s in (ship.get('Seating') or {}).get('Seats', []))
+
+
 def resolve_review(catalogue):
     from .validation import version_parts
 
@@ -104,10 +125,12 @@ def resolve_review(catalogue):
         evidence = mount_evidence(catalogue, ship, row['mounts'])
         mounts = {}
         for name, mount in row['mounts'].items():
-            if evidence[name] != row['evidence_sha256'][name]:
-                mounts[name] = {'operator': 'unresolved', 'label': mount['label'], 'changed': True}
-            elif same_build or mount['operator'] == 'unresolved':
+            matches = evidence[name] == row['evidence_sha256'][name]
+            if matches and (same_build or mount['operator'] == 'unresolved' or station_supports(mount, ship)):
                 mounts[name] = mount
+            else:
+                why = 'pending' if matches else 'changed'
+                mounts[name] = {'operator': 'unresolved', 'label': mount['label'], why: True}
         if mounts:
             ships[ship_id] = mounts
     return ships
@@ -120,10 +143,14 @@ def reviewed_mounts(catalogue, ship_id):
 def review_hold(catalogue, ship_id):
     mounts = reviewed_mounts(catalogue, ship_id).values()
     changed = ', '.join(dict.fromkeys(m['label'] for m in mounts if m.get('changed')))
-    unknown = ', '.join(dict.fromkeys(m['label'] for m in mounts if m['operator'] == 'unresolved' and not m.get('changed')))
+    pending = ', '.join(dict.fromkeys(m['label'] for m in mounts if m.get('pending')))
+    unknown = ', '.join(dict.fromkeys(m['label'] for m in mounts
+                                      if m['operator'] == 'unresolved' and not (m.get('changed') or m.get('pending'))))
     reasons = []
     if changed:
         reasons.append(f'Gun ownership evidence changed for {changed} on this build')
+    if pending:
+        reasons.append(f'Gun ownership needs current station evidence for {pending} on this build')
     if unknown:
         reasons.append(f'Gun ownership unresolved for {unknown} on this build')
     return '. '.join(reasons) or None
@@ -131,7 +158,7 @@ def review_hold(catalogue, ship_id):
 
 def _decisions(mounts):
     return {name: (m['operator'], m.get('seat'), m.get('handoff_seat'), m['label'],
-                   *(['changed'] if m.get('changed') else [])) for name, m in mounts.items()}
+                   *(reason for reason in ('changed', 'pending') if m.get(reason))) for name, m in mounts.items()}
 
 
 def ship_key(catalogue, ship_id):
