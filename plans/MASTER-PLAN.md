@@ -2,7 +2,7 @@
 
 ## Current priorities · 9 December 2026
 
-The accepted local release uses public `4.10.3-LIVE.13165946` and build generation `72c53450` on `codex/cs-ownership-release`. The default checkout still uses 4.10.2. The next release decision is switching the default launcher. The next model check is comparing the named fights below with same-build gameplay. [Open the local release preview](http://127.0.0.1:8773/)
+The normal Windows launcher runs the accepted release from local `main`. Its updater activated public `4.10.3-LIVE.13165946` and reused build generation `72c53450`. While the app is running, it checks for new public game data and automatically activates compatible LIVE exports. Land accepted app fixes on local `main` and verify them at the normal launcher address. The next model check is comparing a saved F8C against a named Titan using a same-build gameplay observation. [Open CitizenSolver](http://127.0.0.1:8765/)
 
 CS1's migration at `ded8405` and CS2's Finder and packaging fixes at `8dc77de` share checkpoint `52ec23c`. Both run together on public `4.10.3-LIVE.13165946` in the review worktree. The installed game reports hotfix `13220821`. The [Vantix Point comparison](vantix-point-review-2026-12-09.md) records the original ammunition reproduction and the named-target workflow.
 
