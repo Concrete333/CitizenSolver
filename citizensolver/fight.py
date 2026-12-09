@@ -16,7 +16,7 @@ from .ship_facts import FIGHTS, gun_ports, load_facts, recorded, seat_assignment
 from .validation import combat_hold
 from .workbench import ACTIVITIES
 
-SCHEMA = 3
+SCHEMA = 4
 # Every number that is not read from the game files, with its reason.
 P = {
     'outline': 0.5,          # share of its box a ship's outline fills
@@ -82,8 +82,6 @@ def read(catalogue, equipment, facts, folder, *, ships_to_read=None):
                           'duty': st['sustained_dps'] / st['burst_dps'] if st['burst_dps'] else 0.0,
                           'speed': num(st['projectile_speed_m_s']), 'reach': num(st['range_m']), 'ammo': st['ammunition_shots'],
                           'sold': bool(offers_for(item, equipment))}
-            if item['Weapon'].get('WeaponClass') == 'Rocket' and st['ammunition_shots'] is not None:
-                guns[name]['rocket'] = True
         return guns[name]
 
     def mount_item(port):
@@ -229,23 +227,25 @@ def lands(a, gun, t, R, dodge, ai=False):
 
 # ---------------------------------------------------------------- can it hurt it, and how long does that take?
 def kill_time(guns, t, shares, *, fired_for=0.0):
-    """Seconds for these guns, landing these shares of their shots, to destroy t. Infinite when they never do."""
+    """Return time to destroy t, spending ammunition across earlier firing windows too."""
     groups, expiring = [], {}
     for g, share in zip(guns, shares):
         w = g['w']
-        hits = w['rate'] * g['duty'] * share
+        rounds_per_second = w['rate'] * g['duty']
+        hits = rounds_per_second * share
         if hits <= 0:
             continue
         start = len(groups)
-        if w.get('rocket'):
-            remaining = w['ammo'] / (w['rate'] * g['duty']) - fired_for
+        if w['ammo'] is not None:
+            # Misses spend rounds at the same cadence as hits.
+            remaining = w['ammo'] / rounds_per_second - fired_for
             if remaining <= 0:
                 continue
         if w['p'] > 0:
             groups.append((hits, w['p'], w['pellets'], 'p'))
         if w['e'] > 0:
             groups.append((hits, w['e'], w['pellets'], 'e'))
-        if w.get('rocket'):
+        if w['ammo'] is not None:
             expiring.setdefault(remaining, []).extend(groups[start:])
     if not groups:
         return math.inf
@@ -503,6 +503,7 @@ class Measure:
         S = self.S
         T, E = S[target], S[escort]
         tf, ef = self.fit(T, None, 99), self.fit(E, None, 99)        # AI crews sit in every turret
+        finite_guns = [g for g in f if g['w']['ammo'] is not None]
         best, info = math.inf, {'stretched': False, 'dry': False}
         for R in P['ai_distances']:
             fire_t = [P['ai_aim'] * lands(T, g, a, R, P['dodge_ai_fire']) for g in tf]
@@ -510,42 +511,32 @@ class Measure:
             on_t = [lands(a, g, T, R, 0.0, ai=True) for g in f]
             on_e = [lands(a, g, E, R, 0.0, ai=True) for g in f]
 
-            def plan(left):
-                target_hits = [x * s for x, s in zip(on_t, left)]
-                escort_hits = [x * s for x, s in zip(on_e, left)]
-                kt = kill_time(f, T, target_hits)
-                ke = kill_time(f, E, escort_hits)
-                out = []
-                if not math.isinf(kt):               # target first: the contract ends when it dies, and every escort fires throughout
-                    total = kt + P['line_up']
-                    die = kill_time(tf + ef, a, fire_t + [x * n for x in fire_e])
-                    out.append((total * max(1.0, total / die), kt, total > die))
-                    if n and not math.isinf(ke):     # or escorts first, then the target
-                        escort_times = [ke] * n
-                        if any(g['w'].get('rocket') for g in f):
-                            for i in range(1, n):
-                                escort_times[i] = kill_time(f, E, escort_hits, fired_for=sum(escort_times[:i]))
-                            kt = kill_time(f, T, target_hits, fired_for=sum(escort_times))
-                        firing = sum(escort_times) + kt
-                        if math.isfinite(firing):
-                            total = firing + (n + 1) * P['line_up']
-                            alive = sum((n-i) * (seconds + P['line_up']) for i, seconds in enumerate(escort_times)) / total
-                            die = kill_time(tf + ef, a, fire_t + [x * alive for x in fire_e])
-                            out.append((total * max(1.0, total / die), firing, total > die))
-                return min(out) if out else (math.inf, math.inf, False)
+            kt = kill_time(f, T, on_t)
+            if not math.isfinite(kt):
+                continue
+            # The contract ends with the target. Every escort fires in the target-first plan.
+            total = kt + P['line_up']
+            die = kill_time(tf + ef, a, fire_t + [x * n for x in fire_e])
+            plans = [(total * max(1.0, total / die), kt, total > die)]
+            if n and math.isfinite(ke := kill_time(f, E, on_e)):
+                escort_times = [ke] * n
+                if finite_guns:
+                    # Carry the same magazines between opponents. Lineup time spends no ammunition.
+                    for i in range(1, n):
+                        escort_times[i] = kill_time(f, E, on_e, fired_for=sum(escort_times[:i]))
+                    kt = kill_time(f, T, on_t, fired_for=sum(escort_times))
+                firing = sum(escort_times) + kt
+                if math.isfinite(firing):
+                    total = firing + (n + 1) * P['line_up']
+                    alive = sum((n-i) * (seconds + P['line_up']) for i, seconds in enumerate(escort_times)) / total
+                    die = kill_time(tf + ef, a, fire_t + [x * alive for x in fire_e])
+                    plans.append((total * max(1.0, total / die), firing, total > die))
 
-            took, firing, stretched = plan([1.0] * len(f))
-            dry = False
-            for _ in range(2):                       # a gun that runs dry counts for the share of the fight its ammunition lasts
-                if math.isinf(firing):
-                    break
-                left = [1.0 if g['w']['ammo'] is None or g['w'].get('rocket') else min(1.0, g['w']['ammo'] / max(1e-9, g['w']['rate'] * g['duty'] * firing)) for g in f]
-                if min(left) >= 0.999:
-                    break
-                dry = True
-                took, firing, stretched = plan(left)
+            took, firing, stretched = min(plans)
             if took < best:
-                best, info = took, {'stretched': stretched, 'dry': dry}
+                best = took
+                info = {'stretched': stretched, 'dry': any(
+                    g['w']['ammo'] < g['w']['rate'] * g['duty'] * firing for g in finite_guns)}
         return (best, info) if detail else best
 
     def ai(self, which, friends=0):
@@ -706,13 +697,14 @@ class Measure:
             if paper <= .4:
                 weak.append((1 - paper, f'on paper {many(1 - paper)} {"out-guns" if 1 - paper > .99 else "out-gun"} it'))
             if hurt < .9:
-                weak.append((2 - hurt, "its guns can't get through some fighters' armor" if hurt >= .5 else "its guns can't get through most fighters' armor"))
+                weak.append((2 - hurt, "some fighters survive even when every shot lands" if hurt >= .5
+                             else "most fighters survive even when every shot lands"))
         else:
             pace, down = x['pace'], x['brought_down']
             if not x['hurts']:
-                weak.append((3, f"its guns can't get through {article(x['target'])} {x['target']}'s armor"))
+                weak.append((3, f"{article(x['target'])} {x['target']} survives even when every shot lands"))
             elif x['hurts_biggest']:
-                strong.append((.6, "its guns get through big ships' armor"))
+                strong.append((.6, "its guns can finish even the biggest modeled target at full hits"))
             if pace is not None and pace >= .6:
                 strong.append((pace, 'its guns bring targets down faster than any other ship' if pace == 1 else f'its guns bring targets down faster than {many(pace, "ship")}'))
             elif pace is not None and pace <= .3:

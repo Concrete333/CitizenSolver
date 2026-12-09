@@ -1,6 +1,7 @@
 """The fight measure's rules on made-up ships: can it hurt, can it hit, who picks the distance, who lasts."""
 import math
 import unittest
+from unittest.mock import patch
 
 from citizensolver.fight import Measure, about, article, between, duel, kill_time, lands, many, short
 
@@ -50,6 +51,39 @@ class Rules(unittest.TestCase):
         self.assertTrue(math.isinf(kill_time([pod], heavy, [1])))
         self.assertAlmostEqual(kill_time([pod], ship(vital=2700), [1]), 18)
         self.assertTrue(math.isinf(kill_time([pod], ship(vital=2701), [1])))
+
+    def test_finite_gun_spends_rounds_on_misses_at_its_own_firing_cadence(self):
+        gun = mounted({**weapon(p=100, rate=10), 'ammo': 10})
+        gun['duty'] = .5
+        target = ship(vital=600)
+        self.assertAlmostEqual(kill_time([gun], target, [1]), 1.2)
+        self.assertTrue(math.isinf(kill_time([gun], target, [.5])))
+        self.assertAlmostEqual(kill_time([gun], ship(vital=500), [.5]), 2)
+        for rounds in (0, 1):
+            gun['w']['ammo'] = rounds
+            self.assertTrue(math.isinf(kill_time([gun], target, [1])))
+
+    def test_mixed_fit_keeps_its_energy_rate_after_the_ballistic_gun_empties(self):
+        ballistic = mounted({**weapon(p=32), 'ammo': 1})
+        laser = mounted(weapon(e=10))
+        target = ship(vital=300)
+        self.assertAlmostEqual(kill_time([ballistic, laser], target, [1, 1]), 2.68)
+        self.assertAlmostEqual(kill_time([ballistic, laser], target, [1, 1], fired_for=.1), 3)
+        self.assertAlmostEqual(kill_time([ballistic, laser], target, [.5, 1]), 2.84)
+
+    def test_bounty_escorts_and_target_share_one_finite_magazine(self):
+        attacker = ship(vital=100)
+        target = ship(key='T')
+        escort = ship(key='E', vital=60, guns=[
+            {'who':'pilot', 'stock':'escort_gun', 'port':'gun', 'arc':0, 'swing':0}])
+        model = Measure({'T':target, 'E':escort}, {'escort_gun':weapon(e=4, rate=1)})
+        laser = mounted(weapon(e=10, rate=1))
+        for rocket in (False, True):
+            with self.subTest(rocket=rocket), patch('citizensolver.fight.lands', return_value=1):
+                finite = mounted({**weapon(p=50, rate=1), 'ammo':1, 'rocket':rocket})
+                result = model.contract_time(attacker, [finite, laser], 'T', 'E', 2, detail=True)
+            # First escort takes 1s, second 6s, then the main target 100s, plus three lineups.
+            self.assertEqual(result, (137, {'stretched':False, 'dry':True}))
 
     def test_dodging_lowers_the_share_of_shots_that_land(self):
         a, t, gun = ship(), ship(key='B'), mounted(weapon(e=10, speed=800))

@@ -13,6 +13,7 @@ from threading import Event, Thread
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
+from citizensolver import fight, fight_loadouts
 from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.optimizer import Search, optimize, meets, score
 from citizensolver.precompute import compact_write, compile_catalogue, descriptor, export_site, identity, encode_index, options_payload, read_fight, stock_index, RECIPES
@@ -98,6 +99,19 @@ class Precompute(unittest.TestCase):
         stock = json.loads((site / 'stock.json').read_text(encoding='utf-8'))
         self.assertEqual(stock['generation'], index['generation'])
         self.assertFalse(stock['dynamic'])
+
+    def test_combat_rule_changes_expire_the_fight_measure_and_build_bank(self):
+        with patch.object(fight, 'SCHEMA', fight.SCHEMA - 1), patch.object(fight_loadouts, 'VERSION', fight_loadouts.VERSION - 1):
+            previous, _ = self.compile()
+        directory = self.root / 'precomputed' / previous['generation']
+        self.assertEqual(previous['model_version'], MODEL_VERSION)
+        self.assertIsNone(read_fight(self.root, self.catalogue, self.equipment))
+        self.assertFalse(descriptor(self.catalogue, self.market, self.equipment, self.root)['ready'])
+        fresh, _ = self.compile()
+        self.assertNotEqual(fresh['generation'], previous['generation'])
+        self.assertEqual(read_fight(self.root, self.catalogue, self.equipment)['fight_schema'], fight.SCHEMA)
+        self.assertEqual(descriptor(self.catalogue, self.market, self.equipment, self.root)['generation'], fresh['generation'])
+        self.assertTrue((directory / 'index.json').exists())
 
     def test_cold_stock_document_and_detail_work_without_a_precomputed_bank(self):
         self.ship['Role'] = 'Light Fighter'

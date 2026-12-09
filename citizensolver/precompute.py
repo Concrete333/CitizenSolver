@@ -172,8 +172,8 @@ def descriptor(catalogue, market, equipment, folder=DEFAULT_DATA):
     paths = sorted(root.glob('*/index.json'), key=lambda p: (p.parent.name == wanted, p.stat().st_mtime), reverse=True)
     for path in paths:
         index = json.loads(path.read_text(encoding='utf-8'))
-        # Never silently rank an old snapshot/model using current metadata.
-        if index['data']['revision'] != catalogue.manifest['revision'] or index['model_version'] != MODEL_VERSION:
+        if (index['data']['revision'] != catalogue.manifest['revision'] or index['model_version'] != MODEL_VERSION
+                or index.get('fight_version') != fight_loadouts.VERSION):
             continue
         index = refresh_index(index, catalogue, market, equipment, path.parent)
         generation = index['generation']

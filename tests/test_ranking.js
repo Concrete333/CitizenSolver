@@ -73,8 +73,11 @@ assert.equal(stockChoice.upgrade_improves_stock,false);
 const duelRequest={...body,scope:'ship',ship:'ship',goal:'pvp',upgrade:true,combat:{opponent:'players',people:1},search:{...body.search,equipment_mode:'shop'}};
 const duelIndex={...fixedIndex,objectives:[...fixedIndex.objectives,{id:'pvp'}],ships:[{...fixedIndex.ships[0],
   candidates:fixedIndex.ships[0].candidates.map((c,i)=>({...c,changed_items:i?['gun']:[],
-    combat:{'players/0':{version:2,score:i ? 28/54 : 27/54,baseline_score:.5}}}))}]};
+    combat:{'players/0':{version:3,score:i ? 28/54 : 27/54,baseline_score:.5}}}))}]};
 assert.deepEqual(Ranking.rank(duelIndex,duelRequest).results.map(r=>r.id),['1'],'A measurable improvement cannot lose to a cheaper build with a lower fight score');
-duelIndex.ships[0].candidates.forEach(row=>row.combat['players/0'].version=1);
-assert.throws(()=>Ranking.rank(duelIndex,duelRequest),/not prepared/,'Old weighted duel scores cannot rank a new upgrade');
+duelIndex.ships[0].candidates.forEach(row=>row.combat['players/0'].version=2);
+assert.throws(()=>Ranking.rank(duelIndex,duelRequest),/not prepared/,'Old duel scores cannot rank a new upgrade');
+const oldFit=Ranking.replay(duelIndex,{...detail,builds:{0:recordedStock}},{...spec,combat:duelRequest.combat});
+assert.deepEqual(oldFit.equipment,spec.equipment);
+assert.equal(oldFit.combat_outcome,undefined,'Old combat scores are dropped without losing the exact saved fit');
 console.log('Browser ranking, seller-refresh overlays, carrier exclusions, no-gun reasons and exact replay passed');

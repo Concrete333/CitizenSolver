@@ -144,6 +144,7 @@ const BuildRanking = (() => {
     }
     return chosen.sort((a,b)=>b.score-a.score).slice(0,limit);
   }
+  const fightVersion=3;
   const combatKey=f=>f.opponent+'/'+Math.min(2,(f.people || 1)-1)+(f.solo && f.people>1?'+solo':'');
   function rank(index,body,explainEmpty=true) {
     const fightSearch=body.scope==='ship' && (body.upgrade || body.combat) && ['pvp','pve'].includes(body.goal);
@@ -179,7 +180,7 @@ const BuildRanking = (() => {
           && (!required || c.metrics[required]!=null && (goal!=='handling' || c.metrics.yaw!=null))
           && (!['damage','burst','alpha','pve','pvp','balanced','stealth'].includes(goal) || c.metrics.reference_duration_dps!=null));
         if(fight) {
-          const outcome=c=>c.combat?.[fightKey]?.version===2 && c.combat[fightKey];
+          const outcome=c=>c.combat?.[fightKey]?.version===fightVersion && c.combat[fightKey];
           if(!entry.candidates.some(outcome)) throw Error('This fight is not prepared. Open standard parts, choose Open on my computer, then run Find upgrades in the calculation preview.');
           feasible=entry.candidates.filter(c=>(c.modes.includes(s.equipment_mode) || c.modes.includes('fight') && (s.equipment_mode!=='stock' || !c.changed_items.length)) && !c.scatterguns && meets(c.metrics,s) && outcome(c) &&
             (!c.changed_items?.length || outcome(c).score>outcome(c).baseline_score+1e-10) &&
@@ -296,7 +297,7 @@ const BuildRanking = (() => {
     if(spec.combat) {
       const row=index.ships.find(e=>e.ship.id===spec.ship)?.candidates.find(c=>detail.builds[c.id]===found);
       const outcome=row?.combat?.[combatKey(spec.combat)];
-      if(outcome?.version===2) build.combat_outcome={...outcome,...spec.combat};
+      if(outcome?.version===fightVersion) build.combat_outcome={...outcome,...spec.combat};
     }
     return build;
   }

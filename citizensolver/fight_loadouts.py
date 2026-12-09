@@ -8,7 +8,7 @@ from .engine import ModelError, ShipModel
 from .equipment import offers_for, reported_unit_price
 from .optimizer import meets
 
-VERSION = 2
+VERSION = 3
 
 
 def scenario(value):
