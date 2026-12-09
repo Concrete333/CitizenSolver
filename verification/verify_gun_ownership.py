@@ -88,12 +88,14 @@ def check_evidence(current, historical, delta):
         active_paths = {chain[-1]['PortId']:(path_key(chain), operator)
                         for chain, operator in gun_ports(current, ship) if all(p.get('ClassName') for p in chain)}
         hardpoints = {p['PortId']:p['HardpointName'] for p,_ in walk_ports(ship['Loadout'])}
+        roles = {s['HardpointName']:s.get('Role') for s in (ship.get('Seating') or {}).get('Seats', [])}
         for root, mount in row['mounts'].items():
             fitted = next(p for p in ship['Loadout'] if p['HardpointName'] == root)
             position = next(p for p in ship['MountingPositions'] if p['PortId'] == fitted['PortId'])
             stations = [(r['Kind'], r.get('SeatPortId'), hardpoints.get(r.get('SeatPortId')))
                         for r in position.get('OperatingStations', [])]
-            assert stations == [(r['kind'], r['port'], r['hardpoint']) for r in mount['stations']]
+            assert [(kind, port, seat, roles.get(seat)) for kind, port, seat in stations] == [
+                (r['kind'], r['port'], r['hardpoint'], r['role']) for r in mount['stations']]
             assert fitted.get('IsPilotSlaveable') == mount['slaving']
             for path in mount['paths']:
                 key, who = active_paths[path['port']]
