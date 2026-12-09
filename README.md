@@ -31,6 +31,8 @@ Open **http://127.0.0.1:8765** to go from stock discovery to changing equipment 
 
 This is the supported calculation-enabled delivery shape for local use. The browser and exact Python engine share an origin, with the engine evaluating equipment, pips and common firing conditions against one snapshot. A self-contained browser calculator would require packaging a Python runtime and model data for the browser or maintaining a second implementation. Either route would need to pass the same exact replay and calculation checks. A public calculation service would also need production request controls, distribution rights and hosting approval.
 
+The launcher prepares ready-made builds in the background. If the first 30-minute pass pauses, preparation resumes automatically using the ship files already saved. Stock searches remain available, and **Game data and prices** shows preparation progress separately from game-data updates. A restart also reuses completed ship files for the same inputs.
+
 ### Local static preview
 
 ```powershell
@@ -42,7 +44,7 @@ Open `http://127.0.0.1:8766`. This standalone export includes the stock catalogu
 
 Share links use the preview's address. A loopback address such as 127.0.0.1 points to the device opening it. For another installation, paste the link into Saved builds on a matching CitizenSolver preview or transfer the exported JSON. The export command writes local files. Public data-serving rights and production cache policy remain open.
 
-Preparation pauses between ships after `--time-limit` seconds (default 1800); rerunning resumes completed ship files. Cache generations live under ignored `data/precomputed/`, and previews under ignored `builds/`. To refresh a preview after changing app code, rerun the same command: it reuses the completed catalogue and recopies the assets.
+The `precompute` command exits at a ship boundary after its `--time-limit` budget (1,800 seconds by default). Run it again to resume from completed ship files. Cache generations live under ignored `data/precomputed/`, and previews under ignored `builds/`. Rerun the command after an app change to reuse the completed catalogue and recopy the preview assets.
 
 The gimbal/fixed switch is hidden: all 319 verified mount swaps in the current snapshot preserve gun size and calculated numbers. Exact mount replay and the validated local API remain available for existing builds. No aiming-mode accuracy or fire-rate effect is invented.
 

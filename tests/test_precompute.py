@@ -10,14 +10,17 @@ import unittest
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from threading import Event, Thread
+from types import SimpleNamespace
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 from citizensolver import fight, fight_loadouts
 from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.optimizer import Search, optimize, meets, score
-from citizensolver.precompute import compact_write, compile_catalogue, descriptor, export_site, identity, encode_index, options_payload, read_fight, stock_index, RECIPES
-from citizensolver.server import handler
+from citizensolver.precompute import (PreparationStopped, build_ship, compact_write, compile_catalogue, descriptor,
+                                      digest, export_site, identity, encode_index, options_payload, read_fight,
+                                      stock_index, RECIPES)
+from citizensolver.server import handler, serve
 from citizensolver.workbench import OBJECTIVES
 from tests.helpers import fixture, market_fixture
 from tests.precomputed_oracle import reference_rank, projection
@@ -356,6 +359,139 @@ assert.throws(()=>R.decode(broken),/ready-made builds could not be read/);
                 preview.stop_maintenance.set()
         self.assertEqual(published[0]['generation'], index['generation'])
         self.assertEqual(published[0]['market']['ships']['test_ship']['auec'], 1900)
+
+    def test_startup_maintenance_resumes_a_real_ship_checkpoint(self):
+        other = copy.deepcopy(self.ship)
+        other.update(ClassName='OTHER', Name='Z Second ship')
+        self.catalogue.ships['OTHER'] = other
+        market = market_fixture(self.catalogue)
+        compact_write(self.root / 'equipment-market.json', self.equipment)
+        generation = identity(self.catalogue, market, self.equipment)
+        first_file = self.root / 'precomputed' / generation / (digest('TEST_Ship') + '.json')
+        resumed, release, finished = Event(), Event(), Event()
+        built = []
+        tick = [0]
+        clock = SimpleNamespace(monotonic=lambda: tick[0])
+
+        def build(*args, **kwargs):
+            ship_id = args[1]['ClassName']
+            built.append(ship_id)
+            if ship_id == 'OTHER':
+                resumed.set()
+                if not release.wait(5):
+                    raise RuntimeError('Test failed to release second ship')
+            result = build_ship(*args, **kwargs)
+            tick[0] = 2
+            return result
+
+        with patch('citizensolver.server.time', clock), patch('citizensolver.precompute.time', clock), \
+             patch('citizensolver.server.PREPARE_SECONDS', 1), \
+             patch('citizensolver.server.check_updates', return_value={'state':'current'}), \
+             patch('citizensolver.server.Catalogue', return_value=self.catalogue), \
+             patch('citizensolver.server.stale', return_value=False), \
+             patch('citizensolver.server.compile_catalogue', wraps=compile_catalogue) as prepare, \
+             patch('citizensolver.precompute.build_ship', side_effect=build):
+            request_handler = handler(self.catalogue, market, self.root, automatic_updates=True)
+            with ThreadingHTTPServer(('127.0.0.1', 0), request_handler) as server:
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                base = f'http://127.0.0.1:{server.server_port}'
+                wait = request_handler.stop_maintenance.wait
+
+                def completed(seconds):
+                    finished.set()
+                    return wait(seconds)
+
+                def get(path):
+                    with urlopen(base + path, timeout=5) as response:
+                        return json.load(response)
+
+                try:
+                    with patch.object(request_handler.stop_maintenance, 'wait', side_effect=completed):
+                        self.assertTrue(resumed.wait(5))
+                        saved_bytes = first_file.read_bytes()
+                        preparing = get('/options.json')
+                        self.assertEqual(preparing['updates']['state'], 'current')
+                        self.assertFalse(preparing['precomputed']['ready'])
+                        self.assertEqual(preparing['preparation'], {
+                            'state':'running', 'resuming':True, 'done':1, 'total':2, 'ship':'Z Second ship'})
+                        self.assertTrue(get('/stock.json')['ships'])
+                        request = Request(base + '/api/precompute', data=b'{}', headers={'Content-Type':'application/json'})
+                        with self.assertRaises(HTTPError) as already_running:
+                            urlopen(request, timeout=5)
+                        self.assertEqual(already_running.exception.code, 409)
+                        release.set()
+                        self.assertTrue(finished.wait(5))
+                        ready = get('/options.json')
+                        self.assertEqual(ready['preparation']['state'], 'ready')
+                        self.assertEqual(ready['precomputed']['generation'], generation)
+                        self.assertEqual(len(get(ready['precomputed']['url'])['ships']), 2)
+                        self.assertEqual(first_file.read_bytes(), saved_bytes)
+                        self.assertEqual(built, ['TEST_Ship', 'OTHER'])
+                        self.assertEqual([call.kwargs.get('deadline') for call in prepare.call_args_list], [1, None])
+                finally:
+                    release.set()
+                    request_handler.stop_maintenance.set()
+                    server.shutdown()
+                    thread.join(timeout=5)
+
+    def test_shutdown_keeps_completed_ship_and_restart_reuses_it(self):
+        other = copy.deepcopy(self.ship)
+        other.update(ClassName='OTHER', Name='Z Second ship')
+        self.catalogue.ships['OTHER'] = other
+        market = market_fixture(self.catalogue)
+        stop = Event()
+
+        def build_then_stop(*args, **kwargs):
+            result = build_ship(*args, **kwargs)
+            stop.set()
+            return result
+
+        with patch('citizensolver.precompute.build_ship', side_effect=build_then_stop) as first:
+            with self.assertRaises(PreparationStopped):
+                compile_catalogue(self.catalogue, market, self.equipment, self.root, stop=stop)
+        self.assertEqual(first.call_count, 1)
+        self.assertFalse(descriptor(self.catalogue, market, self.equipment, self.root)['ready'])
+        with patch('citizensolver.precompute.build_ship', wraps=build_ship) as resumed:
+            index = compile_catalogue(self.catalogue, market, self.equipment, self.root, stop=Event())
+        self.assertEqual(resumed.call_count, 1)
+        self.assertEqual(resumed.call_args.args[1]['ClassName'], 'OTHER')
+        self.assertEqual(len(index['ships']), 2)
+
+    def test_actual_timeout_is_reported_as_preparation_failure(self):
+        def fail(*args, stop, **kwargs):
+            stop.set()
+            raise TimeoutError('test storage timeout')
+
+        with patch('citizensolver.server.Thread') as worker, \
+             patch('citizensolver.server.check_updates', return_value={'state':'current'}), \
+             patch('citizensolver.server.Catalogue', return_value=self.catalogue), \
+             patch('citizensolver.server.stale', return_value=False), \
+             patch('citizensolver.server.compile_catalogue', side_effect=fail) as prepare:
+            request_handler = handler(self.catalogue, self.market, self.root, automatic_updates=True)
+            with self.assertLogs('citizensolver.server', 'ERROR') as log:
+                worker.call_args.kwargs['target']()
+            prepare.assert_called_once()
+            self.assertIn('test storage timeout', log.output[0])
+        with ThreadingHTTPServer(('127.0.0.1', 0), request_handler) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with urlopen(f'http://127.0.0.1:{server.server_port}/options.json', timeout=5) as response:
+                    options = json.load(response)
+                self.assertEqual(options['updates']['state'], 'current')
+                self.assertEqual(options['preparation'], {'state':'failed', 'error':'test storage timeout'})
+                self.assertFalse(options['precomputed']['ready'])
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
+
+    def test_launcher_port_conflict_does_not_start_preparation(self):
+        with patch('citizensolver.server.ThreadingHTTPServer', side_effect=OSError('port already in use')), \
+             patch('citizensolver.server.handler') as create_handler:
+            with self.assertRaisesRegex(OSError, 'port already in use'):
+                serve(self.catalogue, data_folder=self.root)
+        create_handler.assert_not_called()
 
     def test_static_routes_need_no_solver_and_reject_paths_outside_catalogue(self):
         index, _ = self.compile()

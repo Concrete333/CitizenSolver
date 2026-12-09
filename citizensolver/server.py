@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import gzip
 import hashlib
+import logging
 import re
 import time
 from pathlib import Path
@@ -19,15 +20,19 @@ from .workbench import search_workbench
 from .comparison import replay, compare_loadouts, change_mounts
 from .mounts import mount_choices
 from .updates import check_updates, read_status, stale, CACHE_SECONDS
-from .precompute import build_ship, compile_catalogue, descriptor, options_payload, read_fight, stock_generation, stock_index
+from .precompute import (PreparationPaused, PreparationStopped, build_ship, compile_catalogue, descriptor,
+                         options_payload, read_fight, stock_generation, stock_index)
 
 STATIC = Path(__file__).with_name("static")
+PREPARE_SECONDS = 1800
+LOG = logging.getLogger(__name__)
 
 
 def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updates=False, preview=False):
     solve_lock, state_lock, maintenance_lock, stock_lock = Lock(), Lock(), Lock(), Lock()
     state = {"market": market_for_catalogue(catalogue, market or {"ships": {}, "downloaded_at": None}), "jobs": {},
-             "equipment": read_equipment(data_folder), 'catalogue':catalogue, 'updates':read_status(data_folder)}
+             "equipment": read_equipment(data_folder), 'catalogue':catalogue, 'updates':read_status(data_folder),
+             'preparation':{'state':'idle'}}
     stop_maintenance = Event()
     stock_cache = None
 
@@ -46,8 +51,36 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
     def prepare(progress=lambda *args: None):
         with state_lock:
             current, market, equipment = state['catalogue'], state['market'], state['equipment']
-        return compile_catalogue(current, market, equipment, data_folder, progress=progress,
-                                 deadline=time.monotonic() + 1800)
+            preparation = state['preparation'] = {'state':'running', 'done':0, 'total':0}
+
+        def report(done, total, ship):
+            with state_lock:
+                if done < preparation['done']:
+                    return
+                preparation.update(done=done, total=total, ship=ship)
+            progress(done, total, ship)
+
+        try:
+            try:
+                index = compile_catalogue(current, market, equipment, data_folder, progress=report,
+                                          deadline=time.monotonic() + PREPARE_SECONDS, stop=stop_maintenance)
+            except PreparationPaused:
+                # Keep the same inputs and lock. The resumed pass runs to completion or shutdown.
+                with state_lock:
+                    preparation['resuming'] = True
+                index = compile_catalogue(current, market, equipment, data_folder, progress=report, stop=stop_maintenance)
+        except PreparationStopped:
+            with state_lock:
+                state['preparation'] = {'state':'idle'}
+            raise
+        except Exception as exc:
+            with state_lock:
+                state['preparation'] = {'state':'failed', 'error':str(exc)}
+            LOG.exception('Ready-made build preparation failed')
+            raise
+        with state_lock:
+            state['preparation'] = {'state':'ready'}
+        return index
 
     def update_data(force=False):
         status = check_updates(data_folder, force=force)
@@ -66,12 +99,18 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
 
     def maintain():
         while not stop_maintenance.is_set():
-            if maintenance_lock.acquire(blocking=False):
+            if not maintenance_lock.acquire(blocking=False):
+                stop_maintenance.wait(60)
+                continue
+            try:
+                ready_to_prepare = False
                 try:
                     checked_at = state['updates'].get('checked_at')
                     status = update_data()
                     if status.get('state') not in {'failed', 'held'} or status.get('checked_at') == checked_at:
                         for key, refresh in [('equipment', sync_equipment), ('market', sync_market)]:
+                            if stop_maintenance.is_set():
+                                return
                             if stale(state[key].get('downloaded_at'), CACHE_SECONDS):
                                 try:
                                     result = refresh(data_folder)
@@ -80,15 +119,21 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                                 except (OSError, ValueError, KeyError, TypeError) as exc:
                                     with state_lock:
                                         state['updates']['market_warning'] = f'{key} refresh failed; cached reports retained: {exc}'
-                        prepare()
+                        ready_to_prepare = True
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     with state_lock:
                         state['updates'] = {'state':'failed', 'message':f'Update failed; current session retained: {exc}'}
-                finally:
-                    maintenance_lock.release()
-                stop_maintenance.wait(3600)
-            else:
-                stop_maintenance.wait(60)
+                if ready_to_prepare:
+                    try:
+                        prepare()
+                    except PreparationStopped:
+                        return
+                    except Exception:
+                        # prepare() already recorded the actual preparation failure.
+                        pass
+            finally:
+                maintenance_lock.release()
+            stop_maintenance.wait(3600)
 
     def run(job, body, refresh=False):
         def progress(done, total, name):
@@ -179,9 +224,11 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
             elif url.path in {"/api/options", "/options.json"}:
                 with state_lock:
                     catalogue = state['catalogue']
-                    self.reply(200, options_payload(catalogue, state['market'], state['equipment'],
+                    value = options_payload(catalogue, state['market'], state['equipment'],
                         descriptor(catalogue, state['market'], state['equipment'], data_folder),
-                        fights=read_fight(data_folder, catalogue, state['equipment']), updates=state['updates'], preview=preview))
+                        fights=read_fight(data_folder, catalogue, state['equipment']), updates=state['updates'], preview=preview)
+                    value['preparation'] = dict(state['preparation'])
+                self.reply(200, value)
             elif url.path == '/stock.json':
                 self.send_body(200, stock_document(), 'application/json; charset=utf-8', 'no-cache')
             elif url.path == '/api/stock-detail':
@@ -267,6 +314,12 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     self.reply(200, result)
                     return
                 if self.path in {"/api/search", "/api/precompute", '/api/updates/refresh', "/api/market/refresh", "/api/equipment/refresh"}:
+                    if self.path == '/api/precompute':
+                        with state_lock:
+                            preparing = state['preparation']['state'] == 'running'
+                        if preparing:
+                            self.reply(409, {"error": "Ready-made builds are already being prepared"})
+                            return
                     if not solve_lock.acquire(blocking=False):
                         self.reply(409, {"error": "A search or market refresh is already running"})
                         return
@@ -315,8 +368,10 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
 
 
 def serve(catalogue, port=8765, data_folder=DEFAULT_DATA, *, preview=False):
-    with ThreadingHTTPServer(("127.0.0.1", port), handler(catalogue, read_market(data_folder), data_folder,
-            automatic_updates=not preview, preview=preview)) as server:
+    # Own the launcher port before starting background preparation.
+    with ThreadingHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler) as server:
+        server.RequestHandlerClass = handler(catalogue, read_market(data_folder), data_folder,
+                                             automatic_updates=not preview, preview=preview)
         print(f"CitizenSolver: http://127.0.0.1:{server.server_port} (Ctrl+C to stop)", flush=True)
         try:
             server.serve_forever()

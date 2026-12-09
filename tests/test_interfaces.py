@@ -150,7 +150,7 @@ class Interfaces(unittest.TestCase):
                 'citizensolver.server.sync_equipment', return_value={'items': {}}) as equipment, patch(
                 'citizensolver.server.compile_catalogue') as prepare:
             handler(self.catalogue, data_folder=self.temp.name, automatic_updates=True)
-            event.return_value.is_set.side_effect = [False, False, True]
+            event.return_value.is_set.side_effect = lambda: event.return_value.wait.call_count >= 2
 
             def check(*args, **kwargs):
                 market.assert_not_called()

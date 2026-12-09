@@ -40,6 +40,14 @@ CONDITIONS = {'duration': 120, 'full_flight_power': True, 'allow_scatterguns': F
               'beam': 3, 'passes': 1, 'max_evaluations': 3000, 'limit': 3}
 
 
+class PreparationPaused(TimeoutError):
+    """The requested time limit was reached between ships."""
+
+
+class PreparationStopped(Exception):
+    """The server shut down before preparation finished."""
+
+
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
 
@@ -403,9 +411,15 @@ def build_ship(catalogue, ship, market, equipment, recipes=RECIPES):
 
 
 def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, progress=lambda *args: None,
-                      recipes=RECIPES, deadline=None):
+                      recipes=RECIPES, deadline=None, stop=None):
     """Reuse completed ship files after interruption; publish the index last."""
+    def check_stop():
+        if stop is not None and stop.is_set():
+            raise PreparationStopped('Build preparation stopped. Completed ship files were kept.')
+
+    check_stop()
     prepare_fight(catalogue, equipment, folder)
+    check_stop()
     generation = identity(catalogue, market, equipment, recipes)
     destination = Path(folder) / 'precomputed' / generation
     index_path = destination / 'index.json'
@@ -427,8 +441,9 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
     entries = []
     ships = catalogue.list_ships()
     for i, row in enumerate(ships):
+        check_stop()
         if deadline is not None and time.monotonic() >= deadline:
-            raise TimeoutError('Precomputation time limit reached; complete ship files retained for resumption')
+            raise PreparationPaused('Precomputation time limit reached; complete ship files retained for resumption')
         progress(i, len(ships), row['name'])
         ship = catalogue.ships[row['id']]
         # Use a digest filename: source ids never become filesystem paths.
@@ -460,6 +475,7 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
                         'candidates': detail['candidates'], 'errors': detail['errors'],
                         'cargo': {'metrics': detail['cargo']['metrics']} if detail['cargo'] else None,
                         'roster_exclusions': [roster_exclusion(catalogue, ship, record, variants) for variants in (False, True)]})
+    check_stop()
     index = {'schema': SCHEMA, 'fight_version': fight_loadouts.VERSION, 'generation': generation, 'data': catalogue.manifest, 'model_version': MODEL_VERSION,
              'created_at': datetime.now(timezone.utc).isoformat(), 'conditions': CONDITIONS, 'recipes': recipes,
              'priorities': PRIORITIES, 'objectives': OBJECTIVES, 'hangars': HANGARS, 'size_bands': BANDS,

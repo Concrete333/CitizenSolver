@@ -19,6 +19,7 @@ const presets = {
   cargo: {weights: {cargo:65, shields:15, speed:15, handling:5}, text:'Cargo first, then shields and speed.'},
 };
 let options, lastResult, busy = false, view = 'guided', weights = makeWeights(presets.pve.weights);
+let manualPreparation = false;
 let viewDefaults, retryAction, selectedFitView, answers = {};
 const views = {guided:{}, owned:{}, advanced:{}};
 const budgetControls = ['budget-band','budget-currency','budget','ship-size','crew'];
@@ -403,20 +404,28 @@ async function runJob(path, body) {
   return await followJob(job.id, path);
 }
 async function followJob(id, path) {
-  // Polling is confined to the UI; the server performs one search per job.
+  // The server performs the work once; the UI follows its progress.
+  const preparing=path==='/api/precompute';
   let available=false;
   for (;;) {
     const state = await api('/api/jobs/' + id);
-    if (state.status === 'error') {sessionStorage.removeItem('citizensolver-job'); throw new Error(state.error);}
-    if (state.status === 'complete') {sessionStorage.removeItem('citizensolver-job'); return state.result;}
-    const p = state.progress;
-    if(path!=='/api/search' && p.total && !available) {
-      await loadOptions(); available=options.precomputed?.ready;
-      if(available) setBusy(false);
+    if (state.status==='error' || state.status==='complete') {
+      if (!preparing) sessionStorage.removeItem('citizensolver-job');
+      if (state.status==='error') throw new Error(state.error);
+      return state.result;
     }
-    if (p.total) {$('progress').max = p.total; $('progress').value = p.done;}
-    else $('progress').removeAttribute('value');
-    setStatus(path!=='/api/search' && p.total ? `Preparing saved builds · ${p.ship} · ${p.done} of ${p.total} ships complete` : path.includes('refresh') ? 'Refreshing source reports…' : `Searching ${p.ship} · ${p.done} of ${p.total || '…'} ships complete`);
+    const p = state.progress;
+    if (preparing) {
+      renderPreparation({...options.preparation,...p,state:'running'});
+    } else {
+      if(path!=='/api/search' && p.total && !available) {
+        await loadOptions(); available=options.precomputed?.ready;
+        if(available) setBusy(false);
+      }
+      if (p.total) {$('progress').max = p.total; $('progress').value = p.done;}
+      else $('progress').removeAttribute('value');
+      setStatus(path!=='/api/search' && p.total ? `Preparing saved builds · ${p.ship} · ${p.done} of ${p.total} ships complete` : path.includes('refresh') ? 'Refreshing source reports…' : `Searching ${p.ship} · ${p.done} of ${p.total || '…'} ships complete`);
+    }
     await new Promise(resolve => setTimeout(resolve, 800));
   }
 }
@@ -596,11 +605,30 @@ function moreShips(report) {
   update();
 }
 const UPDATE_WORDS = {checking:'Checking for new game data.', current:'Your game data is up to date.', activated:'New game data is in use.',
-  held:'Newer game data is only on another server, so yours stays as it is.', failed:'Newer game data was found but held back, so yours stays as it is.',
+  held:'Newer game data is only on another server, so yours stays as it is.', failed:'Could not update game data. The current data is still in use.',
   fallback:'Using the last game data that worked.'};
+function renderPreparation(progress=options.preparation) {
+  const ready=options.precomputed?.ready;
+  const running=manualPreparation || progress?.state==='running';
+  $('prepare-builds').disabled=running;
+  let message=ready ? 'Ready-made builds are prepared.' : "Ready-made builds aren't prepared yet.";
+  if (running) {
+    message=`${progress?.resuming ? 'Resuming' : 'Preparing'} ready-made builds.`;
+    if (progress?.total) {
+      message+=` ${number(progress.done ?? 0)} of ${number(progress.total)} ships complete.`;
+      if (progress.ship) message+=` Working on ${progress.ship}.`;
+    }
+  } else if (progress?.state==='failed') {
+    message='Could not prepare ready-made builds.';
+    if (progress.error) message+=` ${progress.error}`;
+  }
+  if (ready && (running || progress?.state==='failed')) message+=' Existing ready-made builds are available.';
+  const status=$('build-catalogue');
+  if (status.textContent!==message) status.textContent=message;
+}
 async function loadOptions(initial = false) {
   options = await api('/options.json');
-  $('build-catalogue').textContent=options.precomputed?.ready ? 'Ready-made builds are prepared.' : "Ready-made builds aren't prepared yet.";
+  renderPreparation();
   applyCapabilities();
   $('equipment-cache').textContent = options.equipment.downloaded_at ? `Shop prices from ${new Date(options.equipment.downloaded_at).toLocaleDateString()}.` : 'No shop prices yet, so only standard parts are used.';
   $('game-version').textContent = 'Star Citizen '+options.data.game_version.split('-')[0];
@@ -748,7 +776,8 @@ async function initialise() {
     setStatus(view==='guided'?'':'Set what you need, then press the button.');
     if (location.hash.startsWith('#build=')) await openSharedBuild(location.hash);
     const pending = options.local_api===false ? null : JSON.parse(sessionStorage.getItem('citizensolver-job') || 'null');
-    if (pending) {
+    if (pending?.path==='/api/precompute') sessionStorage.removeItem('citizensolver-job');
+    else if (pending) {
       setBusy(true);
       const result = await followJob(pending.id, pending.path);
       if (pending.path === '/api/search') showResults(result); else {await loadOptions(); setStatus('Prices updated.');}
@@ -888,7 +917,21 @@ setInterval(async () => {
 },30000);
 
 $('prepare-builds').addEventListener('click',async()=>{
-  setBusy(true);
-  try {await runJob('/api/precompute',{}); await loadOptions(); setStatus('Ready-made builds are prepared.'); await updateFightShortlist();}
-  catch(error) {setStatus(error.message,'error');} finally {setBusy(false);}
+  if (!options || options.local_api===false || $('prepare-builds').disabled) return;
+  manualPreparation=true;
+  renderPreparation();
+  let error;
+  try {
+    const job=await api('/api/precompute', {});
+    await loadOptions().catch(()=>{});
+    await followJob(job.id, '/api/precompute');
+  } catch (cause) {error=cause;}
+  try {await loadOptions();}
+  catch (cause) {error ||= cause;}
+  finally {
+    manualPreparation=false;
+    const reported=options.preparation?.state;
+    renderPreparation(error && reported!=='running' && reported!=='failed' ? {state:'failed',error:error.message} : undefined);
+  }
+  if (!error && !busy) await updateFightShortlist().catch(()=>{});
 });
