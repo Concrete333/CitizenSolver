@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from citizensolver.engine import ShipModel
-from citizensolver.ship_roster import reviewed_ships
+from citizensolver.ship_roster import exclusion, reviewed_removals, reviewed_ships
 from citizensolver.validation import export_checks, validate_snapshot
 from citizensolver.workbench import search_workbench, shortlist
 from tests.helpers import fixture, market_fixture
@@ -126,14 +126,48 @@ class ReviewSearch(unittest.TestCase):
         self.c._options.clear()
         self.assertEqual(ShipModel(self.c,self.ship).evaluate({'p3':'replacement'})['metrics']['shield_hp'],4500)
 
+    def test_pinned_target_roster_requires_exact_class_and_uuid(self):
+        version = '4.10.3-LIVE.13165946'
+        revision = '1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0'
+        galaxy = 'RSI_Galaxy'
+        cargo = 'RSI_Galaxy_TEMP_Cargo'
+        stable = 'AEGS_Avenger_Titan'
+        removed = 'AEGS_Hammerhead_Showdown'
+        old = reviewed_ships('4.10.2-LIVE.12913470')
+        records = {
+            galaxy: {'UUID': '01051d26-084e-4b4f-9566-ebd2251db0aa'},
+            cargo: {'UUID': 'e50eb3fc-bbc1-4baf-8878-8e8ca7e832ce'},
+            stable: {'UUID': old[stable]['uuid']},
+            removed: {'UUID': old[removed]['uuid']},
+        }
+        self.assertEqual(reviewed_ships(version, records, source_revision='f' * 40), {})
+        roster = reviewed_ships(version, records, source_revision=revision)
+        self.assertEqual(set(roster), {galaxy, cargo, stable})
+        self.assertEqual(roster[stable], old[stable])
+        self.assertEqual(roster[galaxy]['uex_vehicle_id'], 90)
+        self.assertEqual(roster[cargo]['variant_of'], galaxy)
+        self.assertNotIn('uex_vehicle_id', roster[cargo])
+        self.c.reviewed_ships = roster
+        self.assertIsNone(exclusion(self.c, {'ClassName': galaxy}, {'usd': 400, 'pledge_on_sale': True}))
+        self.assertIn('No recorded acquisition route', exclusion(self.c, {'ClassName': cargo}, {}))
+
+        records[stable]['UUID'] = records[galaxy]['UUID']
+        self.assertNotIn(stable, reviewed_ships(version, records, source_revision=revision))
+        self.assertEqual(reviewed_removals(version, 'f' * 40), {})
+        removals = reviewed_removals(version, revision)
+        self.assertEqual(len(removals), 6)
+        self.assertEqual(removals[removed]['uuid'], old[removed]['uuid'])
+
     def test_reviewed_pilot_mount_annotation_is_build_specific(self):
         self.assertEqual(reviewed_ships('4.10.2-LIVE.12913470')['AEGS_Redeemer']['pilot_remote_mounts'],
                          ['hardpoint_turret_remote_front'])
         self.assertEqual(reviewed_ships('4.10.2-LIVE.99999999'),{})
         gun={**self.ship['Loadout'][0],'PortId':'remote.loadout.0'}
         self.ship['Loadout'].append({'PortId':'remote','HardpointName':'reviewed_remote',
-                                    'IsPilotSlaveable':True,'Loadout':[gun]})
+                                    'IsPilotSlaveable':False,'Loadout':[gun]})
         self.ship['RemoteTurrets']=[{'HardpointName':'reviewed_remote'}]
         self.assertNotIn(gun['PortId'],ShipModel(self.c,self.ship).pilot_ports)
         self.c.reviewed_ships['TEST_Ship']['pilot_remote_mounts']=['reviewed_remote']
-        self.assertIn(gun['PortId'],ShipModel(self.c,self.ship).pilot_ports)
+        model = ShipModel(self.c, self.ship)
+        self.assertIn(gun['PortId'], model.pilot_ports)
+        self.assertNotIn(gun['PortId'], model.exported_control_ports)

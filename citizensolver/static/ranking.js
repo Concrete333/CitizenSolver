@@ -79,6 +79,7 @@ const BuildRanking = (() => {
     if(s.equipment_mode==='shop' && body.goal!=='cargo' && !index.equipment_downloaded_at) throw Error('Refresh component shops before choosing shop-listed upgrades');
     const combat=!['cargo','catalogue'].includes(body.goal) && (body.activity==='combat' || ['damage','burst','alpha','pve','pvp','balanced'].includes(body.goal) || body.goal==='custom' && weights.firepower>0);
     if(combat && !body.session_gunners && !(body.combat && body.scope==='ship')) s.min_dps=Math.max(s.min_dps,1e-9);
+    s.uses_combat=combat || body.goal==='stealth' || s.min_dps>0 || s.min_range>0 || s.min_velocity>0;
     return s;
   }
   function marketExclusion(record,body,hangars) {
@@ -160,6 +161,7 @@ const BuildRanking = (() => {
       const ship=entry.ship, market=index.market.ships[ship.id.toLowerCase()] || {};
       let reason=body.ship_size && !index.size_bands[body.ship_size].includes(ship.size) ? ship.size==null?'Ship size unknown':'Outside selected ship size band' : null;
       reason ||= body.scope==='class' ? entry.roster_exclusions[body.include_variants?1:0] : null;
+      if(!reason && s.uses_combat) reason=entry.combat_hold;
       if(!reason && body.scope==='class' && entry.quantum_drive===false) reason='Needs a carrier ship: no fitted quantum drive';
       if(!reason) {reason=marketExclusion(market,body,index.hangars); if(reason?.startsWith('No recorded ') && reason.endsWith(' price')) priceExclusions++;}
       if(!reason && (body.activity==='hauling' || goal==='cargo') && !positive(ship.cargo)) reason='Hauling requires positive known cargo-grid capacity';

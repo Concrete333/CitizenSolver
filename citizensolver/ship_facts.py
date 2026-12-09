@@ -41,6 +41,9 @@ def validate(facts):
             raise ValueError(f'{where}: every fact needs known sources')
         if not isinstance(row.get('date'), str) or not DATE.fullmatch(row['date']):
             raise ValueError(f'{where}: every fact needs a YYYY-MM-DD date')
+        versions = row.get('game_versions', [])
+        if not isinstance(versions, list) or any(not isinstance(version, str) or not version for version in versions):
+            raise ValueError(f'{where}: expected a list of reviewed game builds')
         for key in required:
             if not isinstance(row.get(key), str) or not row[key].strip():
                 raise ValueError(f'{where}: missing {key}')
@@ -155,7 +158,13 @@ def crew(ship):
 def recorded(catalogue, name, facts):
     """Hand-kept facts for an exact ship; an edition copy takes its base ship's (the roster's variant list)."""
     ships = facts['ships']
-    return ships.get(name) or ships.get(catalogue.reviewed_ships.get(name, {}).get('variant_of'), {})
+    roster = catalogue.reviewed_ships
+    kept = ships.get(name) or ships.get(roster.get(name, {}).get('variant_of'), {})
+    version = catalogue.manifest.get('game_version')
+    applicable = {key: row for key, row in kept.items()
+                  if not isinstance(row, dict) or 'game_versions' not in row
+                  or (name in roster and version in row['game_versions'])}
+    return kept if len(applicable) == len(kept) else applicable
 
 
 def seat_assignment(controls, chain):
@@ -176,9 +185,9 @@ def gun_ports(catalogue, ship, kept=None):
         kept = recorded(catalogue, ship['ClassName'], load_facts())
     fixes = kept.get('crew_guns') or {}
     remote = {t['HardpointName'] for t in ship.get('RemoteTurrets', [])}
-    remote -= set(catalogue.reviewed_ships.get(ship['ClassName'], {}).get('pilot_remote_mounts', []))
     pilot, gunner = set(fixes.get('pilot_fires', []) + fixes.get('shared_turrets', [])), set(fixes.get('needs_gunner', []))
     pilot.update(fixes.get('pilot_handoff', {}))
+    pilot.update(catalogue.reviewed_ships.get(ship['ClassName'], {}).get('pilot_remote_mounts', []))
     gunner.update(fixes.get('seats', {}))
     found = []
 
@@ -205,7 +214,9 @@ def gun_ports(catalogue, ship, kept=None):
 def guns(catalogue, ship, kept=None):
     """Guns the pilot fires and guns that need someone else."""
     try:
-        ShipModel(catalogue, ship)
+        model = ShipModel(catalogue, ship)
+        if model.combat_hold:
+            return None
     except (ModelError, KeyError, ValueError, TypeError):
         # Records the engine cannot model leave the gun lines out.
         return None
@@ -213,7 +224,7 @@ def guns(catalogue, ship, kept=None):
     pilot = [here[-1] for here, who in fitted if who == 'pilot']
     sizes = [catalogue.items[p['ClassName']].get('Size') for p in pilot if p['ClassName'] in catalogue.items]
     return {'pilot_guns': len(pilot), 'gun_size': max([s for s in sizes if isinstance(s, int)], default=None),
-            'crew_guns': len(fitted) - len(pilot)}
+            'crew_guns': sum(who in {'crew', 'remote'} for _, who in fitted)}
 
 
 def medical(ship, facts):
@@ -259,6 +270,8 @@ def profile(catalogue, ship, facts=None):
            'outside_racks': any(g.get('IsExternalContainer') for g in ship.get('CargoGrids') or [])}
     out.update(guns(catalogue, ship, kept) or {})
     controls = kept.get('crew_guns', {})
+    if controls.get('pilot_fires') and 'pilot_guns' in out:
+        out['turret_control'] = controls['text']
     seats = controls.get('seats', {})
     if seats:
         jobs['gun'] = len({seats[p['HardpointName']] for p, _ in walk_ports(ship['Loadout'])

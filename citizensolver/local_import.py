@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 import re
 
-from .catalogue import Catalogue, DEFAULT_DATA, write_json
+from .catalogue import Catalogue, DEFAULT_DATA, kind, walk_ports, write_bytes, write_json
 
 
 def sequence_entries(sequence):
@@ -54,6 +55,45 @@ def apply_sequences(item, raw_bytes):
     return hashlib.sha256(raw_bytes).hexdigest()
 
 
+def turret_mounts(ships, items, read_raw, *, workers=1):
+    """Read same-build raw records for gun mounts omitted by the component list."""
+    standard = {row['stdItem']['ClassName'] for row in items if row.get('stdItem')}
+    wanted = {}
+    for ship in ships:
+        for port, _ in walk_ports(ship['Loadout']):
+            name, uuid = port.get('ClassName'), port.get('UUID')
+            if not name or name in standard or not uuid or kind(port) not in {'Turret', 'TurretBase', 'UtilityTurret'}:
+                continue
+            if not any(kind(child) == 'WeaponGun' and child.get('ClassName')
+                       for child, _ in walk_ports(port.get('Loadout', []))):
+                continue
+            if wanted.setdefault(name, uuid) != uuid:
+                raise ValueError(f'Conflicting turret port identities: {name}')
+
+    def read_mount(identity):
+        name, uuid = identity
+        if not re.fullmatch(r'[\w-]+', name):
+            raise ValueError('Invalid turret component class name')
+        raw_bytes = read_raw(name)
+        if raw_bytes is None:
+            return None
+        raw = json.loads(raw_bytes)
+        entity = (raw.get('Raw') or {}).get('Entity') or {}
+        item = (raw.get('Item') or {}).get('stdItem') or {}
+        if (entity.get('ClassName'), entity.get('__ref')) != (name, uuid) or (item.get('ClassName'), item.get('UUID')) != (name, uuid):
+            raise ValueError(f'Raw turret record identity mismatch: {name}')
+        turret = item.get('Turret') or {}
+        if turret.get('MovementList'):
+            return name, {'ClassName': name, 'UUID': uuid, 'Turret': turret,
+                          'raw_sha256': hashlib.sha256(raw_bytes).hexdigest()}
+        return None
+
+    if workers == 1:
+        return dict(row for row in map(read_mount, sorted(wanted.items())) if row is not None)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return dict(row for row in pool.map(read_mount, sorted(wanted.items())) if row is not None)
+
+
 def import_local(export_folder, game_folder, unpacked_folder, exporter_revision, folder=DEFAULT_DATA):
     """Import our own extraction, preserving its build stamp, hashes and sequence timing.
 
@@ -66,6 +106,20 @@ def import_local(export_folder, game_folder, unpacked_folder, exporter_revision,
     branch, change, channel = build["Branch"], build["RequestedP4ChangeNum"], game_folder.name.upper()
     if not re.fullmatch(r"sc-alpha-\d+\.\d+\.\d+", branch) or not str(change).isdigit() or channel not in {"LIVE", "PTU", "EPTU"}:
         raise ValueError("Cannot establish the installed game's version/channel")
+    version = f"{branch.removeprefix('sc-alpha-')}-{channel}.{change}"
+    version_evidence = {'source': 'Installed build_manifest.id', 'field': 'Data.Branch'}
+    # The launcher label is verified for this exact LIVE build, whose branch predates the patch.
+    if (channel == 'LIVE' and branch == 'sc-alpha-4.10.0' and str(change) == '13220821'
+            and build.get('BuildId') == '80cee23f-e14a-4ecd-8ed8-3b32b208fcd0'):
+        version = '4.10.3-LIVE.13220821'
+        version_evidence = {
+            'source': 'RSI Launcher log',
+            'displayed_version': '4.10.3-live.13220821',
+            'log_file': '%APPDATA%/rsilauncher/logs/log.log',
+            'log_time_local': '2026-12-01 11:53:34.129',
+            'event': 'Delta update completed for SC LIVE in the installed client folder',
+            'reference': 'https://robertsspaceindustries.com/spectrum/community/SC/forum/190048/thread/star-citizen-alpha-4-10-live-hotfix-central',
+        }
     if not re.fullmatch(r"[0-9a-f]{40}", exporter_revision):
         raise ValueError("Record the exact ScDataDumper commit")
     dcb = unpacked_folder / "Data" / "Game2.dcb"
@@ -87,28 +141,36 @@ def import_local(export_folder, game_folder, unpacked_folder, exporter_revision,
         raw_bytes = (export_folder / "items" / (name.lower() + ".json")).read_bytes()
         sequence_hashes[name] = apply_sequences(item, raw_bytes)
     contents = {"ships.json": ships, "ship-items.json": items}
+
+    def read_raw(name):
+        try:
+            return (export_folder / 'items' / f'{name.lower()}.json').read_bytes()
+        except FileNotFoundError:
+            return None
+
+    if mounts := turret_mounts(ships, items, read_raw):
+        contents['turret-mounts.json'] = mounts
     encoded = {name: (json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode("utf-8")
                for name, data in contents.items()}
     hashes = {name: hashlib.sha256(data).hexdigest() for name, data in encoded.items()}
-    version = f"{branch.removeprefix('sc-alpha-')}-{channel}.{change}"
     revision = hashlib.sha1(json.dumps([version, dcb_hash, hashes], sort_keys=True).encode()).hexdigest()
     manifest = {"source": "Local Star Citizen client / ScDataDumper", "revision": revision,
                 "game_version": version, "downloaded_at": datetime.now(timezone.utc).isoformat(),
+                "game_version_evidence": version_evidence,
                 "channel": channel, "observed_at": None,
                 "sha256": hashes, "build_manifest": build,
                 "build_manifest_sha256": hashlib.sha256(build_bytes).hexdigest(),
                 "game2_sha256": dcb_hash, "exporter_revision": exporter_revision,
                 "sequence_record_sha256": sequence_hashes}
-    snapshot = folder / revision
-    snapshot.mkdir(parents=True, exist_ok=True)
-    for name, data in encoded.items():
-        (snapshot / name).write_bytes(data)
     from .validation import SnapshotValidationError, validate_snapshot, version_parts
     previous = Catalogue(folder) if (folder / 'manifest.json').exists() else None
     if previous and previous.manifest['game_version'] != 'synthetic':
         _, old_channel, old_change = version_parts(previous.manifest['game_version'])
         if channel != old_channel or int(change) < old_change:
             raise ValueError('Use a separate data folder for another channel or an older build')
+    snapshot = folder / revision
+    for name, data in encoded.items():
+        write_bytes(snapshot / name, data)
     try:
         manifest['validation'] = validate_snapshot(Catalogue(snapshot, manifest=manifest), previous)
     except SnapshotValidationError as exc:
@@ -116,8 +178,8 @@ def import_local(export_folder, game_folder, unpacked_folder, exporter_revision,
         raise
     manifest['model_version'] = manifest['validation']['model_version']
     manifest['serving_permission'] = 'Unresolved; local use only. No public dataset or imagery distribution authorized.'
-    if previous:
-        write_json(folder / 'previous-manifest.json', previous.manifest)
     write_json(snapshot / "manifest.json", manifest)
+    if previous and previous.manifest['revision'] != revision:
+        write_json(folder / 'previous-manifest.json', previous.manifest)
     write_json(folder / "manifest.json", manifest)
     return manifest

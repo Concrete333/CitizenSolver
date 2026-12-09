@@ -1,6 +1,6 @@
 {
  "about": "Hand-kept ship facts that the game data does not hold: what fits inside, how cargo goes in, hangar size, what a ship gives up, which ships players weigh against each other, how players rate it in a fight, and corrections to the game files. Every fact names its sources and the date of the newest one. Ship keys are the game's class names. Started from plans/research-ship-facts-2026-11-19.json; re-check a fact when the game patch changes.",
- "updated": "2026-11-21",
+ "updated": "2026-12-09",
  "live_patch": "4.10.3",
  "medical_beds": {
   "sizes": {
@@ -25,7 +25,7 @@
    "fits_inside": [{"what": "a Drake Mule", "kind": "vehicle", "sources": ["hull_fit"], "date": "2026-11-20"}]
   },
   "ORIG_400i": {
-   "crew_guns": {"seats": {"hardpoint_remote_turret_top": "hardpoint_seat_copilot_right", "hardpoint_remote_turret_bottom": "hardpoint_seat_copilot_left"}, "text": "The pilot fires two forward guns. The right copilot controls the top turret and the left copilot controls the bottom turret.", "sources": ["S111"], "date": "2026-11-21"},
+   "crew_guns": {"seats": {"hardpoint_remote_turret_top": "hardpoint_seat_copilot_right", "hardpoint_remote_turret_bottom": "hardpoint_seat_copilot_left"}, "text": "The pilot fires two forward guns. The right copilot controls the top turret and the left copilot controls the bottom turret.", "sources": ["S111", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]},
    "fits_inside": [{"what": "an Origin X1", "kind": "vehicle", "sources": ["x1_bay"], "date": "2026-11-20"}]
   },
   "MISC_Freelancer_MAX": {
@@ -255,8 +255,7 @@
     {"fight": "players", "verdict": "poor", "text": "An M80 or a Hornet tears it apart in seconds.", "sources": ["S75"], "date": "2026-11-04"},
     {"fight": "small", "verdict": "good", "text": "One of the all-rounders players use for combat contracts alone.", "sources": ["S1"], "date": "2026-11-18"}
    ],
-   "crew_guns": {"needs_gunner": ["hardpoint_turret_upper", "hardpoint_turret_lower"], "text": "The pilot fires the four size 5 guns; the two turrets need people.", "sources": ["S79"], "date": "2026-11-13"},
-   "armor_threshold": {"ballistic": 390, "laser": 330, "sources": ["S57"], "date": "2026-11-12"}
+   "crew_guns": {"needs_gunner": ["hardpoint_turret_upper", "hardpoint_turret_lower"], "text": "The pilot fires the four size 5 guns; the two turrets need people.", "sources": ["S79", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]}
   },
   "DRAK_Corsair": {
    "name": "Drake Corsair",
@@ -275,7 +274,7 @@
     {"fight": "small", "verdict": "good", "text": "Six pilot guns clear any contract; one player now takes it on every mission.", "sources": ["S1", "S58"], "date": "2026-11-18"},
     {"fight": "big", "verdict": "good", "text": "Its six cannons get through the heaviest armor.", "sources": ["S50", "S58", "S100"], "date": "2026-10-24"}
    ],
-   "crew_guns": {"seats": {"hardpoint_manned_turret_left": "hardpoint_manned_turret_left", "hardpoint_manned_turret_right": "hardpoint_manned_turret_right", "hardpoint_tail_turret": "hardpoint_co_pilot_seat"}, "pilot_handoff": {"hardpoint_chin_weapon_left": "hardpoint_co_pilot_seat", "hardpoint_chin_weapon_right": "hardpoint_co_pilot_seat"}, "text": "The pilot fires six forward guns with the copilot seat empty. The copilot takes control of the chin guns and can operate the tail turret. Each side turret has its own gunner.", "sources": ["S80", "S110"], "date": "2026-11-21"}
+   "crew_guns": {"seats": {"hardpoint_manned_turret_left": "hardpoint_manned_turret_left", "hardpoint_manned_turret_right": "hardpoint_manned_turret_right", "hardpoint_tail_turret": "hardpoint_co_pilot_seat"}, "pilot_handoff": {"hardpoint_chin_weapon_left": "hardpoint_co_pilot_seat", "hardpoint_chin_weapon_right": "hardpoint_co_pilot_seat"}, "text": "The pilot fires six forward guns with the copilot seat empty. The copilot takes control of the chin guns and can operate the tail turret. Each side turret has its own gunner.", "sources": ["S80", "S110", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]}
   },
   "ANVL_Asgard": {
    "name": "Anvil Asgard",
@@ -333,8 +332,7 @@
    "fight": [
     {"fight": "players", "verdict": "poor", "text": "Ships this size get circled by fighters.", "sources": ["S79", "S96"], "date": "2026-11-13"},
     {"fight": "big", "verdict": "fair", "text": "Its torpedoes are unreliable, so groups use it mostly as a tough ship that draws fire.", "sources": ["S1", "S86", "S88"], "date": "2026-11-18"}
-   ],
-   "armor_threshold": {"ballistic": 525, "laser": 460, "sources": ["S57"], "date": "2026-11-12"}
+   ]
   },
   "ANVL_Carrack": {
    "name": "Anvil Carrack",
@@ -373,7 +371,7 @@
   },
   "CRUS_Starlifter_C2": {
    "name": "Crusader C2 Hercules Starlifter",
-   "crew_guns": {"seats": {"hardpoint_remote_turret_bottom": "hardpoint_seat_copilot", "hardpoint_remote_turret_rear": "hardpoint_seat_copilot"}, "text": "The pilot fires two forward guns. One copilot controls the bottom and rear turrets.", "sources": ["S112"], "date": "2026-11-21"},
+   "crew_guns": {"seats": {"hardpoint_remote_turret_bottom": "hardpoint_seat_copilot", "hardpoint_remote_turret_rear": "hardpoint_seat_copilot"}, "text": "The pilot fires two forward guns. One copilot controls the bottom and rear turrets.", "sources": ["S112", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]},
    "fits_inside": [
     {"what": "ground vehicles", "kind": "vehicle", "where": "in the hold", "sources": ["S26"], "date": "2026-11-15"}
    ]
@@ -407,7 +405,7 @@
   },
   "AEGS_Redeemer": {
    "name": "Aegis Redeemer",
-   "crew_guns": {"shared_turrets": ["hardpoint_turret_remote_front"], "text": "The pilot fires the forward remote turret alone. A gunner can take over that turret.", "sources": ["S109"], "date": "2026-11-21"},
+   "crew_guns": {"shared_turrets": ["hardpoint_turret_remote_front"], "text": "The pilot fires the forward remote turret alone. A gunner can take over that turret.", "sources": ["S109", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]},
    "fight": [
     {"fight": "players", "verdict": "poor", "text": "Fighters stay out of its turrets' reach.", "sources": ["S76"], "date": "2026-09-25"}
    ]
@@ -479,14 +477,14 @@
   },
   "ANVL_Hornet_F7CM": {
    "name": "Anvil F7C-M Super Hornet Mk I",
-   "crew_guns": {"shared_turrets": ["hardpoint_gun_center"], "text": "The pilot fires the top turret alone. The rear seat can take over its two guns.", "sources": ["S108"], "date": "2026-11-21"},
+   "crew_guns": {"shared_turrets": ["hardpoint_gun_center"], "text": "The pilot fires the top turret alone. The rear seat can take over its two guns.", "sources": ["S108", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]},
    "fight": [
     {"fight": "players", "verdict": "fair", "text": "An older Super Hornet that the Mk II has overtaken.", "sources": ["S60"], "date": "2026-10-11"}
    ]
   },
   "ANVL_Hornet_F7CM_Mk2": {
    "name": "Anvil F7C-M Super Hornet Mk II",
-   "crew_guns": {"shared_turrets": ["hardpoint_weapon_center"], "text": "The pilot fires all six stock guns alone. The second seat can take over the two guns in the top turret.", "date": "2026-11-21", "sources": ["S104", "S105"]},
+   "crew_guns": {"shared_turrets": ["hardpoint_weapon_center"], "text": "The pilot fires all six stock guns alone. The second seat can take over the two guns in the top turret.", "date": "2026-12-09", "sources": ["S104", "S105", "live_13165946_hardpoints"], "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]},
    "fight": [
     {"fight": "players", "verdict": "good", "text": "A top medium fighter with six pilot guns.", "sources": ["S1", "S60", "S65"], "date": "2026-11-18"}
    ]
@@ -516,21 +514,30 @@
     {"fight": "big", "verdict": "poor", "text": "Its small guns cannot hurt larger ships.", "sources": ["S50", "S68"], "date": "2026-11-14"}
    ]
   },
+  "ANVL_Liberator": {
+   "fits_inside": [{"what": "a ground vehicle", "kind": "vehicle", "where": "in its garage", "sources": ["live_4103_ship_release", "liberator_video_4103"], "date": "2026-11-15"}, {"what": "a small ship", "kind": "ship", "where": "in its interior hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}],
+   "loading": {"text": "Ground vehicles enter the garage through the rear ramp. Freight has its own hold", "sources": ["live_4103_ship_release", "liberator_video_4103"], "date": "2026-11-15", "game_versions": ["4.10.3-LIVE.13165946"]},
+   "crew_guns": {"pilot_fires": ["hardpoint_remote_turret_top"], "text": "The pilot can fire the upper remote turret. One bridge gunner switches between the remote turrets. The manned turret has its own station. Reports differ on whether the pilot can also fire the lower remote turret.", "sources": ["liberator_video_4103", "liberator_observed_4103", "liberator_qa_4103", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]}
+  },
   "RSI_Galaxy": {
-   "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107"], "date": "2026-11-21"}
+   "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]},
+   "fits_inside": [{"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}]
   },
   "RSI_Galaxy_TEMP_Cargo": {
-   "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107"], "date": "2026-11-21"}
+   "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]},
+   "fits_inside": [{"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}, {"what": "an Ursa rover", "kind": "vehicle", "where": "on the cargo-module lift", "sources": ["galaxy_modules_4103"], "date": "2026-12-09"}],
+   "loading": {"text": "The cargo module has a lift and tractor beam consoles for loading", "sources": ["live_4103_ship_release"], "date": "2026-11-12", "game_versions": ["4.10.3-LIVE.13165946"]}
   },
   "RSI_Galaxy_TEMP_Medical": {
-   "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107"], "date": "2026-11-21"}
+   "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]},
+   "fits_inside": [{"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}, {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "medivac": true, "where": "on the medical-module lift", "sources": ["galaxy_modules_4103"], "date": "2026-12-09"}]
   },
   "ANVL_Paladin": {
    "name": "Anvil Paladin",
    "fight": [
     {"fight": "players", "verdict": "poor", "text": "Slow to speed up, and it turns like a large ship.", "sources": ["S81"], "date": "2026-11-02"}
    ],
-   "crew_guns": {"shared_turrets": ["hardpoint_remoteturret_left", "hardpoint_remoteturret_right"], "text": "The pilot fires the four side guns alone. Gunners can take over either side turret. The four size 5 guns need their own gunner.", "sources": ["S50", "S81", "S103", "S106"], "date": "2026-11-21"}
+   "crew_guns": {"shared_turrets": ["hardpoint_remoteturret_left", "hardpoint_remoteturret_right"], "text": "The pilot fires the four side guns alone. Gunners can take over either side turret. The four size 5 guns need their own gunner.", "sources": ["S50", "S81", "S103", "S106", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]}
   },
   "CNOU_Mustang_Alpha": {
    "name": "C.O. Mustang Alpha",
@@ -756,6 +763,12 @@
   "S111": {"title": "400i upper and lower turret controls", "file": "Data/Scripts/Entities/Vehicles/Implementations/Xml/ORIG_400i.xml", "read_as": "Upper turret and controller use CopilotSeatRight. Lower turret and controller use CopilotSeatLeft.", "patch": "4.10.2-LIVE.12913470", "date": "2026-11-21"},
   "S112": {"title": "Hercules copilot weapon controller", "file": "Data/Scripts/Entities/Vehicles/Implementations/Xml/CRUS_Starlifter.xml", "read_as": "C2 bottom and rear turrets share CopilotSeat. One copilot seat has exclusive control.", "patch": "4.10.2-LIVE.12913470", "date": "2026-11-21"},
   "S109": {"title": "Redeemer forward remote turret controls", "file": "Data/Scripts/Entities/Vehicles/Implementations/Xml/AEGS_Redeemer.xml", "read_as": "Front turret station takes the turret and guns at priority 11. The same-build pilot reference is recorded in the reviewed roster.", "patch": "4.10.2-LIVE.12913470", "date": "2026-11-21"},
+  "live_13165946_hardpoints": {"title": "Target live export hardpoints and configured hulls", "url": "https://github.com/StarCitizenWiki/scunpacked-data/commit/1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0", "read_as": "Reviewed affected ships, hardpoint identities, fitted turret classes, mount flags and seat names against the previous records. Seat assignment evidence remains with the older recordings where the target export does not establish who can fire alone.", "patch": "4.10.3-LIVE.13165946", "date": "2026-12-09"},
+  "live_4103_ship_release": {"title": "Star Citizen 4.10.3 ship release notes", "url": "https://starcitizen.tools/Update:Star_Citizen_Alpha_4.10.3#Ships_and_vehicles", "read_as": "Live patch notes reproduced with Galaxy and Liberator capabilities.", "patch": "4.10.3-LIVE.13165946", "date": "2026-11-12"},
+  "galaxy_modules_4103": {"title": "Galaxy module layouts and capacities", "url": "https://starcitizen.tools/Galaxy#Modules", "read_as": "Cargo lift and medical lift vehicle limits.", "patch": "4.10.3-LIVE.13165946", "date": "2026-12-09"},
+  "liberator_video_4103": {"title": "CIG Behind the Ships: Anvil Liberator", "url": "https://www.youtube.com/watch?v=A5G9beD9Lko&t=100s", "read_as": "Describes two alternately controlled remote stations returning to the pilot, a separate manned turret and vehicles carried in the garage.", "patch": "4.10.3-LIVE.13165946", "date": "2026-11-15"},
+  "liberator_observed_4103": {"title": "Liberator 4.10.3 bridge control observations", "url": "https://www.reddit.com/r/starcitizen/comments/1xujx18/the_liberator_has_the_sexiest_bridge_in_the_game/", "read_as": "A pilot reports the upper turret slaved to the pilot and both remotes available at the bridge gunner station.", "patch": "4.10.3-LIVE.13165946", "date": "2026-11-13"},
+  "liberator_qa_4103": {"title": "Liberator release Q&A coverage", "url": "https://starcitizenreferralcodes.com/anvil-liberator-star-citizen-iae-2956/", "read_as": "Reports that one of the two remote turrets is slaved to the pilot during 4.10.3.", "patch": "4.10.3-LIVE.13165946", "date": "2026-11-16"},
   "S103": {"title": "Paladin (RSI ship page)", "url": "https://robertsspaceindustries.com/en/pledge/ships/paladin/Paladin", "date": null, "read_as": "Official ship page"}
  }
 }

@@ -17,6 +17,7 @@ from .market import HANGARS, BANDS, landing_market
 from .optimizer import PRIORITIES, Search, optimize
 from .ship_facts import load_facts, profile as ship_profile, ship_art
 from .ship_roster import exclusion as roster_exclusion
+from .validation import combat_hold
 from .workbench import OBJECTIVES, ACTIVITIES, has_quantum_drive, search_workbench
 
 SCHEMA = 1
@@ -131,7 +132,7 @@ def encode_index(index):
 def refresh_index(index, catalogue, market, equipment, directory):
     """Prices are an overlay. Immutable ship files never need a solve or rewrite."""
     market = landing_market(catalogue, market)
-    version = digest([market, equipment, ACTIVITIES, OBJECTIVES, 'market-overlay-2', TRANSPORT])
+    version = digest([market, equipment, ACTIVITIES, OBJECTIVES, 'market-overlay-3', TRANSPORT])
     if index.get('market_version') == version:
         if not (directory / 'ranking.json').exists():
             compact_write(directory / 'ranking.json', encode_index(index))
@@ -141,6 +142,7 @@ def refresh_index(index, catalogue, market, equipment, directory):
         record = market.get('ships', {}).get(ship['ClassName'].casefold(), {})
         entry['roster_exclusions'] = [roster_exclusion(catalogue, ship, record, v) for v in (False, True)]
         entry['quantum_drive'] = has_quantum_drive(ship)
+        entry['combat_hold'] = combat_hold(catalogue, ship['ClassName'])
         if 'facts' not in entry:
             report = search_workbench(catalogue, {'scope': 'ship', 'ship': ship['ClassName'], 'goal': 'catalogue'}, market=market)
             entry['facts'] = report['results'][0] if report['results'] else None
@@ -298,6 +300,7 @@ def stock_index(catalogue, market, bank=None, fights=None):
         entries.append({'ship': {**row, 'cargo': ship.get('Cargo'), 'role_facts': role_facts(ship), 'profile': details, **extra},
                         'file': old.get('file'), 'candidates': candidates,
                         'quantum_drive': quantum, 'roster_exclusions': exclusions, 'facts': facts, 'errors': errors,
+                        'combat_hold': combat_hold(catalogue, row['id']),
                         'combat_unavailable': 'No verified pilot guns with positive modeled damage' if candidates and
                         all((r['metrics'].get('duration_dps') or 0) <= 0 for r in candidates) else None})
     return encode_index({'schema': SCHEMA, 'generation': bank['generation'] if bank else stock_generation(catalogue),
@@ -360,7 +363,8 @@ def build_ship(catalogue, ship, market, equipment, recipes=RECIPES):
                 failures.append(str(exc))
         if not any(mode in row['modes'] for row in rows.values()):
             errors[mode] = '; '.join(dict.fromkeys(failures)) or 'No feasible precomputed build'
-    if recipes and baseline and equipment.get('downloaded_at') and catalogue.reviewed_ships.get(ship['ClassName'], {}).get('status') in ('player','variant'):
+    if (recipes and baseline and equipment.get('downloaded_at') and not combat_hold(catalogue, ship['ClassName'])
+            and catalogue.reviewed_ships.get(ship['ClassName'], {}).get('status') in ('player','variant')):
         req = Search(**{**CONDITIONS, 'equipment_mode':'shop'})
         def retain_fight(build, base):
             baseline_id = fit_key(base)

@@ -5,11 +5,29 @@ import math
 import re
 from datetime import datetime, timezone
 
+from .catalogue import PATCH_4103_REVISION, PATCH_4103_VERSION
 from .engine import MODEL_VERSION, ModelError, ShipModel, weapon_stats
 from .combat import nonnegative as nonnegative_actual
+from .ship_roster import reviewed_removals
 
-CONTRACT_VERSION = 4
+CONTRACT_VERSION = 5
 SUPPORTED_SERIES = {(4, 10)}
+IDRIS_P_CONFLICTS = {
+    'AEGS_Idris_P': '4b0585b0-b60b-4c52-a744-d812e5e9ad58',
+    'AEGS_Idris_P_FW_25': 'e829391e-d1de-408a-ad23-cfa80003f559',
+    'AEGS_Idris_P_TSG': '841e3ff7-7e71-4573-82a9-909973ae3c05',
+    'AEGS_Idris_P_Collector_Military': 'deb6d97e-38ce-48a2-9e12-d63eb01a0207',
+}
+
+
+def combat_hold(catalogue, ship_id):
+    """The pinned export disagrees with its loadout about these exact gun stations."""
+    if (catalogue.manifest.get('source_revision') == PATCH_4103_REVISION
+            and catalogue.manifest['game_version'] == PATCH_4103_VERSION
+            and ship_id in IDRIS_P_CONFLICTS
+            and catalogue.ships[ship_id].get('UUID') == IDRIS_P_CONFLICTS[ship_id]):
+        return 'Pilot gun ownership unresolved: export summary lists zero controllable guns, loadout lists eight'
+    return None
 
 
 class SnapshotValidationError(ValueError):
@@ -145,13 +163,19 @@ def coverage(catalogue):
             feasible += result['feasible']
         except ModelError as exc:
             unsupported.append({'ship':ship['id'], 'reason':str(exc)})
+    reviewed = [m for m in mismatches if m['field'] == 'pilot_and_controllable_guns'
+                and m['expected'] == {} and m['actual'] == {'APAR_BallisticGatling_S4': 8}
+                and combat_hold(catalogue, m['ship'])]
+    unexplained = [m for m in mismatches if m not in reviewed]
     return {'ships': len(supported) + len(unsupported), 'supported_stock': len(supported),
             'feasible_stock': feasible, 'supported_ids': supported, 'unsupported': unsupported,
             'components': len(catalogue.items), 'infeasible':infeasible,
             'reference_targets': catalogue.reference_targets, 'unknown_reference_damage': unknown_reference_damage,
             'shield_hp_source_disagreements': shield_disagreements,
             'export_checks': {'checked_ships':len(supported), 'checked_gun_ships':checked_guns, 'mismatches':mismatches,
-                              'counts':dict(Counter(m['field'] for m in mismatches))}}
+                              'counts':dict(Counter(m['field'] for m in mismatches)),
+                              'reviewed_disagreements':reviewed,
+                              'unexplained_counts':dict(Counter(m['field'] for m in unexplained))}}
 
 
 def validate_snapshot(catalogue, previous=None):
@@ -170,19 +194,31 @@ def validate_snapshot(catalogue, previous=None):
         raise SnapshotValidationError('Less than 80% of listed stock ships are modelable; last working snapshot retained', report)
     if previous:
         before = coverage(previous)
-        saved = previous.manifest.get('validation', {})
-        if saved.get('contract_version') == CONTRACT_VERSION and 'export_checks' in saved:
-            before['export_checks']['counts'] = saved['export_checks']['counts']
         lost = set(before['supported_ids']) - set(report['supported_ids'])
+        removals = reviewed_removals(version, catalogue.manifest.get('source_revision'))
+        retired = {name for name in lost & removals.keys() if name not in catalogue.ships
+                   and previous.ships[name].get('UUID') == removals[name]['uuid']}
+        report['reviewed_removed_ids'] = sorted(retired)
+        lost -= retired
         report['lost_supported_ids'] = sorted(lost)
         report['added_ship_ids'] = sorted(set(catalogue.ships) - set(previous.ships))
         if lost or report['components'] < before['components'] * .95:
             raise SnapshotValidationError(f'Coverage regression ({len(lost)} previously supported ships or >5% fewer components); last working snapshot retained', report)
     else:
-        before = {'export_checks': {'counts': {}}}
-    report['export_checks']['previous_counts'] = before['export_checks']['counts']
-    growth = {field: count for field, count in report['export_checks']['counts'].items()
-              if count > before['export_checks']['counts'].get(field, 0)}
+        before = {'reference_targets': {}, 'export_checks': {'unexplained_counts': {}}}
+    missing_targets = [band for band, target in report['reference_targets'].items() if not target
+                       and (before['reference_targets'].get(band) or version == PATCH_4103_VERSION
+                            and catalogue.manifest.get('source_revision') == PATCH_4103_REVISION)]
+    if missing_targets:
+        raise SnapshotValidationError(f'Reference armor targets missing: {", ".join(missing_targets)}; last working snapshot retained', report)
+    previous_counts = before['export_checks']['unexplained_counts']
+    if previous:
+        saved = previous.manifest.get('validation', {})
+        if saved.get('contract_version') == CONTRACT_VERSION:
+            previous_counts = saved.get('export_checks', {}).get('unexplained_counts', previous_counts)
+    report['export_checks']['previous_counts'] = previous_counts
+    growth = {field: count for field, count in report['export_checks']['unexplained_counts'].items()
+              if count > previous_counts.get(field, 0)}
     if growth:
         raise SnapshotValidationError(f'Export-total mismatches increased: {growth}; last working snapshot retained', report)
     try:

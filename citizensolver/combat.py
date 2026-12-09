@@ -73,13 +73,15 @@ def weapon_references(item, stats, targets):
     return result
 
 
-def aggregate_references(weapons, targets):
+def aggregate_references(weapons, targets, *, unavailable=None):
     rows, metrics = {}, {}
     for band in BANDS:
         unknowns = sorted({w['reference_damage'][band]['unknown'] for w in weapons
                            if w['reference_damage'][band]['unknown']})
         if targets.get(band) is None:
             unknowns.append('Reference target unavailable for this build')
+        if unavailable:
+            unknowns.append(unavailable)
         rows[band] = {'target': targets.get(band), 'unknowns': unknowns}
         for key in MEASURES:
             value = None if unknowns else sum(w['reference_damage'][band][key] for w in weapons)
