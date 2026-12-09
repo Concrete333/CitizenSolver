@@ -6,7 +6,7 @@ from citizensolver.comparison import compare_loadouts, replay
 from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.equipment import annotate_equipment
 from citizensolver.workbench import search_workbench, shortlist
-from tests.helpers import market_fixture, fixture
+from tests.helpers import market_fixture, fixture, gun
 
 
 class SavedComparison(unittest.TestCase):
@@ -56,6 +56,69 @@ class SavedComparison(unittest.TestCase):
         spec['equipment'].pop('p0')
         with self.assertRaisesRegex(ValueError,'topology'):
             replay(self.catalogue,spec,recalculate=True)
+
+    def named_target(self):
+        self.ship.update(Length=20, Width=14, Height=8, Health=1000)
+        self.ship['Armor']['Health'] = 400
+        self.catalogue.items['flight']['Ifcs']['ScmSpeed'] = 200
+        self.catalogue.items['shield']['Shield']['MaxShieldRegen'] = 0
+        target = copy.deepcopy(self.ship)
+        target.update(ClassName='TEST_Target')
+        self.catalogue.ships[target['ClassName']] = target
+        market_fixture(self.catalogue)
+        return target
+
+    def test_named_stock_target_compares_saved_parts_at_the_same_two_ranges(self):
+        target = self.named_target()
+        self.catalogue.items['cannon'].update(gun('cannon', alpha=240))
+        model = ShipModel(self.catalogue, self.ship)
+        stock, changed = self.spec(model.evaluate()), self.spec(model.evaluate({'p0': 'cannon'}))
+        body = {'builds': [stock, changed], 'stock_target': target['ClassName'], 'ranges_m': [500, 1000]}
+        report = compare_loadouts(self.catalogue, body)
+        named = report['named_matchup']
+        self.assertEqual(named['target']['id'], 'TEST_Target')
+        self.assertEqual(named['target']['name'], self.ship['Name'])
+        self.assertEqual([r['range_m'] for r in named['results'][0]['ranges']], [500, 1000])
+        stock, changed = named['results']
+        self.assertEqual([r['saved'] for r in stock['ranges']], [r['stock'] for r in stock['ranges']])
+        self.assertLess(changed['ranges'][0]['saved']['target_seconds'], changed['ranges'][0]['stock']['target_seconds'])
+        self.assertEqual([g['id'] for g in changed['saved_guns']], ['cannon'])
+        self.assertEqual([g['id'] for g in changed['stock_guns']], ['laser'])
+        self.assertIn('damage per second before defenses', changed['ranges'][0]['difference'])
+        self.assertEqual(len(report['results'][1]['timeline']), 31)
+        self.assertIsNone(report['target_defense'])
+        with self.assertRaisesRegex(ValueError, 'two different distances'):
+            compare_loadouts(self.catalogue, {**body, 'ranges_m': [500, 500]})
+        with self.assertRaisesRegex(ValueError, 'exact stock ship'):
+            compare_loadouts(self.catalogue, {**body, 'stock_target': self.ship['Name']})
+
+    def test_named_stock_target_distinguishes_missing_inputs_from_a_no_finish(self):
+        target = self.named_target()
+        spec = self.spec(ShipModel(self.catalogue, self.ship).evaluate())
+        body = {'builds': [spec], 'stock_target': target['ClassName'], 'ranges_m': [500, 3000]}
+        report = compare_loadouts(self.catalogue, body)['named_matchup']
+        result = report['results'][0]
+        self.assertEqual(result['status'], 'modeled')
+        self.assertIsNotNone(result['ranges'][0]['saved']['target_seconds'])
+        self.assertIsNone(result['ranges'][1]['saved']['target_seconds'])
+        self.assertIn('out of range', result['ranges'][1]['saved']['reason'])
+        target.pop('Width')
+        report = compare_loadouts(self.catalogue, body)['named_matchup']
+        self.assertIsNone(report['target_guns'])
+        self.assertEqual(report['results'][0]['status'], 'missing_inputs')
+        self.assertIn('dimensions', report['results'][0]['reason'])
+
+    def test_named_stock_target_explains_when_the_fitted_gun_runs_dry(self):
+        target = self.named_target()
+        self.catalogue.items['cannon']['Ammunition']['Capacity'] = 1
+        saved = self.spec(ShipModel(self.catalogue, self.ship).evaluate({'p0': 'cannon'}))
+        body = {'builds': [saved], 'stock_target': target['ClassName']}
+        report = compare_loadouts(self.catalogue, body)
+        close = report['named_matchup']['results'][0]['ranges'][0]
+        self.assertIsNotNone(close['stock']['target_seconds'])
+        self.assertIsNone(close['saved']['target_seconds'])
+        self.assertIn('Ammunition runs out for cannon', close['saved']['reason'])
+        self.assertEqual(report['results'][0]['timeline'][-1]['ammunition_remaining']['p0'], 0)
 
     def test_changed_component_quantities_and_unknown_total(self):
         model=ShipModel(self.catalogue,self.ship)

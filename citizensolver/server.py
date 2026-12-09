@@ -244,7 +244,8 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     self.reply(200, report)
                     return
                 if self.path in {'/api/recalculate', '/api/replay', '/api/compare'}:
-                    result = compare_loadouts(catalogue, body) if self.path == '/api/compare' else replay(catalogue, body, recalculate=self.path == '/api/recalculate')
+                    result = (compare_loadouts(catalogue, body, equipment=state['equipment']) if self.path == '/api/compare'
+                              else replay(catalogue, body, recalculate=self.path == '/api/recalculate'))
                     if self.path != '/api/compare':
                         if body.get('combat'):
                             from .fight_loadouts import score_build

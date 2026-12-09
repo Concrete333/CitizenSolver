@@ -79,6 +79,17 @@ def fighting_stations(model, measure, gunners, swaps):
     return ShipModel(model.catalogue, model.catalogue.ships[ship['ClassName']], model.mounts, fight_ports=sorted(armed))
 
 
+def fitted_defenses(catalogue, ship, build):
+    m = build['metrics']
+    shields = [catalogue.items[r['id']]['Shield'] for r in build['shield_configuration']['active']]
+    hp = sum(s['MaxShieldHealth'] for s in shields)
+    def weighted(stat):
+        return sum(s['MaxShieldHealth'] * s.get(stat, {}).get('Physical', {}).get('Maximum', 0) for s in shields) / hp if hp else 0
+    return {**ship, 'shield': m['shield_hp'], 'refill': m['shield_regen'],
+            'refill_wait': min((s.get('DamagedDelay', 0) for s in shields), default=0),
+            'soak': weighted('Absorption'), 'soak_resist': weighted('Resistance')}
+
+
 def evaluate_fit(catalogue, build, conditions, ctx):
     """Only attached weapons on the selected ports count. Shields use the fitted generators."""
     model, opponents, solo_weights, crew_weights = ctx
@@ -86,14 +97,7 @@ def evaluate_fit(catalogue, build, conditions, ctx):
     ship = model.S.get(key)
     if not ship or not build['feasible']:
         return None
-    m = build['metrics']
-    shields = [catalogue.items[r['id']]['Shield'] for r in build['shield_configuration']['active']]
-    hp = sum(s['MaxShieldHealth'] for s in shields)
-    def weighted(stat):
-        return sum(s['MaxShieldHealth'] * s.get(stat, {}).get('Physical', {}).get('Maximum', 0) for s in shields) / hp if hp else 0
-    ship = {**ship, 'shield': m['shield_hp'], 'refill': m['shield_regen'],
-            'refill_wait': min((s.get('DamagedDelay', 0) for s in shields), default=0),
-            'soak': weighted('Absorption'), 'soak_resist': weighted('Resistance')}
+    ship = fitted_defenses(catalogue, ship, build)
     ports = build['equipment']
     powered = {w['port'] for w in build['weapons']}
     if any(ports.get(g['port']) not in model.G for g in ship['guns']):
