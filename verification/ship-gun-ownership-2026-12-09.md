@@ -4,6 +4,8 @@ The review accounts for all 159 migrated gun paths across 59 exact ship records 
 
 The exporter derives `IsPilotSlaveable` from controller tags across bridge seats. Where available, this review uses the exact `OperatingStations` seat link and the installed weapon path to distinguish the pilot from a gunner. Missing links leave the decision open unless same-build evidence establishes who can fire the weapon. A shared component or a sibling's cockpit by itself is insufficient. [Exporter bridge-control logic](https://github.com/octfx/ScDataDumper/blob/b1b7ee34794d0d0486d5bd8165efedd021d486c3/src/Services/Vehicle/TurretControlMapper.php#L639-L669)
 
+Each decision is bound to its exact ship UUID and a fingerprint of the fitted mount, seat links, slaving and component controls. Port IDs resolve to the installed ancestry before comparison. Descriptions and record order can change without losing the review. Changed evidence leaves a named hold until reviewed. Later LIVE candidates retain unresolved mounts and require current evidence for positive assignments. The earlier 4.10.2 catalogue keeps its historical model.
+
 | Exact records grouped by family | Records | Pilot paths | Gunner paths | Unresolved paths | Basis |
 |---|---:|---:|---:|---:|---|
 | Javelin | 1 | 0 | 0 | 8 | The two tail mounts need remote control and lack a bound station. |
@@ -44,3 +46,5 @@ The same-build mounting tables show the exact F8C, Freelancer and Hull C station
 The 4.10.3 prepared bank changes from `e4f4a2adecc7b504a7c35f627dae2b631b249334b16ce75c842f13a4f6a4339b` to `72c5345013ebad211bd8f4d5c3c902795e73fa66dae5f6f0734fe32a80c677e8` with the reviewed price and equipment inputs. The server declined the prior bank and fight measure in a private copy. Preparing again is required for this review's ranked and static outputs. The historical 4.10.2 bank key and exact replay stayed the same. The review leaves the catalogue archive and stored saved-fit records in place. Recalculating a reviewed 4.10.3 fit applies the corrected ownership.
 
 Run `python -B verification/verify_gun_ownership.py <reviewed-4.10.3-data> <historical-4.10.2-data>`. Add `--delta-receipt <original-migration-receipt>` to compare each class and mount against the original migration delta. The script creates a private 4.10.3 copy and uses the local HTTP endpoints and browser ranking code.
+
+Run `python -B verification/verify_finder_updates.py <reviewed-4.10.3-data>` for the normal updater regression. It uses simulated candidates for the same-build description edit, a changed F8C station and the later LIVE series. The pinned release and historical bank keys are checked independently of those candidates.
