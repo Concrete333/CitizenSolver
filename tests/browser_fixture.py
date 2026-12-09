@@ -15,7 +15,15 @@ from tests.helpers import fixture, market_fixture
 with tempfile.TemporaryDirectory() as folder:
     catalogue=fixture(folder)
     ship=catalogue.ship('TEST_Ship')
-    ship.update(Cargo=12, Health=1000)
+    ship.update(Cargo=12, Health=1000, Size=2, Length=21, Width=15, Height=7)
+    ship['FlightCharacteristics'].update(Speeds={'Scm':200, 'BoostForward':400},
+        AngularRates={'Pitch':50, 'Yaw':40})
+    ship['FlightCharacteristics']['Acceleration']['Raw']['Maneuver']=60
+    ship['Armor'].update(Health=150, Deflection={'Physical':1, 'Energy':1})
+    variant='TEST_Ship_Variant'
+    catalogue.ships[variant]={**ship, 'ClassName':variant, 'Width':None}
+    catalogue.reviewed_ships[variant]={'status':'variant', 'variant_of':ship['ClassName'], 'stats_differ':False,
+        'evidence':'synthetic fixture'}
     catalogue.items['flight']['Ifcs'].update(ScmSpeed=200,MaxSpeed=1000)
     equipment=read_equipment(folder)
     compile_catalogue(catalogue, market_fixture(catalogue), equipment, folder)

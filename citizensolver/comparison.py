@@ -1,4 +1,4 @@
-"""Replay exact fits and compare supported damage potential, never inferred destruction times."""
+"""Replay exact fits, project outgoing damage, and compare named matchups."""
 import math
 from .engine import MODEL_VERSION, ModelError, ShipModel, _finite_damage
 
@@ -52,7 +52,7 @@ def change_mounts(catalogue, spec, mounts):
     return {'result': result, 'port_map': port_map}
 
 
-def compare_loadouts(catalogue, body):
+def compare_loadouts(catalogue, body, *, equipment=None):
     specs, scenario = body.get('builds'), body.get('scenario', {})
     if not isinstance(specs, list) or not 1 <= len(specs) <= 4:
         raise ValueError('Compare one to four saved loadouts')
@@ -61,9 +61,10 @@ def compare_loadouts(catalogue, body):
         raise ValueError('Duration must be 1..3600 seconds')
     if type(hit) not in (int, float) or not math.isfinite(hit) or not 0 <= hit <= 1:
         raise ValueError('Assumed hit fraction must be 0..1')
-    results = []
+    results, builds = [], []
     for spec in specs:
         result = replay(catalogue, spec, duration=duration)
+        builds.append(result)
         timeline = []
         for n in range(31):
             time = duration * n / 30
@@ -81,12 +82,19 @@ def compare_loadouts(catalogue, body):
         results.append({'ship': result['ship'], 'metrics': result['metrics'], 'timeline': timeline,
                         'power': result['power'], 'weapons': result['weapons']})
     target = body.get('target')
+    stock_target = body.get('stock_target')
+    if target is not None and stock_target is not None:
+        raise ValueError('Choose one target for the fight test.')
     defense = None
     if target is not None:
         target_result = replay(catalogue, target, duration=duration)
         defense = {'ship': target_result['ship'], 'shield_hp': target_result['metrics']['shield_hp'],
                    'nominal_regen_per_second': target_result['metrics']['shield_regen'],
                    'basis': 'Installed shield sum and power-scaled regeneration. No incoming-damage response is calculated.'}
+    named = {}
+    if stock_target is not None:
+        from .named_fight import compare
+        named['named_matchup'] = compare(catalogue, equipment or {}, stock_target, body.get('ranges_m'), specs, builds, duration)
     return {'scenario': {'duration': duration, 'hit_fraction': hit, 'mode': 'SCM', 'crew': 'guns on the selected stations' if any(s.get('fight_ports') is not None for s in specs) else 'pilot guns only'},
             'results': results, 'target_defense': defense, 'destruction_seconds': None, 'disabled_seconds': None,
             'scope': 'Damage potential under identical assumed firing conditions; not damage delivered through defenses.',
@@ -95,4 +103,4 @@ def compare_loadouts(catalogue, body):
                          'Distance, aspect, motion, target size, firing windows and environment are not simulated.',
                          'Hit fraction is an editable assumption, not measured accuracy. Distortion remains separate.',
                          'Continuous cycle approximation includes modeled cooling, capacitor pauses and ammo limits; ship capacitor pools need measurements.',
-                         'Signatures remain ranking proxies, not detection distance.']}
+                         'Signatures remain ranking proxies, not detection distance.'], **named}

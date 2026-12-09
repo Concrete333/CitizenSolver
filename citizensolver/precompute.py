@@ -211,7 +211,7 @@ def options_payload(catalogue, market, equipment, precomputed, *, fights=None, l
             'objectives': OBJECTIVES, 'activities': ACTIVITIES, 'hangars': HANGARS,
             'data': catalogue.manifest, 'model_version': MODEL_VERSION, 'market': landing_market(catalogue,market),
             'equipment': {'downloaded_at': equipment.get('downloaded_at'), 'count': len(equipment.get('items', {}))},
-            'precomputed': precomputed, 'fight_key': (fights or {}).get('key'),
+            'precomputed': precomputed, 'fight_key': (fights or {}).get('key'), 'fight_ranges_m': fight.P['distances'],
             'local_api': local_api, 'updates': updates or {}, 'calculation_preview': preview}
 
 

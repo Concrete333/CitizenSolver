@@ -9,18 +9,38 @@ const PLAIN_METRICS = {reference_duration_dps:'Average damage per second across 
   ir:'Heat signature', signature:'Radar signature', cargo_scu:'Cargo (SCU)', max_speed:'Top speed (m/s)', scm_speed:'Combat speed (m/s)', hull_hp:'Hull strength', armor_hp:'Armor strength'};
 const gameVersion = result => 'Star Citizen '+String(result.data?.game_version || '').split('-')[0];
 function libraryStatus(message) {$('library-status').textContent=message;}
+function comparisonTargets(entries) {
+  const ships=options?.local_api===false ? [] : (options?.ships || []).filter(s=>s.review_status==='player' || s.review_status==='variant');
+  const counts=new Map();
+  for (const ship of ships) counts.set(ship.name, (counts.get(ship.name) || 0)+1);
+  ships.sort((a,b)=>a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  return `<option value="">No target</option>
+    <optgroup label="Saved builds">${entries.map(e=>`<option value="saved:${escapeHTML(e.id)}">${escapeHTML(e.name)}</option>`).join('')}</optgroup>
+    ${ships.length ? `<optgroup label="Stock ships">${ships.map(s=>`<option value="stock:${escapeHTML(s.id)}">${escapeHTML(counts.get(s.name)>1 ? `${s.name} (${s.id})` : s.name)}</option>`).join('')}</optgroup>` : ''}`;
+}
+function updateComparisonRanges() {
+  $('comparison-ranges').hidden=!$('comparison-target').value.startsWith('stock:');
+}
 function renderLibrary() {
   try {
     const entries=BuildLibrary.read(localStorage);
     const checked=new Set([...document.querySelectorAll('[data-compare-id]:checked')].map(i=>i.dataset.compareId));
     const target=$('comparison-target')?.value;
     const duration=$('compare-duration')?.value ?? '120', hit=$('compare-hit')?.value ?? '1';
+    const rangeOptions=selected=>(options?.fight_ranges_m || []).map(range=>`<option value="${range}" ${String(range)===selected?'selected':''}>${number(range)} m</option>`).join('');
+    const near=$('comparison-range-near')?.value || '500', far=$('comparison-range-far')?.value || '1000';
     $('saved-builds').innerHTML = entries.length ? entries.map(e=>`<article class="saved-row"><label class="check"><input type="checkbox" data-compare-id="${escapeHTML(e.id)}" ${checked.has(e.id)?'checked':''}>${escapeHTML(e.name)}</label><p>${escapeHTML(e.result.ship.name || '')} · ${escapeHTML(gameVersion(e.result))}${options && !BuildLibrary.current(e, options.data, options.model_version)?' · older game data':''}</p><div class="editor-actions">${['open','duplicate','export','share','recalculate','rename','remove'].map(a=>`<button type="button" class="quiet" data-library-action="${a}" ${a==='recalculate' && options?.local_api===false?'disabled title="Needs CitizenSolver open on your computer"':''} data-id="${escapeHTML(e.id)}">${{open:'Open',duplicate:'Duplicate',export:'Download',share:'Share link',recalculate:'Update to new game data',rename:'Rename',remove:'Remove'}[a]}</button>`).join('')}</div><div class="rename-build" hidden><label>Build name<input type="text" maxlength="120" value="${escapeHTML(e.name)}"></label><button type="button" class="quiet" data-library-action="save-name" data-id="${escapeHTML(e.id)}">Save name</button></div></article>`).join('') +
       `<div ${options?.local_api===false?'hidden':''}><label for="compare-duration">Fight length (seconds)</label><input id="compare-duration" type="number" min="1" max="3600" value="${escapeHTML(duration)}">
-      <label for="compare-hit">Share of shots that hit (0 to 1)</label><input id="compare-hit" type="number" min="0" max="1" step="any" value="${escapeHTML(hit)}">
-      <label for="comparison-target">Target ship (optional)</label><select id="comparison-target"><option value="">No target</option>${entries.map(e=>`<option value="${escapeHTML(e.id)}">${escapeHTML(e.name)}</option>`).join('')}</select></div>
+      <label for="compare-hit">Outgoing timeline hit share (0 to 1)</label><input id="compare-hit" type="number" min="0" max="1" step="any" value="${escapeHTML(hit)}">
+      <label for="comparison-target">Target ship (optional)</label><select id="comparison-target">${comparisonTargets(entries)}</select>
+      <div id="comparison-ranges" hidden><label for="comparison-range-near">First range</label><select id="comparison-range-near">${rangeOptions(near)}</select>
+      <label for="comparison-range-far">Second range</label><select id="comparison-range-far">${rangeOptions(far)}</select></div></div>
       <div class="editor-actions"><button type="button" class="quiet" id="compare-saved">Compare the ticked builds</button></div>` : '<p class="hint">Saved builds show up here.</p>';
-    if(entries.some(e=>e.id===target)) $('comparison-target').value=target;
+    const picker=$('comparison-target');
+    if (picker && [...picker.options].some(option=>option.value===target)) {
+      picker.value=target;
+      updateComparisonRanges();
+    }
   } catch(error) {libraryStatus(error.message);}
 }
 async function openEntry(entry) {
@@ -54,12 +74,47 @@ function timelineHTML(report, entries) {
       <div class="table-wrap"><table><thead><tr><th>Seconds</th>${types.map(([,label])=>`<th scope="col">${label}</th>`).join('')}${ammo[i].map(({label})=>`<th scope="col">Shots left<br>${escapeHTML(label)}</th>`).join('')}</tr></thead><tbody>
       ${r.timeline.map(t=>`<tr><td>${number(t.seconds,1)}</td>${types.map(([key])=>`<td>${number(t.potential_damage[key])}</td>`).join('')}${ammo[i].map(({port})=>`<td>${number(t.ammunition_remaining[port])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}</details>`;
 }
+function activeGuns(guns) {
+  const groups=new Map();
+  for (const gun of guns) {
+    const group=groups.get(gun.id) || {name:gun.name, count:0};
+    group.count++;
+    groups.set(gun.id, group);
+  }
+  return [...groups.values()].map(({name,count})=>`${count>1 ? `${count} × ` : ''}${escapeHTML(name)}`).join(', ') || 'No active guns';
+}
+function namedMatchupHTML(matchup, entries, targetLabel) {
+  const seconds=time=>time==null ? `No finish within ${number(matchup.time_limit_seconds,1)} seconds` : `${number(time,1)} s`;
+  const outcome=row=>`<b>To defeat target</b> ${seconds(row.target_seconds)}<br><b>For target to defeat this fit</b> ${seconds(row.attacker_seconds)}${row.reason ? `<br><small>${escapeHTML(row.reason)}</small>` : ''}`;
+  const builds=matchup.results.map((r,i)=>{
+    const entry=entries[i], stock=escapeHTML(entry.result.ship.name);
+    const crew=r.people==null ? '' : ` · ${number(r.people)} aboard`;
+    const heading=`<h5>${escapeHTML(entry.name)}${crew}</h5>`;
+    if (r.status==='missing_inputs') return `${heading}<p>Fight times unavailable. ${escapeHTML(r.reason)}</p>`;
+    const rows=r.ranges.map(row=>{
+      const cells=row.status==='missing_inputs' ? `<td colspan="3">Fight times unavailable. ${escapeHTML(row.reason)}</td>`
+        : `<td>${outcome(row.saved)}</td><td>${outcome(row.stock)}</td><td>${escapeHTML(row.difference)}</td>`;
+      return `<tr><th scope="row">${number(row.range_m)} m</th>${cells}</tr>`;
+    });
+    return `${heading}<p><strong>Active guns on saved build</strong> ${activeGuns(r.saved_guns)}<br><strong>Active guns on stock ${stock}</strong> ${activeGuns(r.stock_guns)}</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Range</th><th scope="col">Saved build</th><th scope="col">Stock ${stock}</th><th scope="col">Difference</th></tr></thead>
+        <tbody>${rows.join('')}</tbody></table></div>`;
+  });
+  const targetGuns=matchup.target_guns==null ? 'Active guns unavailable' : `<strong>Active guns</strong> ${activeGuns(matchup.target_guns)}`;
+  return `<section aria-labelledby="named-stock-heading"><h4 id="named-stock-heading">Against stock ${escapeHTML(targetLabel)}</h4>
+    <p>${number(matchup.target_people)} aboard the target. ${targetGuns}</p>
+    <p>Time limit ${number(matchup.time_limit_seconds,1)} seconds. ${escapeHTML(matchup.firing)} The outgoing timeline uses the hit share you entered.</p>${builds.join('')}</section>`;
+}
+$('saved-builds').addEventListener('change',event=>{
+  if (event.target.id==='comparison-target') updateComparisonRanges();
+});
 $('saved-builds').addEventListener('click', async event => {
   const button=event.target.closest('[data-library-action]');
   if (busy) return;
   try {
     const entries=BuildLibrary.read(localStorage);
     if (event.target.id === 'compare-saved') {
+      libraryStatus('');
       const ids=new Set([...document.querySelectorAll('[data-compare-id]:checked')].map(i=>i.dataset.compareId));
       const selected=entries.filter(e=>ids.has(e.id));
       if (!selected.length || selected.length>4) throw new Error('Select one to four saved builds.');
@@ -70,14 +125,19 @@ $('saved-builds').addEventListener('click', async event => {
         panel.insertAdjacentHTML('beforeend','<p>Update older builds to the new game data before a fight test.</p>'); return;
       }
       if(options.local_api===false) {panel.insertAdjacentHTML('beforeend','<p>To run a fight test, open CitizenSolver on your computer.</p>'); return;}
-      const target=entries.find(e=>e.id===$('comparison-target').value);
+      const picker=$('comparison-target'), option=picker.selectedOptions[0];
+      const target=entries.find(e=>`saved:${e.id}`===option.value);
+      const stock_target=option.value.startsWith('stock:') ? option.value.slice('stock:'.length) : undefined;
+      const ranges_m=stock_target ? ['comparison-range-near','comparison-range-far'].map(id=>Number($(id).value)) : undefined;
+      if (ranges_m && (ranges_m.includes(0) || ranges_m[0]===ranges_m[1])) throw Error('Choose two different ranges for the stock matchup.');
       const duration=$('compare-duration').valueAsNumber, hit_fraction=$('compare-hit').valueAsNumber;
       if(!Number.isFinite(duration) || duration<1 || duration>3600 || !Number.isFinite(hit_fraction) || hit_fraction<0 || hit_fraction>1)
         throw Error('Enter a fight length of 1 to 3,600 seconds and a share of hits from 0 to 1.');
       setBusy(true);
       const report=await api('/api/compare', {builds:selected.map(BuildLibrary.spec), scenario:{duration,hit_fraction},
-        target:target ? BuildLibrary.spec(target) : null});
-      panel.insertAdjacentHTML('beforeend','<h3>Fight test</h3>'+timelineHTML(report, selected));
+        target:target ? BuildLibrary.spec(target) : null, ...(stock_target ? {stock_target,ranges_m} : {})});
+      const named=report.named_matchup ? namedMatchupHTML(report.named_matchup, selected, option.textContent)+'<h4>Outgoing damage</h4>' : '';
+      panel.insertAdjacentHTML('beforeend','<h3>Fight test</h3>'+named+timelineHTML(report, selected));
       return;
     }
     if (!button) return;
