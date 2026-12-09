@@ -1,6 +1,7 @@
 """Verify the 4.10.3 gun review against immutable data and the local player paths."""
 import argparse
 from collections import Counter
+from copy import deepcopy
 from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from types import SimpleNamespace
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -19,7 +21,7 @@ from citizensolver.engine import ShipModel
 from citizensolver.equipment import read_equipment
 from citizensolver import fight
 from citizensolver.fight_loadouts import fighting_stations
-from citizensolver.gun_ownership import load_review, reviewed_mounts
+from citizensolver.gun_ownership import load_review, mount_evidence, reviewed_mounts
 from citizensolver.market import read_market
 from citizensolver.precompute import identity, read_fight, stock_generation
 from citizensolver.server import handler
@@ -30,6 +32,8 @@ from verification.verify_patch_migration import assert_exact, spec
 
 PINNED = '67ba5ef30b0a2fca4293af2b8d236df9be7371a2'
 OLD_BANK = 'e4f4a2adecc7b504a7c35f627dae2b631b249334b16ce75c842f13a4f6a4339b'
+REVIEWED_BANK = '72c5345013ebad211bd8f4d5c3c902795e73fa66dae5f6f0734fe32a80c677e8'
+REVIEWED_STOCK = 'ff560e0ad4dbd84630fd480cd16c71df8642e29dc3fae5ae2ed3ebe0179df108'
 HISTORICAL_BANK = '6a66cddeb3d4dc44a7e0192b24f082df05281317c7ad8efb0c88223c61cbbd86'
 F8C = 'ANVL_Lightning_F8C'
 FREELANCER = 'MISC_Freelancer'
@@ -76,6 +80,7 @@ def check_evidence(current, historical, delta):
     for name, row in review['ships'].items():
         ship = current.ships[name]
         assert row['uuid'] == ship['UUID'] == historical.ships[name]['UUID']
+        assert mount_evidence(current, ship, row['mounts']) == row['evidence_sha256']
         assert reviewed_mounts(current, name) == row['mounts']
         assert not reviewed_mounts(historical, name)
         old_paths = {path_key(chain) for chain, _ in gun_ports(historical, historical.ships[name])
@@ -102,6 +107,37 @@ def check_evidence(current, historical, delta):
     return counts
 
 
+def check_evidence_scope(current):
+    row = load_review()['ships'][F8C]
+    ship = deepcopy(current.ships[F8C])
+    ship['Description'] += ' Copy edit.'
+    new_ports = {p['PortId']: 'reordered.' + p['PortId'] for p, _ in walk_ports(ship['Loadout'])}
+    for p, _ in walk_ports(ship['Loadout']):
+        p['PortId'] = new_ports[p['PortId']]
+    ship['Loadout'].reverse()
+    ship['MountingPositions'].reverse()
+    for mount in ship['MountingPositions']:
+        mount['PortId'] = new_ports.get(mount['PortId'], mount['PortId'])
+        for station in mount.get('OperatingStations', []):
+            if seat_id := station.get('SeatPortId'):
+                station['SeatPortId'] = new_ports.get(seat_id, seat_id)
+    assert mount_evidence(current, ship, row['mounts']) == row['evidence_sha256']
+
+    root = next(p for p in ship['Loadout'] if p['HardpointName'] in row['mounts'])
+    root['IsPilotSlaveable'] = not root['IsPilotSlaveable']
+    assert mount_evidence(current, ship, row['mounts']) != row['evidence_sha256']
+    root['IsPilotSlaveable'] = not root['IsPilotSlaveable']
+    gun = next(p for p, _ in walk_ports(root['Loadout']) if p.get('ClassName'))
+    original = gun['UUID']
+    gun['UUID'] = '00000000-0000-0000-0000-000000000001'
+    assert mount_evidence(current, ship, row['mounts']) != row['evidence_sha256']
+    gun['UUID'] = original
+    component = root['ClassName']
+    changed_items = {**current.items, component: {**current.items[component], 'Interactions': ['Activate remote camera']}}
+    altered = SimpleNamespace(items=changed_items, turret_mounts=current.turret_mounts)
+    assert mount_evidence(altered, ship, row['mounts']) != row['evidence_sha256']
+
+
 def verify(seed, historical_folder, root, delta):
     shutil.copytree(seed / PINNED, root / PINNED)
     for name in ('manifest.json', 'market.json', 'equipment-market.json'):
@@ -113,6 +149,7 @@ def verify(seed, historical_folder, root, delta):
     original_index = (root / old_index).read_bytes()
     current, historical = Catalogue(root), Catalogue(historical_folder)
     counts = check_evidence(current, historical, delta)
+    check_evidence_scope(current)
     report = validate_snapshot(current)
     assert report['supported_stock'] == report['feasible_stock'] == 272
     assert all(report['reference_targets'].values())
@@ -125,7 +162,8 @@ def verify(seed, historical_folder, root, delta):
                     read_equipment(historical_folder)) == HISTORICAL_BANK
     market, equipment = read_market(root, catalogue=current), read_equipment(root)
     new_bank = identity(current, market, equipment)
-    assert new_bank != OLD_BANK and read_fight(root, current, equipment) is None
+    assert new_bank == REVIEWED_BANK and read_fight(root, current, equipment) is None
+    assert stock_generation(current) == REVIEWED_STOCK
     chosen = [F8C, FREELANCER, HULL_C, LIBERATOR, TITAN]
     measure = fight.Measure(*fight.read(current, equipment, load_facts(), root,
                                         ships_to_read={name:current.ships[name] for name in chosen}))

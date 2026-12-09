@@ -4,37 +4,133 @@ import hashlib
 import json
 from pathlib import Path
 
+from .catalogue import kind
+
+
+TURRETS = ('RemoteTurrets', 'MannedTurrets', 'PdcTurrets', 'AutonomousTurrets')
+
+
+def controls(row):
+    return tuple(row.get(key) for key in ('HardpointName', 'ClassName', 'UUID', 'Type',
+                                          'MountType', 'TurretRole', 'IsPilotSlaveable'))
+
+
+def paths(ports, ancestry=()):
+    for port in ports:
+        path = (*ancestry, port)
+        yield path
+        yield from paths(port.get('Loadout', []), path)
+
+
+def ordered(rows):
+    return sorted(rows, key=lambda row: json.dumps(row, sort_keys=True))
+
+
+def digest(evidence):
+    return hashlib.sha256(json.dumps(evidence, sort_keys=True).encode('utf-8')).hexdigest()
+
+
+def mount_evidence(catalogue, ship, roots):
+    """Fingerprint gun-control inputs, excluding descriptions and positional ordinals."""
+    fitted = list(paths(ship['Loadout']))
+    by_port = {path[-1]['PortId']: tuple(map(controls, path)) for path in fitted}
+    seats = [(s.get('HardpointName'), s.get('ClassName'), s.get('Role'), s.get('SeatType'))
+             for s in (ship.get('Seating') or {}).get('Seats', [])]
+    seat_ids = {seat[:2] for seat in seats}
+    seat_paths = ordered(by_port[p['PortId']] for p in (path[-1] for path in fitted)
+                         if (p.get('HardpointName'), p.get('ClassName')) in seat_ids)
+    guns = [path for path in fitted if kind(path[-1]) == 'WeaponGun' and path[-1].get('ClassName')]
+
+    def port_path(port):
+        return by_port.get(port, ('unresolved', port)) if port else None
+
+    def component(port):
+        name = port.get('ClassName')
+        item = catalogue.items.get(name) or catalogue.turret_mounts.get(name) or {}
+        turret = item.get('Turret') or {}
+        return (item.get('UUID'), item.get('Type'), ordered(item.get('Interactions') or []),
+                turret.get('RotationStyle'), ordered((move.get('JointName'), move.get('SlavedOnly'))
+                                                     for move in turret.get('MovementList', [])))
+
+    def station(row):
+        return ({k: v for k, v in row.items() if k != 'SeatPortId'}, port_path(row.get('SeatPortId')))
+
+    positions = ship.get('MountingPositions', [])
+    other_links = ordered((m.get('HardpointName'), ordered(map(station, m['OperatingStations'])))
+                          for m in positions if m.get('OperatingStations'))
+    evidence = {}
+    for root, mount in roots.items():
+        gun_paths = [path for path in guns if path[0].get('HardpointName') == root]
+        # An unlinked review can rely on the bridge layout and the other fitted guns.
+        evidence[root] = digest({
+            'seats': ordered(seats), 'seat_paths': seat_paths, 'weapon_crew': ship.get('WeaponCrew'),
+            'unlinked_context': None if mount['stations'] else
+                (other_links, ordered(tuple(map(controls, path)) for path in guns)),
+            'guns': ordered(tuple(map(controls, path)) for path in gun_paths),
+            'components': ordered((controls(p), component(p)) for path in gun_paths for p in path[:-1]),
+            'summary': ordered((group, controls(t), t.get('TurretClassName'), t.get('TurretType'),
+                                ordered(map(controls, t.get('Weapons', []))))
+                               for group in TURRETS for t in ship.get(group, []) if t.get('HardpointName') == root),
+            'positions': ordered((controls(m), port_path(m.get('PortId')),
+                                  ordered(map(station, m.get('OperatingStations', []))),
+                                  ordered(map(controls, m.get('Payload', []))))
+                                 for m in positions if m.get('HardpointName') == root),
+        })
+    return evidence
+
 
 @lru_cache(maxsize=1)
 def load_review():
     return json.loads(Path(__file__).with_name('gun_ownership.json').read_text(encoding='utf-8'))
 
 
-def reviewed_mounts(catalogue, ship_id):
+def resolve_review(catalogue):
+    from .validation import version_parts
+
     review = load_review()
-    if (catalogue.manifest['game_version'] != review['game_version']
-            or getattr(catalogue, 'reviewed_source_revision', None) != review['source_revision']):
+    version = catalogue.manifest['game_version']
+    try:
+        _, channel, build = version_parts(version)
+    except ValueError:
         return {}
-    row = review['ships'].get(ship_id)
-    if row and catalogue.ships[ship_id].get('UUID') == row['uuid']:
-        return row['mounts']
-    return {}
+    if channel != 'LIVE' or build < version_parts(review['game_version'])[2]:
+        return {}
+    same_build = version == review['game_version']
+    ships = {}
+    for ship_id, row in review['ships'].items():
+        ship = catalogue.ships.get(ship_id)
+        if not ship or ship.get('UUID') != row['uuid']:
+            continue
+        evidence = mount_evidence(catalogue, ship, row['mounts'])
+        mounts = {}
+        for name, mount in row['mounts'].items():
+            if evidence[name] != row['evidence_sha256'][name]:
+                mounts[name] = {'operator': 'unresolved', 'label': mount['label'], 'changed': True}
+            elif same_build or mount['operator'] == 'unresolved':
+                mounts[name] = mount
+        if mounts:
+            ships[ship_id] = mounts
+    return ships
+
+
+def reviewed_mounts(catalogue, ship_id):
+    return getattr(catalogue, 'gun_ownership', {}).get(ship_id, {})
 
 
 def review_hold(catalogue, ship_id):
-    unknown = [mount['label'] for mount in reviewed_mounts(catalogue, ship_id).values()
-               if mount['operator'] == 'unresolved']
+    mounts = reviewed_mounts(catalogue, ship_id).values()
+    changed = ', '.join(dict.fromkeys(m['label'] for m in mounts if m.get('changed')))
+    unknown = ', '.join(dict.fromkeys(m['label'] for m in mounts if m['operator'] == 'unresolved' and not m.get('changed')))
+    reasons = []
+    if changed:
+        reasons.append(f'Gun ownership evidence changed for {changed} on this build')
     if unknown:
-        return 'Gun ownership unresolved for ' + ', '.join(dict.fromkeys(unknown)) + ' on this build'
-    return None
+        reasons.append(f'Gun ownership unresolved for {unknown} on this build')
+    return '. '.join(reasons) or None
 
 
 def review_key(catalogue):
-    decisions = {}
-    for ship_id in load_review()['ships'].keys() & catalogue.ships.keys():
-        if mounts := reviewed_mounts(catalogue, ship_id):
-            decisions[ship_id] = {name: (m['operator'], m.get('seat'), m.get('handoff_seat'), m['label'])
-                                  for name, m in mounts.items()}
-    if decisions:
-        return hashlib.sha256(json.dumps(decisions, sort_keys=True).encode('utf-8')).hexdigest()
-    return None
+    decisions = {ship_id: {name: (m['operator'], m.get('seat'), m.get('handoff_seat'), m['label'],
+                                 *(['changed'] if m.get('changed') else [])) for name, m in mounts.items()}
+                 for ship_id, mounts in getattr(catalogue, 'gun_ownership', {}).items()}
+    return digest(decisions) if decisions else None

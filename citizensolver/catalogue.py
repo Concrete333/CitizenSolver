@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import tempfile
 from datetime import datetime, timezone
+from functools import cached_property
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -318,6 +319,11 @@ class Catalogue:
                 self.ships[name]['Name'] = review['display_name']
         from .combat import reference_targets
         self.reference_targets = reference_targets(self.ships, self.reviewed_ships)
+
+    @cached_property
+    def gun_ownership(self):
+        from .gun_ownership import resolve_review
+        return resolve_review(self)
 
     def ship(self, query):
         exact = [s for key, s in self.ships.items() if key.casefold() == query.casefold()]
