@@ -16,4 +16,4 @@ citizensolver = "citizensolver.cli:main"
 include = ["citizensolver*"]
 
 [tool.setuptools.package-data]
-citizensolver = ["static/*", "static/brand/*", "ship_roster.json", "ship_facts.json", "ship_art.json"]
+citizensolver = ["static/*", "static/brand/*", "ship_roster.json", "ship_facts.json", "ship_art.json", "gun_ownership.json"]

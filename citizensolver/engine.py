@@ -223,7 +223,7 @@ class ShipModel:
         self.combat_hold = combat_hold(catalogue, ship['ClassName'])
         self.ports = dict((p["PortId"], (p, editable)) for p, editable in walk_ports(ship["Loadout"]))
         self.stock = {key: p["ClassName"] for key, (p, _) in self.ports.items() if p.get("ClassName")}
-        from .ship_facts import gun_ports, load_facts, recorded, seat_assignment
+        from .ship_facts import gun_controls, gun_ports, load_facts, recorded, seat_assignment
         kept = recorded(catalogue, ship["ClassName"], load_facts())
         ownership = gun_ports(catalogue, ship, kept)
         self.pilot_ports = {chain[-1]['PortId'] for chain, who in ownership if who == 'pilot'}
@@ -241,7 +241,7 @@ class ShipModel:
             self.fight_ports = sorted(set(fight_ports))
             active_guns = set(self.fight_ports)
             self.unoccupied_gun_ports = permitted - active_guns
-            controls = kept.get('crew_guns', {})
+            controls = gun_controls(catalogue, ship['ClassName'], kept)
             if controls.get('seats'):
                 aiming = {}
                 for chain, _ in ownership:

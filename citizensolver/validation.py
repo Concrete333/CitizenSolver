@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from .catalogue import PATCH_4103_VERSION, SOURCE, kind
 from .engine import MODEL_VERSION, ModelError, ShipModel, weapon_stats
 from .combat import nonnegative as nonnegative_actual
+from .gun_ownership import review_hold
 from .ship_roster import review_changes, reviewed_identity_rows, reviewed_removals
 
 CONTRACT_VERSION = 7
@@ -80,10 +81,10 @@ def _reviewed_ownership(catalogue, ship_id):
 
 
 def combat_hold(catalogue, ship_id):
-    """The reviewed export disagrees with its loadout about these exact gun stations."""
+    """Explain why the selected ship's ownership evidence cannot support combat metrics."""
     if _reviewed_ownership(catalogue, ship_id):
         return 'Pilot gun ownership unresolved: export summary lists zero controllable guns, loadout lists eight'
-    return None
+    return review_hold(catalogue, ship_id)
 
 
 class SnapshotValidationError(ValueError):
@@ -218,7 +219,7 @@ def coverage(catalogue):
             raise ValueError(f'Incompatible modeled fields for {ship["id"]}: {exc}') from exc
     reviewed = [m for m in mismatches if m['field'] == 'pilot_and_controllable_guns'
                 and m['expected'] == {} and m['actual'] == {'APAR_BallisticGatling_S4': 8}
-                and combat_hold(catalogue, m['ship'])]
+                and _reviewed_ownership(catalogue, m['ship'])]
     unexplained = [m for m in mismatches if m not in reviewed]
     return {'ships': len(supported) + len(unsupported), 'supported_stock': len(supported),
             'feasible_stock': feasible, 'supported_ids': supported, 'unsupported': unsupported,

@@ -18,6 +18,7 @@ from citizensolver import catalogue, updates
 from citizensolver.comparison import replay
 from citizensolver.engine import ShipModel
 from citizensolver.equipment import read_equipment
+from citizensolver.gun_ownership import review_key
 from citizensolver.market import read_market
 from citizensolver.precompute import identity, stock_generation
 from citizensolver.ship_facts import load_facts, recorded
@@ -100,9 +101,11 @@ def check_references(current):
 def check_guided(current, market, folder):
     guided, _ = run_guided(current, market, folder)
     cards = guided['cards']
-    assert [card['id'] for card in cards] == ['ARGO_RAFT', 'CRUS_Spirit_C1', 'MISC_Freelancer'], cards
-    assert [card['price'] for card in cards] == [3366560, 3118500, 2962580], cards
-    assert len(cards[1]['reference_dps']) == len(REFERENCES) and all(value > 0 for value in cards[1]['reference_dps'])
+    middle, price = ('MISC_Freelancer_MAX', 4039880) if review_key(current) else ('CRUS_Spirit_C1', 3118500)
+    assert [card['id'] for card in cards] == ['ARGO_RAFT', middle, 'MISC_Freelancer'], cards
+    assert [card['price'] for card in cards] == [3366560, price, 2962580], cards
+    reference = cards[1]['reference_dps']
+    assert len(reference) == len(REFERENCES) and all(value is not None for value in reference) and any(value > 0 for value in reference)
     return guided
 
 

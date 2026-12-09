@@ -64,6 +64,8 @@ def score_build(catalogue, equipment, build, conditions):
 
 
 def fighting_stations(model, measure, gunners, swaps):
+    if model.combat_hold:
+        raise ModelError(model.combat_hold)
     ship = model.ship
     raw = measure.S.get(ship['ClassName'])
     if not raw:
