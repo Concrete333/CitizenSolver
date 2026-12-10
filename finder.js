@@ -152,7 +152,7 @@ comparison.addEventListener('click', event => {
 
 async function initialise() {
   try {
-    const response = await fetch('./carry.json');
+    const response = await fetch('./carry.json', {cache:'no-cache'});
     if (!response.ok || typeof matchCarry !== 'function') throw Error('Could not load the carry catalogue.');
     const catalogue = await response.json();
     ships = catalogue.ships;
