@@ -181,6 +181,12 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
         goal = body['goal']
     if scope not in {"ship", "class"} or goal not in {x["id"] for x in OBJECTIVES}:
         raise ValueError("Unknown search scope or objective")
+    max_parts_auec = body.get('max_parts_auec')
+    if max_parts_auec is not None:
+        if type(max_parts_auec) not in (int, float) or not math.isfinite(max_parts_auec) or max_parts_auec < 0:
+            raise ValueError('The parts budget must be a finite nonnegative amount in aUEC.')
+        if scope != 'ship' or body.get('upgrade') is not True:
+            raise ValueError('A parts budget is available only when improving one ship.')
     settings = body.get("search", {})
     if not isinstance(settings, dict):
         raise ValueError("Search settings must be an object")
@@ -279,12 +285,13 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
                 from .fitted_combat import search
                 report = search(catalogue, ship, request if scope == 'ship' else replace(request, limit=1),
                                 component_market or {}, people, purchase=scope == 'ship' and bool(body.get('upgrade')),
-                                base_swaps=body.get('base_swaps'), base_pips=body.get('base_pips'), base_ports=body.get('base_ports'))
+                                base_swaps=body.get('base_swaps'), base_pips=body.get('base_pips'),
+                                base_ports=body.get('base_ports'), max_parts_auec=max_parts_auec)
             elif scope == 'ship' and body.get('upgrade') is True:
                 base_swaps = body.get('base_swaps')
                 model = ShipModel(catalogue, ship, request.mounts, fight_ports=body.get('base_ports')) if base_swaps is not None else None
                 report = optimize(catalogue, ship, request, component_market, purchase=True, model=model,
-                                  base_swaps=base_swaps, base_pips=body.get('base_pips'))
+                                  base_swaps=base_swaps, base_pips=body.get('base_pips'), max_parts_auec=max_parts_auec)
             else:
                 report = optimize(catalogue, ship, request if scope == "ship" else replace(request, limit=1), component_market)
             if scope == "ship":

@@ -28,7 +28,7 @@ const guidedControls = ['budget-band','budget-currency','budget'];
 const fitLimits = ['min-range','min-shield','min-dps','min-velocity','min-pitch','min-yaw','max-em','max-ir'];
 const fitControls = ['ship-filter','ship','min-cargo','equipment-mode','goal','fight-people','full-flight','allow-scatterguns',
   ...fitLimits,'retention','duration','depth'];
-const viewControls = {guided:guidedControls, owned:fitControls,
+const viewControls = {guided:guidedControls, owned:[...fitControls,'parts-budget'],
   advanced:[...budgetControls,...fitControls,'role','include-unknown-prices','include-variants','ingame','hangar']};
 const preferenceKey = 'citizensolver-preferences';
 const finderPrompt = 'Choose at least one preference or set a ship budget to see your shortlist.';
@@ -153,6 +153,7 @@ function restoreOwnedSettings(entry) {
     'fight-people':Math.min(3,request.people || request.combat?.people || 1),
     goal:availableGoals.includes(request.goal)?request.goal:['pvp','pve'].includes(request.goal)?'fitted_combat':'shields',
     'min-cargo':request.min_cargo,
+    'parts-budget':request.max_parts_auec,
     'equipment-mode':['stock','shop','best'].includes(search.equipment_mode)?search.equipment_mode:undefined,
     'full-flight':search.full_flight_power, 'allow-scatterguns':search.allow_scatterguns,
     duration:search.duration ?? entry.result.scenario?.duration_seconds,
@@ -220,6 +221,8 @@ function updateWeights() {
 function updateGoal() {
   const fitted=$('goal').value==='fitted_combat';
   $('owned-fight').hidden=view!=='owned' || !fitted;
+  $('parts-budget-field').hidden=view!=='owned' || $('goal').value==='cargo';
+  $('parts-budget').disabled=busy || $('parts-budget-field').hidden;
   const custom = $('goal').value === 'custom';
   const objective = options.objectives.find(o => o.id === $('goal').value);
   $('goal-description').textContent = objective?.detail || '';
@@ -303,6 +306,7 @@ function readRequest(requestScope = scope()) {
     id.replace('-','_'),numeric(id) ?? (id.startsWith('min-')?0:null)]));
   return {revision:options.data.revision, model_version:options.model_version, guided:false, activity:'custom', min_cargo:numeric('min-cargo') || 0,
     scope:requestScope, ship:$('ship').value, goal:$('goal').value, ...filters,
+    ...(view==='owned' && $('goal').value!=='cargo'?{max_parts_auec:numeric('parts-budget')}:{}),
     ...($('goal').value==='fitted_combat'?{people:view==='owned' ? numeric('fight-people') || 1 : 1}:{}),
     ...(requestScope==='class'?{role:$('role').value, include_unknown_prices:$('include-unknown-prices').checked,
       include_variants:$('include-variants').checked, require_ingame:$('ingame').checked, hangar:$('hangar').value || null}:{}),
@@ -610,7 +614,8 @@ function showResults(report) {
   const context=request.scope==='ship' ? SessionPicks.shortName(report.results[0]?.ship.name || options.ships.find(s=>s.id===request.ship)?.name || '') :
     options.objectives.find(o=>o.id===request.goal)?.name;
   const budget=request.scope==='class' && amount!=null ? request.max_usd!=null?'Up to $'+number(amount):'Up to '+number(amount)+' aUEC' : '';
-  $('result-context').textContent=[context,budget].filter(Boolean).join(' · ');
+  const partsBudget=request.max_parts_auec==null?'':'Up to '+number(request.max_parts_auec)+' aUEC for parts';
+  $('result-context').textContent=[context,budget,partsBudget].filter(Boolean).join(' · ');
   const count = report.results.length;
   setStatus(request.scope==='ship' ? `${count} ${count===1?'build':'builds'} found.` : `${count} ${count===1?'build':'builds'} from ${number(report.ships_eligible)} ships.`);
   $('result-limits').hidden = true;
@@ -730,12 +735,17 @@ async function submit(event, moveFocus = true) {
         request.search.locks=seed===chosen ? chosenLocks() : start.locks;
         Object.assign(request,startFields(start.build,request.search.mounts));
       }
-      if(start && options.local_api===false && request.goal!=='cargo') {
+      if(options.local_api===false && request.goal!=='cargo' && (start || request.max_parts_auec!=null)) {
         clearResults();
-        const handoff=BuildLibrary.create(start.name,start.build,{...request,people:Number($('fight-people').value) || 1},
-          start.locks,start.scenario);
-        if(!await chooseFit(handoff.result,handoff.request,handoff)) return;
-        setStatus('To compare from your fitted parts, use Open on my computer on this build and set it as your starting fit there.');
+        if(start) {
+          const handoff=BuildLibrary.create(start.name,start.build,{...request,people:Number($('fight-people').value) || 1},
+            start.locks,start.scenario);
+          if(!await chooseFit(handoff.result,handoff.request,handoff)) return;
+          setStatus('To compare from your fitted parts, use Open on my computer on this build and set it as your starting fit there.');
+        } else {
+          if(!await openStock()) return;
+          setStatus('Use Open on my computer to search within this parts budget.');
+        }
         if(moveFocus) focusSection($('search-status'));
         return;
       }
@@ -833,7 +843,7 @@ async function initialise() {
   try {
     setStatus('Loading ships…');
     await loadOptions(true);
-    viewDefaults=captureSettings(viewControls.advanced);
+    viewDefaults=captureSettings([...viewControls.advanced,'parts-budget']);
     views.owned.settings={controls:{goal:'shields'}};
     restorePreferences();
     $('solve').disabled = false; $('solve-priorities').disabled = false;

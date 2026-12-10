@@ -247,6 +247,7 @@ const ShipUI = (() => {
     const starting=build.parts_owned?'your starting fit':'standard parts';
     const fixedGoal=['speed','scm_speed','handling','cargo'].includes(report.goal);
     const sameGoal=build.upgrade_improves_stock===false;
+    const budgetNoGain=owned && sameGoal && report.request.max_parts_auec!=null;
     const changedPorts=build.shopping?.items?.reduce((n,r)=>n+r.quantity,0) ?? Object.keys(build.swaps || {}).length;
     const percent=report.goal==='custom'?100:1;
     const score=value=>value==null?null:number(value*percent,report.goal==='custom'?0:2);
@@ -255,7 +256,8 @@ const ShipUI = (() => {
     const change=combat || fitted ? '' : owned ? (after==null || before===after ? '' : before!=null ? `${mixed?'Match':label}: ${before} with ${starting}, ${after} with these.` : `${mixed?'Match':label}: ${after}.`)
       : (baseline && build.metrics.reference_duration_dps!=null ? `Damage per second: ${round(baseline.metrics.reference_duration_dps)} with standard parts, ${round(build.metrics.reference_duration_dps)} with these.` : '');
     let summary=combat ? combatSummary(combat) : reason(build,index,report);
-    if(!combat && owned && sameGoal && build.shopping?.total===0)
+    if(budgetNoGain) summary='No improvement found within this parts budget.';
+    else if(!combat && owned && sameGoal && build.shopping?.total===0)
       summary=build.parts_owned?'Your starting fit already reaches the best result found.':'The parts it comes with are already the best for this.';
     if(owned && cargo) summary=`${number(build.metrics.cargo_scu)} SCU of cargo. Parts can't add more, so look at another ship for more room.`;
     if(build.upgrade_offer && index) {
@@ -273,10 +275,12 @@ const ShipUI = (() => {
     const strip=['small','medium','large'].filter(b=>targets[b]?.duration_dps!=null);
     const prices=[m.auec?number(m.auec)+' aUEC in game':'', m.usd?'$'+number(m.usd)+' pledge':'', m.rental_auec_per_day?'Rent for '+number(m.rental_auec_per_day)+' aUEC a day':''].filter(Boolean);
     const role=[build.ship.role, sizeWord(build.ship.size)].filter(Boolean).join(' · ');
-    const offer=build.parts_owned && sameGoal && build.shopping?.total===0 ? 'Keep your parts' :
+    const keepParts=sameGoal && build.shopping?.total===0 && (build.parts_owned || budgetNoGain);
+    const offer=keepParts ? 'Keep your parts' : budgetNoGain ? 'Meets your limits' :
       OFFERS[build.upgrade_offer] || build.upgrade_offer || (index?'Another option':'Best match');
     return `<article class="panel fit-card"><div class="fit-top"><div><p class="eyebrow">${escapeHTML(offer)}</p><h3>${escapeHTML(build.ship.name)}</h3>${role?`<div class="role">${escapeHTML(role)}</div>`:''}</div>${report.goal==='custom' && build.score!=null?`<div class="fit-score"><strong>${number(build.score*100)}</strong><span>MATCH / 100</span></div>`:''}</div>
-      ${fitted?fittedDamage(build,report.fitted_reference,baseline):summary?`<p class="card-reason">${escapeHTML(summary)}</p>`:''}
+      ${fitted?fittedDamage(build,report.fitted_reference,baseline):''}
+      ${summary && (!fitted || budgetNoGain)?`<p class="card-reason">${escapeHTML(summary)}</p>`:''}
       ${!cargo?`<p class="upgrade-cost">${change?`${escapeHTML(change)}<br>`:''}${escapeHTML(parts)}</p>`:''}
       <div class="metric-grid headline-metrics">${headlines(report).map(s=>metricHTML(build.metrics,s,baseline,starting)).join('')}</div>
       ${strip.length && !fitted?`<div class="reference-strip" aria-label="Damage per second against ships"><span>Damage per second against</span>${strip.map(b=>`<span>${b[0].toUpperCase()+b.slice(1)} ships <strong>${round(targets[b].duration_dps)}</strong></span>`).join('')}</div>`:''}

@@ -65,6 +65,9 @@
         </div>
         <p id="upgrade-start" class="hint" hidden></p>
         <button type="button" id="stock-start" class="btn btn-plain btn-small" hidden>Open its standard parts</button>
+        <div id="parts-budget-field" class="field" hidden><label for="parts-budget">Upgrade parts budget <span>aUEC</span></label>
+          <input id="parts-budget" type="number" min="0" step="any" placeholder="No limit" aria-describedby="parts-budget-help">
+          <p id="parts-budget-help" class="hint">Enter 0 for no purchases. A budget requires recorded prices for all parts to buy.</p></div>
         <details class="advanced"><summary>More limits</summary>
           <div data-class-only><label class="check"><input id="include-unknown-prices" type="checkbox">Include ships with no known price</label>
           <label class="check"><input id="include-variants" type="checkbox">Include special editions</label></div>

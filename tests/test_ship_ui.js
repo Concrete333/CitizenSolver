@@ -40,6 +40,14 @@ assert.match(better,/Cheapest way to get this/);
 assert.match(better,/Match: 50 with standard parts, 60 with these\./);
 assert.match(better,/Parts to buy: 1 · 2,500 aUEC/);
 assert.match(better,/\+23 vs standard parts/);
+const noGain={...build,upgrade_improves_stock:false,upgrade_offer:'No gain over stock found for this goal',shopping:{items:[],total:0}};
+const capped={...upgrade,goal:'shields',request:{...upgrade.request,max_parts_auec:0}};
+const cappedCard=ui.cardHTML(noGain,0,capped,'');
+assert.match(cappedCard,/No improvement found within this parts budget\./);
+assert.match(cappedCard,/Nothing to buy\./);
+assert.doesNotMatch(cappedCard,/already (at its|the) best/i);
+assert.match(ui.cardHTML(noGain,0,{...capped,request:upgrade.request},''),/already the best/i);
+assert.match(ui.cardHTML(noGain,0,{...capped,goal:'fitted_combat'},''),/No improvement found within this parts budget\./);
 const offer=(shop,price,extra={})=>({shop,price,system:'Stanton',reported_at:1793019134,...extra});
 const part=(id,quantity,offers)=>({id,name:id,quantity,offers});
 const tarantula=part('Tarantula GT-870 Mark 3 Cannon',6,[

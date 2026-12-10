@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+from functools import cache
 import math
 import time
 
@@ -146,7 +147,7 @@ def dominates(a, b):
 
 
 def optimize(catalogue, ship, request=None, component_market=None, *, purchase=False,
-             model=None, base_swaps=None, base_pips=None):
+             model=None, base_swaps=None, base_pips=None, max_parts_auec=None):
     request = request or Search()
     if (request.goal in {'damage', 'burst', 'alpha', 'pve', 'pvp', 'balanced', 'stealth', 'fitted_combat'}
             or request.goal == 'custom' and request.weights.get('firepower', 0)
@@ -179,6 +180,13 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         baseline = model.evaluate(base_swaps, pips=base_pips, duration=request.duration, full_flight_power=request.full_flight_power)
     except ModelError as exc:
         baseline_unavailable = str(exc)
+    keep_baseline = (purchase and baseline and (request.goal == 'fitted_combat' or base_swaps is not None)
+                     and all(baseline['equipment'].get(port) == item for port, item in request.locks.items())
+                     and (request.allow_scatterguns or all(w['pellets_per_shot'] <= 1 or w['port'] in request.locks
+                                                         for w in baseline['weapons'])))
+    evaluation_limit = request.max_evaluations
+    if max_parts_auec is not None and keep_baseline:
+        evaluation_limit -= 1
     # Repair unsupported untouched stock before exploring single dimensions.
     # A supplied seed or lock is intentional and must never be silently replaced.
     choices_by_port = dict(variables)
@@ -200,6 +208,30 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
     archive = {}
     errors = dict(model.excluded)
     exhausted = False
+    prices = {}
+
+    @cache
+    def cost_for(swaps_key):
+        swaps = dict(swaps_key)
+        parts = (parts_to_buy(swaps, {}) if base_swaps is None
+                 else parts_to_buy({**model.stock, **swaps}, owned))
+        cost = 0
+        for name, quantity in parts.items():
+            if name not in prices:
+                prices[name] = reported_unit_price(offers_for(catalogue.items[name], component_market))
+            if prices[name] is None:
+                return math.inf
+            cost += prices[name] * quantity
+        return cost
+
+    def purchase_cost(state):
+        return cost_for(state['key'][0])
+
+    def affordable(state):
+        return max_parts_auec is None or purchase_cost(state) <= max_parts_auec
+
+    def changed_swaps(swaps):
+        return {port: name for port, name in swaps.items() if name != model.stock.get(port)}
 
     def evaluate(swaps):
         nonlocal exhausted
@@ -207,12 +239,12 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         if not request.allow_scatterguns and any(scattergun(i["ClassName"]) and p not in request.locks
                                                 for p, i in model.selection(swaps).items()):
             return states
-        swaps = {k: v for k, v in swaps.items() if v != model.stock.get(k)}
+        swaps = changed_swaps(swaps)
         signature = tuple(sorted(swaps.items()))
         for profile in ("damage", "balanced", "stealth"):
             key = (signature, profile)
             if key not in archive:
-                if len(archive) >= request.max_evaluations:
+                if len(archive) >= evaluation_limit:
                     exhausted = True
                     break
                 try:
@@ -231,7 +263,7 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         chosen = []
         # Keep damage and signature extremes alive even while searching for a compromise.
         goals = [request.goal, "damage", "stealth"]
-        lists = [sorted(pool, key=lambda s: (s["feasible"], meets(s["metrics"], request), score(s["metrics"], g, request.weights)), reverse=True)
+        lists = [sorted(pool, key=lambda s: (s["feasible"], affordable(s), meets(s["metrics"], request), score(s["metrics"], g, request.weights)), reverse=True)
                  for g in goals]
         seen = set()
         index = 0
@@ -248,22 +280,29 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
             index += 1
         return chosen
 
-    beam = beam_from(evaluate(seed))
+    initial = evaluate(seed)
     if purchase:
         # Include isolated changes so the best shield or gun can stand on its own
         # even if the beam keeps a more expensive combination for its other stats.
+        upgrade_seed = {**baseline['swaps'], **request.locks} if max_parts_auec is not None and baseline else seed
+        if upgrade_seed != seed:
+            initial.extend(evaluate(upgrade_seed))
         relevant = {'shields':'Shield', 'shield_regen':'Shield', 'damage':'WeaponGun',
                     'burst':'WeaponGun', 'alpha':'WeaponGun'}.get(request.goal)
         for port, choices in variables:
             if relevant and kind(model.active[port]) != relevant:
                 continue
             for choice in choices:
-                evaluate({**seed, port:choice})
+                states = evaluate({**upgrade_seed, port:choice})
+                if max_parts_auec is not None:
+                    initial.extend(states)
                 if exhausted:
                     break
             if exhausted:
                 break
-    # First pass changes interchangeable slots together; following passes allow mixed fits.
+    beam = beam_from(initial)
+    # First pass changes interchangeable slots together. Under a budget, also
+    # try each affordable quantity in slot order without enumerating permutations.
     groups = {}
     for port, choices in variables:
         groups.setdefault(choices, []).append(port)
@@ -272,10 +311,18 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         dimensions = [(ports, choices) for choices, ports in groups.items()] if pass_index == 0 else [([port], choices) for port, choices in variables]
         for ports, choices in dimensions:
             candidates = list(beam)
+            quantities = (len(ports),) if max_parts_auec is None else range(1, len(ports) + 1)
             for state in beam:
                 for choice in choices:
-                    swaps = {**state["swaps"], **dict.fromkeys(ports, choice)}
-                    candidates.extend(evaluate(swaps))
+                    for quantity in quantities:
+                        swaps = {**state["swaps"], **dict.fromkeys(ports[:quantity], choice)}
+                        if max_parts_auec is not None and quantity < len(ports):
+                            signature = tuple(sorted(changed_swaps(swaps).items()))
+                            if cost_for(signature) > max_parts_auec:
+                                continue
+                        candidates.extend(evaluate(swaps))
+                        if exhausted:
+                            break
                     if exhausted:
                         break
                 if exhausted:
@@ -286,28 +333,12 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         if exhausted:
             break
         completed_passes += 1
-    if (purchase and baseline and (request.goal == 'fitted_combat' or base_swaps is not None)
-            and all(baseline['equipment'].get(port) == item for port, item in request.locks.items())
-            and (request.allow_scatterguns or all(w['pellets_per_shot'] <= 1 or w['port'] in request.locks
-                                                for w in baseline['weapons']))):
+    if keep_baseline:
         key = (tuple(sorted(baseline['swaps'].items())), 'starting')
         archive[key] = {'swaps': baseline['swaps'], 'profile': 'starting', 'metrics': baseline['metrics'],
                         'feasible': baseline['feasible'], 'key': key}
-    prices = {}
-
-    def purchase_cost(state):
-        parts = (parts_to_buy(state['swaps'], {}) if base_swaps is None
-                 else parts_to_buy({**model.stock, **state['swaps']}, owned))
-        cost = 0
-        for name, quantity in parts.items():
-            if name not in prices:
-                prices[name] = reported_unit_price(offers_for(catalogue.items[name], component_market))
-            if prices[name] is None:
-                return math.inf
-            cost += prices[name] * quantity
-        return cost
-
-    selected, best_damage = select_results(archive.values(), request, lambda state: baseline.copy() if state['profile']=='starting' else model.evaluate(
+    selected, best_damage = select_results((state for state in archive.values() if affordable(state)), request,
+        lambda state: baseline.copy() if state['profile']=='starting' else model.evaluate(
         state["swaps"], profile=state["profile"], duration=request.duration, full_flight_power=request.full_flight_power),
         purchase_cost=purchase_cost if purchase else None, baseline=baseline if purchase else None)
     if base_swaps is not None:
@@ -322,7 +353,9 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
                        "scattergun_policy": "Allowed: all pellets assumed to hit" if request.allow_scatterguns else "Excluded from automatic replacements; explicit locks are honored",
                        "excluded_components": errors,
                        "scope": "Installed pilot guns, shields, power plants, coolers, radar and flight blades. Verified mount configuration is retained; other equipment stays stock."},
-            "message": "Candidates found" if selected else "No modeled feasible build satisfies the constraints, scattergun policy and required reference damage"}
+            "message": "Candidates found" if selected else (
+                "No feasible build meets these limits within the parts budget using recorded prices."
+                if max_parts_auec is not None else "No modeled feasible build satisfies the constraints, scattergun policy and required reference damage")}
 
 
 def select_results(states, request, evaluate, *, purchase_cost=None, baseline=None):
