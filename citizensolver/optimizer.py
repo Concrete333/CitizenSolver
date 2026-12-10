@@ -7,10 +7,11 @@ import time
 
 from .engine import ModelError, ShipModel, validate_component
 from .catalogue import display_name, kind
+from .combat import FINDER_METRIC
 from .equipment import offers_for, reported_unit_price
 from .validation import combat_hold
 
-GOALS = ("damage", "burst", "alpha", "stealth", "balanced", "pve", "pvp", "shields", "shield_regen", "handling", "speed", "scm_speed", "custom")
+GOALS = ("damage", "burst", "alpha", "stealth", "balanced", "pve", "pvp", "shields", "shield_regen", "handling", "speed", "scm_speed", "custom", "fitted_combat")
 PRIORITIES = {"firepower": ("reference_duration_dps", 1500), "shields": ("shield_hp", 10000),
               "stealth": ("signature", 10000), "handling": ("maneuverability_score", 1),
               "speed": ("max_speed", 1000), "hull": ("hull_hp", 20000),
@@ -71,6 +72,8 @@ class Search:
 
 
 def score(metrics, goal, weights=None):
+    if goal == "fitted_combat":
+        return metrics.get(FINDER_METRIC) or 0
     dps = metrics.get("reference_duration_dps") or 0
     signature = metrics.get("signature")
     signature = signature if signature is not None else math.inf
@@ -125,7 +128,8 @@ def known_priorities(metrics, weights):
 
 
 def meets(metrics, request):
-    return (metrics["shield_hp"] >= request.min_shield and (not request.min_dps or metrics.get("reference_duration_dps") is not None and metrics["reference_duration_dps"] >= request.min_dps)
+    dps = metrics.get(FINDER_METRIC if request.goal == 'fitted_combat' else 'reference_duration_dps')
+    return (metrics["shield_hp"] >= request.min_shield and (not request.min_dps or dps is not None and dps >= request.min_dps)
             and (metrics["pitch"] or 0) >= request.min_pitch and (metrics["yaw"] or 0) >= request.min_yaw
             and (not request.min_range or metrics['minimum_weapon_range'] is not None and metrics["minimum_weapon_range"] >= request.min_range)
             and (not request.min_velocity or metrics['minimum_projectile_speed'] is not None and metrics["minimum_projectile_speed"] >= request.min_velocity)
@@ -141,15 +145,17 @@ def dominates(a, b):
     return all(x >= y for x, y in zip(va, vb)) and any(x > y for x, y in zip(va, vb))
 
 
-def optimize(catalogue, ship, request=None, component_market=None, *, purchase=False):
+def optimize(catalogue, ship, request=None, component_market=None, *, purchase=False,
+             model=None, base_swaps=None, base_pips=None):
     request = request or Search()
-    if (request.goal in {'damage', 'burst', 'alpha', 'pve', 'pvp', 'balanced', 'stealth'}
+    if (request.goal in {'damage', 'burst', 'alpha', 'pve', 'pvp', 'balanced', 'stealth', 'fitted_combat'}
             or request.goal == 'custom' and request.weights.get('firepower', 0)
             or request.min_dps or request.min_range or request.min_velocity):
         if reason := combat_hold(catalogue, ship['ClassName']):
             raise ModelError(reason)
     started = time.monotonic()
-    model = ShipModel(catalogue, ship, request.mounts)
+    model = model if model is not None else ShipModel(catalogue, ship, request.mounts)
+    owned = {**model.stock, **(base_swaps or {})}
     component_market = component_market or {"items": {}}
     if request.equipment_mode == "shop" and not component_market.get("downloaded_at"):
         raise ValueError("Refresh component shops before choosing shop-listed upgrades")
@@ -159,7 +165,7 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         modes = (catalogue.items[name].get("Weapon") or {}).get("Modes") or [{}]
         return (modes[0].get("PelletsPerShot") or 1) > 1
     def allowed(port, name):
-        return (request.equipment_mode == "best" or name == model.stock.get(port)
+        return (request.equipment_mode == "best" or name in (model.stock.get(port), owned.get(port))
                 or request.equipment_mode == 'shop' and bool(offers_for(catalogue.items[name], component_market)))
     for port, name in seed.items():
         if not allowed(port, name):
@@ -170,7 +176,7 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         raise ModelError("No verified pilot-controlled guns for this combat objective")
     baseline, baseline_unavailable = None, None
     try:
-        baseline = model.evaluate(duration=request.duration, full_flight_power=request.full_flight_power)
+        baseline = model.evaluate(base_swaps, pips=base_pips, duration=request.duration, full_flight_power=request.full_flight_power)
     except ModelError as exc:
         baseline_unavailable = str(exc)
     # Repair unsupported untouched stock before exploring single dimensions.
@@ -280,19 +286,31 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         if exhausted:
             break
         completed_passes += 1
+    if (request.goal == 'fitted_combat' and purchase and baseline
+            and all(baseline['equipment'].get(port) == item for port, item in request.locks.items())
+            and (request.allow_scatterguns or all(w['pellets_per_shot'] <= 1 or w['port'] in request.locks
+                                                for w in baseline['weapons']))):
+        key = (tuple(sorted(baseline['swaps'].items())), 'starting')
+        archive[key] = {'swaps': baseline['swaps'], 'profile': 'starting', 'metrics': baseline['metrics'],
+                        'feasible': baseline['feasible'], 'key': key}
     prices = {}
 
     def purchase_cost(state):
         costs = []
-        for name in state['swaps'].values():
+        for port, name in {**model.stock, **state['swaps']}.items():
+            if name == owned.get(port) or (port not in model.active and port not in model.unoccupied_gun_ports):
+                continue
             if name not in prices:
                 prices[name] = reported_unit_price(offers_for(catalogue.items[name], component_market))
             costs.append(prices[name])
         return math.inf if None in costs else sum(costs)
 
-    selected, best_damage = select_results(archive.values(), request, lambda state: model.evaluate(
+    selected, best_damage = select_results(archive.values(), request, lambda state: baseline.copy() if state['profile']=='starting' else model.evaluate(
         state["swaps"], profile=state["profile"], duration=request.duration, full_flight_power=request.full_flight_power),
         purchase_cost=purchase_cost if purchase else None, baseline=baseline if purchase else None)
+    if base_swaps:
+        for result in selected:
+            result['parts_owned'] = owned
     return {"request": asdict(request), "baseline": baseline, "baseline_unavailable": baseline_unavailable, "results": selected,
             "search": {"algorithm": "deterministic beam, grouped then individual slots; three power profiles",
                        "globally_optimal": False, "evaluations": len(archive),
@@ -317,10 +335,13 @@ def select_results(states, request, evaluate, *, purchase_cost=None, baseline=No
     needs_firepower = request.goal in {"damage", "burst", "alpha", "pve", "pvp", "balanced", "stealth"}
     if needs_firepower:
         feasible = [s for s in feasible if s["metrics"].get("reference_duration_dps") is not None]
+    if request.goal == 'fitted_combat':
+        feasible = [s for s in feasible if (s["metrics"].get(FINDER_METRIC) or 0) > 0]
     best_damage = max((s["metrics"].get("reference_duration_dps") or 0 for s in feasible), default=0)
     if request.goal in {"stealth", "balanced"}:
         feasible = [s for s in feasible if s["metrics"]["reference_duration_dps"] >= request.damage_floor * best_damage - 1e-8]
-    ranked = sorted(feasible, key=lambda s: (score(s["metrics"], request.goal, request.weights), (s["metrics"].get("reference_duration_dps") or 0)), reverse=True)
+    ranked = sorted(feasible, key=lambda s: (score(s["metrics"], request.goal, request.weights),
+                    0 if request.goal == 'fitted_combat' else (s["metrics"].get("reference_duration_dps") or 0)), reverse=True)
     labels = {}
     baseline_score = None
     if purchase_cost and ranked:

@@ -3,7 +3,7 @@ from dataclasses import replace
 import math
 from .optimizer import PRIORITIES, Search, optimize
 from .engine import ModelError, required_number, ShipModel
-from .combat import missile_inventory
+from .combat import FINDER_DURATION, FINDER_METRIC, missile_inventory
 from .catalogue import walk_ports, kind
 from .ship_roster import exclusion as roster_exclusion
 from .market import BANDS, limits, exclusion, missing_budget_prices, landing_market
@@ -12,6 +12,8 @@ from .ship_facts import profile as ship_profile
 from .validation import combat_hold
 
 OBJECTIVES = [
+    {"id": "fitted_combat", "name": "Fitted gun damage", "category": "Combat",
+     "detail": "Compare gun damage over 120 seconds against the same armor reference.", "metric": FINDER_METRIC, "unit": "DPS"},
     {"id": "catalogue", "name": "Ship facts and prices", "category": "Browse", "detail": "Cheapest first.", "metric": "cargo_scu", "unit": "SCU"},
     {"id": "custom", "name": "My priorities", "category": "Priorities", "detail": "Share 100% between the things you care about.", "metric": "reference_duration_dps", "unit": "DPS"},
     {"id": "balanced", "name": "Damage and stealth", "category": "Combat", "detail": "Keep most of the damage while making the ship harder to spot.", "metric": "reference_duration_dps", "unit": "DPS"},
@@ -33,7 +35,7 @@ ACTIVITIES = {
     'combat': {'name': 'Fight', 'roles': ['Combat', 'Light Fighter', 'Medium Fighter', 'Heavy Fighter', 'Stealth Fighter',
         'Starter / Light Fighter', 'Light Freight / Medium Fighter', 'Medium Freight / Gun Ship', 'Gunship', 'Heavy Gunship',
         'Interceptor', 'Interdiction', 'Bomber', 'Heavy Bomber', 'Stealth Bomber', 'Heavy Fighter / Bomber', 'Corvette', 'Frigate', 'Destroyer'],
-        'qualify': 'fights', 'goal': 'custom'},
+        'qualify': 'fitted_guns', 'goal': 'fitted_combat'},
     'hauling': {'name': 'Haul cargo', 'roles': ['Cargo', 'Light Freight', 'Medium Freight', 'Heavy Freight',
         'Starter / Light Freight', 'Light Freight / Medium Fighter', 'Medium Freight / Gun Ship'], 'goal': 'custom'},
     'mining': {'name': 'Mine', 'roles': ['Mining', 'Light Mining', 'Medium Mining', 'Starter / Light Mining'], 'goal': 'catalogue'},
@@ -170,17 +172,32 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
     if body.get('role_first') and not activity:
         raise ValueError('Unknown activity')
     goal = body.get("goal", "balanced")
+    if scope == 'ship' and (body.get('upgrade') or body.get('combat')) and goal in {'pvp', 'pve'}:
+        combat_settings = body.get('combat') or {}
+        if not isinstance(combat_settings, dict):
+            raise ValueError('Combat settings must be an object.')
+        body = {**body, 'goal': 'fitted_combat', 'people': combat_settings.get('people', 1)}
+        body.pop('combat', None)
+        goal = body['goal']
     if scope not in {"ship", "class"} or goal not in {x["id"] for x in OBJECTIVES}:
         raise ValueError("Unknown search scope or objective")
     settings = body.get("search", {})
     if not isinstance(settings, dict):
         raise ValueError("Search settings must be an object")
+    fitted = goal == 'fitted_combat'
+    people = body.get('people', 1)
+    if fitted:
+        if type(people) is not int or people < 1:
+            raise ValueError('People aboard must be an integer including the pilot.')
+        if settings.get('duration', FINDER_DURATION) != FINDER_DURATION:
+            raise ValueError('Fitted gun damage uses a shared 120-second window.')
+        settings = {**settings, 'duration': FINDER_DURATION}
+        body = {**body, 'search': settings}
     request = Search(**{**settings, "goal": "balanced" if goal in {'cargo', 'catalogue'} else goal})
     combat = goal not in {'cargo', 'catalogue'} and (body.get('activity') == 'combat' or goal in {'damage', 'burst', 'alpha', 'pve', 'pvp', 'balanced'}
-              or goal == 'custom' and request.weights.get('firepower', 0) > 0)
+              or fitted or goal == 'custom' and request.weights.get('firepower', 0) > 0)
     hauling = body.get('activity') == 'hauling' or goal == 'cargo'
-    fight_search = scope == 'ship' and goal in {'pvp','pve'} and (body.get('upgrade') or body.get('combat'))
-    if combat and not fight_search:
+    if combat and not fitted:
         request = replace(request, min_dps=max(request.min_dps, 1e-9))
     if scope != "ship" and (request.locks or request.seed_swaps or request.mounts):
         raise ValueError("Choose one ship before editing or locking equipment")
@@ -258,11 +275,11 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
                                             "Stock ship ratings; this ranking does not change equipment or model hauling profit."]})
             continue
         try:
-            if fight_search:
-                from .fight_loadouts import search
-                conditions = body.get('combat') or {'opponent':'players' if goal=='pvp' else 'big'}
-                report = search(catalogue, ship, request, component_market or {}, conditions, base_swaps=body.get('base_swaps'),
-                                base_pips=body.get('base_pips'), base_ports=body.get('base_ports'))
+            if fitted:
+                from .fitted_combat import search
+                report = search(catalogue, ship, request if scope == 'ship' else replace(request, limit=1),
+                                component_market or {}, people, purchase=scope == 'ship' and bool(body.get('upgrade')),
+                                base_swaps=body.get('base_swaps'), base_pips=body.get('base_pips'), base_ports=body.get('base_ports'))
             elif scope == 'ship' and body.get('upgrade') is True:
                 report = optimize(catalogue, ship, request, component_market, purchase=True)
             else:
@@ -294,7 +311,9 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
         selected = results[:min(5, request.limit)]
     else:
         selected = shortlist(results, min(5, request.limit), goal, request.weights, currency, purchase=bool(activity)) if body.get('guided') else results[:request.limit]
+    from .fitted_combat import reference
     return {"scope": scope, "goal": goal, "results": selected, "baseline": baseline,
+            **({'fitted_reference': reference(catalogue)} if fitted else {}),
             "request": body, "ships_considered": considered, "ships_eligible": len(ships), "ships_qualified": len(results), "skipped": skipped, "searches": reports,
             "market_downloaded_at": market.get("downloaded_at"),
             "price_coverage": {"excluded_for_missing_budget_price": price_exclusions,

@@ -22,7 +22,7 @@ from .comparison import replay, compare_loadouts, change_mounts
 from .mounts import mount_choices
 from .updates import check_updates, read_status, stale, CACHE_SECONDS
 from .precompute import (PreparationPaused, PreparationStopped, build_ship, compile_catalogue, descriptor,
-                         options_payload, read_fight, stock_generation, stock_index)
+                         options_payload, stock_generation, stock_index)
 
 STATIC = Path(__file__).with_name("static")
 PREPARE_SECONDS = 1800
@@ -41,12 +41,11 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
         nonlocal stock_cache
         with stock_lock:
             with state_lock:
-                current, market, equipment = state['catalogue'], state['market'], state['equipment']
-            fights = read_fight(data_folder, current, equipment)
-            if stock_cache is None or stock_cache[0]!=current.manifest['revision'] or stock_cache[1] is not market or stock_cache[3] is not fights:
-                value = stock_index(current, market, fights=fights)
+                current, market = state['catalogue'], state['market']
+            if stock_cache is None or stock_cache[0]!=current.manifest['revision'] or stock_cache[1] is not market:
+                value = stock_index(current, market)
                 body = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
-                stock_cache = current.manifest['revision'], market, body, fights
+                stock_cache = current.manifest['revision'], market, body
             return stock_cache[2]
 
     def prepare(progress=lambda *args: None):
@@ -231,7 +230,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     catalogue = state['catalogue']
                     value = options_payload(catalogue, state['market'], state['equipment'],
                         descriptor(catalogue, state['market'], state['equipment'], data_folder),
-                        fights=read_fight(data_folder, catalogue, state['equipment']), updates=state['updates'], preview=preview)
+                        updates=state['updates'], preview=preview)
                     value['preparation'] = dict(state['preparation'])
                 self.reply(200, value)
             elif url.path == '/stock.json':

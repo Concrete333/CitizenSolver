@@ -305,6 +305,7 @@ def profile(catalogue, ship, facts=None):
            'tractor': any(kind(p) == 'TractorBeam' and p.get('ClassName') for p, _ in walk_ports(ship['Loadout'])),
            'outside_racks': any(g.get('IsExternalContainer') for g in ship.get('CargoGrids') or [])}
     out.update(guns(catalogue, ship, kept) or {})
+    out['fitted_guns'] = any(kind(p) == 'WeaponGun' and p.get('ClassName') for p, _ in walk_ports(ship['Loadout']))
     controls = kept.get('crew_guns', {})
     if controls.get('pilot_fires') and 'pilot_guns' in out:
         out['turret_control'] = controls['text']

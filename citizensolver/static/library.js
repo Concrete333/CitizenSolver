@@ -55,7 +55,8 @@ const BuildLibrary = (() => {
   function spec(entry) {
     const b = entry.result;
     if(!b.scenario?.duration_seconds) throw Error('This saved result is missing its original firing duration. You can still view and export it.');
-    return {...(entry.request.combat?{combat:entry.request.combat}:{}),...(b.fight_ports?{fight_ports:b.fight_ports}:{}),ship:b.ship.id, equipment:b.equipment, pips:b.power.allocation, duration:b.scenario.duration_seconds,
+    return {...(entry.request.combat?{combat:entry.request.combat}:{}),...(Number.isInteger(entry.request.people)?{people:entry.request.people}:{}),
+      ...(b.fight_ports?{fight_ports:b.fight_ports}:{}),ship:b.ship.id, equipment:b.equipment, pips:b.power.allocation, duration:b.scenario.duration_seconds,
       profile:b.scenario.power_profile, revision:b.data.revision, model_version:b.model_version, mounts:b.mounts || {},
       ...(b.gun_ownership===undefined ? {} : {gun_ownership:b.gun_ownership})};
   }

@@ -94,7 +94,7 @@ class ReviewSearch(unittest.TestCase):
         market['ships']['miner_expensive']['auec'] = 3000
         base = {'scope':'class','role_first':True,'guided':True,'search':{'equipment_mode':'stock'}}
         fight = search_workbench(self.c,{**base,'activity':'combat','goal':'damage'},market=market)
-        self.assertEqual([r['ship']['id'] for r in fight['results']], ['TEST_Ship'])
+        self.assertEqual([r['ship']['id'] for r in fight['results']], ['TEST_Ship', 'miner_expensive'])
         mine = search_workbench(self.c,{**base,'activity':'mining','goal':'catalogue'},market=market)
         self.assertEqual([r['ship']['id'] for r in mine['results']], ['miner','miner_expensive'])
         self.assertIsNone(mine['results'][0]['metrics']['cargo_scu'])

@@ -153,7 +153,7 @@ def _match(catalogue, equipment, spec, build, target, ranges, limit, hit):
     conditions = spec.get('combat')
     if conditions is not None and not isinstance(conditions, dict):
         raise ModelError('The saved crew settings could not be read.')
-    people = conditions.get('people', 1) if conditions else 1
+    people = conditions.get('people', 1) if conditions else spec.get('people', 1)
     if type(people) is not int or people < 1:
         raise ModelError('The saved crew headcount is missing or invalid.')
     gunners = min(people - 1, 2)

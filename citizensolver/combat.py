@@ -5,6 +5,10 @@ from statistics import median
 from .catalogue import display_name, kind, walk_ports
 
 BANDS = {'small': (1, 2), 'medium': (3, 4), 'large': (5, 6)}
+FINDER_VERSION = 1
+FINDER_BAND = 'medium'
+FINDER_DURATION = 120
+FINDER_METRIC = f'reference_{FINDER_BAND}_duration_dps'
 MEASURES = ('alpha', 'burst_dps', 'sustained_dps', 'duration_dps')
 TRACKS = ('Physical', 'Energy', 'Thermal')
 SCOPE = ('Reference hull damage estimate: shields down, full armor, ordinary hull hits, '

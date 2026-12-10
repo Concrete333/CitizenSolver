@@ -67,6 +67,7 @@ const ShipUI = (() => {
     });
   }
   function headlines(report) {
+    if(report.goal==='fitted_combat') return [stats.shields];
     const keys=report.goal==='custom' ? Object.entries(report.request?.search?.weights || {}).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([k])=>k) : [report.goal];
     const preferred=keys.map(k=>stats[k] || goals[k]).filter(Boolean);
     const defaults=report.goal==='cargo' ? [stats.cargo,stats.shields,stats.speed] : [stats.firepower,stats.shields,stats.stealth];
@@ -115,6 +116,16 @@ const ShipUI = (() => {
     }
     return [scoped('With '+combat.people+' aboard',combat),scoped('Alone',combat.alone)].filter(Boolean).join(' ');
   }
+  function fittedDamage(build, reference, baseline) {
+    const fit=build.fitted_combat, target=reference?.target?.name;
+    if(!fit || !target) return '';
+    const dps=build.metrics.reference_medium_duration_dps;
+    const before=baseline?.feasible===false?null:baseline?.metrics.reference_medium_duration_dps;
+    const duration=reference.duration;
+    const damage=number(dps*duration)+' gun damage in '+duration+' seconds against '+target+' armor';
+    const delta=before==null ? '' : ' · '+number(before*duration)+' with starting parts';
+    return `<p class="card-reason"><strong>${escapeHTML(damage)}</strong>${escapeHTML(delta)}.<br>${number(fit.guns)} fitted guns firing${fit.gunners?' with '+number(fit.gunners)+' '+(fit.gunners===1?'gunner':'gunners'):' from the pilot seat'}. All hits, shields down, full armor.</p>`;
+  }
   function cardHTML(build,index,report,details) {
     const m=build.market || {}, cargo=build.kind==='ship';
     const baseline=build.stock_comparison?.result || (report.baseline?.ship.id===build.ship.id ? report.baseline:null);
@@ -126,8 +137,8 @@ const ShipUI = (() => {
     const percent=report.goal==='custom'?100:1;
     const score=value=>value==null?null:number(value*percent,report.goal==='custom'?0:2);
     const before=mixed ? score(build.upgrade_baseline_score) : shown(baseline?.metrics,goal), after=mixed ? score(build.score) : shown(build.metrics,goal);
-    const combat=build.combat_outcome;
-    const change=combat ? '' : owned ? (after==null || before===after ? '' : before!=null ? `${mixed?'Match':label}: ${before} with standard parts, ${after} with these.` : `${mixed?'Match':label}: ${after}.`)
+    const combat=build.combat_outcome, fitted=report.goal==='fitted_combat';
+    const change=combat || fitted ? '' : owned ? (after==null || before===after ? '' : before!=null ? `${mixed?'Match':label}: ${before} with standard parts, ${after} with these.` : `${mixed?'Match':label}: ${after}.`)
       : (baseline && build.metrics.reference_duration_dps!=null ? `Damage per second: ${round(baseline.metrics.reference_duration_dps)} with standard parts, ${round(build.metrics.reference_duration_dps)} with these.` : '');
     let summary=combat ? combatSummary(combat) : reason(build,index,report);
     if(!combat && owned && sameGoal && build.shopping?.total===0) summary='The parts it comes with are already the best for this.';
@@ -141,16 +152,17 @@ const ShipUI = (() => {
       }).join(', ');
       if(extra && prices!=null && low!=null) summary=`Adds ${extra} for ${number(prices-low)} aUEC more, with the same ${mixed?'match':label.toLowerCase()}.`;
     }
-    const parts=changedPorts ? `Parts to buy: ${changedPorts}${build.shopping?.total!=null?' · '+number(build.shopping.total)+' aUEC':''}` : 'Nothing to buy.';
+    const fittedParts=fitted && build.shopping?.items.map(r=>r.quantity===1?r.name:r.quantity+' × '+r.name).join(', ');
+    const parts=changedPorts ? `Parts to buy: ${fittedParts || changedPorts}${build.shopping?.total!=null?' · '+number(build.shopping.total)+' aUEC':''}` : 'Nothing to buy.';
     const targets=build.reference_damage?.targets || {};
     const strip=['small','medium','large'].filter(b=>targets[b]?.duration_dps!=null);
     const prices=[m.auec?number(m.auec)+' aUEC in game':'', m.usd?'$'+number(m.usd)+' pledge':'', m.rental_auec_per_day?'Rent for '+number(m.rental_auec_per_day)+' aUEC a day':''].filter(Boolean);
     const role=[build.ship.role, sizeWord(build.ship.size)].filter(Boolean).join(' · ');
     return `<article class="panel fit-card"><div class="fit-top"><div><p class="eyebrow">${escapeHTML(OFFERS[build.upgrade_offer] || build.upgrade_offer || (index?'Another option':'Best match'))}</p><h3>${escapeHTML(build.ship.name)}</h3>${role?`<div class="role">${escapeHTML(role)}</div>`:''}</div>${report.goal==='custom' && build.score!=null?`<div class="fit-score"><strong>${number(build.score*100)}</strong><span>MATCH / 100</span></div>`:''}</div>
-      ${summary?`<p class="card-reason">${escapeHTML(summary)}</p>`:''}
+      ${fitted?fittedDamage(build,report.fitted_reference,baseline):summary?`<p class="card-reason">${escapeHTML(summary)}</p>`:''}
       ${!cargo?`<p class="upgrade-cost">${change?`${escapeHTML(change)}<br>`:''}${escapeHTML(parts)}</p>`:''}
       <div class="metric-grid headline-metrics">${headlines(report).map(s=>metricHTML(build.metrics,s,baseline)).join('')}</div>
-      ${strip.length?`<div class="reference-strip" aria-label="Damage per second against ships"><span>Damage per second against</span>${strip.map(b=>`<span>${b[0].toUpperCase()+b.slice(1)} ships <strong>${round(targets[b].duration_dps)}</strong></span>`).join('')}</div>`:''}
+      ${strip.length && !fitted?`<div class="reference-strip" aria-label="Damage per second against ships"><span>Damage per second against</span>${strip.map(b=>`<span>${b[0].toUpperCase()+b.slice(1)} ships <strong>${round(targets[b].duration_dps)}</strong></span>`).join('')}</div>`:''}
       ${prices.length?`<div class="price-strip">${prices.map(p=>`<span>${escapeHTML(p)}</span>`).join('')}</div>`:''}
       <details class="card-details"><summary>${cargo?'Prices and facts':'Parts, prices and all numbers'}</summary>${details}</details>
       <div class="fit-actions">${cargo?'':`<button type="button" class="quiet" data-choose="${index}">Use this build</button>`}<button type="button" class="quiet" data-save="${index}">Save</button><button type="button" class="quiet" data-compare-ship="${index}">Compare</button>
@@ -231,12 +243,15 @@ const ShipUI = (() => {
     const S=Session(), ship=row.ship, m=row.market || {};
     const prices=money(m,report.request).map((p,i)=>i?`<span>${escapeHTML(p)}</span>`:`<strong>${escapeHTML(p)}</strong>`).join('');
     const reason=S.reason(row,report).map(escapeHTML).join(' ');
+    const combat=row.combat_fit;
     const lead=index===0?' ship-card-lead':'';
     return `<article class="ship-card${lead}" aria-labelledby="ship-${index}">
       <div class="ship-art">${artHTML(ship,m,undefined,index<3)}<span class="tag tag-pick">${escapeHTML(S.label(row,report))}</span></div>
       <div class="ship-body">
         <h3 id="ship-${index}" class="ship-title">${escapeHTML(S.shortName(ship.name))}</h3>
         <p class="ship-sub">${escapeHTML([S.maker(ship.name),ship.role].filter(Boolean).join(' · '))}</p>
+        ${combat?fittedDamage(combat,report.fitted_reference):''}
+        ${combat && combat.metrics.shield_hp!=null?`<p class="role">${number(combat.metrics.shield_hp)} fitted shield HP</p>`:''}
         ${apartHTML(ship,activities)}
         <p class="reason">${reason}</p>
         ${prices?`<p class="price-line">${prices}</p>`:''}
@@ -244,21 +259,26 @@ const ShipUI = (() => {
       </div>
       <details class="ship-facts"><summary>Ship facts</summary>${sevenHTML(ship,m)}</details></article>`;
   }
-  function plainCompareHTML(rows,activities) {
+  function plainCompareHTML(rows,activities,reference) {
     const S=Session();
     const head=rows.map(row=>`<th scope="col">${escapeHTML(S.shortName(row.ship.name))}</th>`).join('');
     const labels=[['size','Size'],['fly','Flying'],['job','Its job alone'],['alone','Alone'],['friends','With friends'],['claim','Lost ship'],['medical','Medical bed'],['fits','Fits inside'],['hangar','Hangar'],['cargo','Cargo']];
     const cells=rows.map(row=>Object.fromEntries([...S.three(row.ship,activities).map(([k,t])=>[k,t]),...S.seven(row.ship,row.market).map(([k,,t])=>[k,t])]));
-    if(rows.some(r=>r.activities?.includes('combat'))) {
-      labels.unshift(['fight','Selected fight'],['guns','Pilot guns']);
-      rows.forEach((r,i)=>{cells[i].fight=r.fight_rating?.why || r.fight_rating?.fit;
-        cells[i].guns=r.ship.profile?.pilot_guns==null ? null : String(r.ship.profile.pilot_guns);});
+    if(reference?.target && rows.some(r=>r.combat_fit)) {
+      labels.unshift(['damage',`Gun damage in ${reference.duration} s against ${reference.target.name} armor`],['shields','Fitted shield HP'],['guns','Guns firing']);
+      rows.forEach((r,i)=>{
+        if(!r.combat_fit) return;
+        const fit=r.combat_fit;
+        cells[i].damage=number(fit.metrics.reference_medium_duration_dps*reference.duration);
+        cells[i].shields=number(fit.metrics.shield_hp);
+        cells[i].guns=number(fit.fitted_combat.guns);
+      });
     }
     if(rows.some(r=>r.activities?.includes('hauling'))) {
       labels.unshift(['loading','Loading access']);
       rows.forEach((r,i)=>{const p=r.ship.profile || {};cells[i].loading=p.loading?.text || (p.outside_racks?'External racks':p.tractor?'Tractor beam':null);});
     }
-    const body=labels.filter(([key])=>cells.some(c=>c[key])).map(([key,label])=>`<tr><th scope="row">${icon(key)}${label}</th>${cells.map(c=>`<td>${escapeHTML(c[key] || '—')}</td>`).join('')}</tr>`).join('');
+    const body=labels.filter(([key])=>cells.some(c=>c[key])).map(([key,label])=>`<tr><th scope="row">${icon(key)}${escapeHTML(label)}</th>${cells.map(c=>`<td>${escapeHTML(c[key] || '—')}</td>`).join('')}</tr>`).join('');
     const price=rows.map(row=>`<td>${money(row.market,{}).map(escapeHTML).join('<br>') || '—'}</td>`).join('');
     return `<div class="table-wrap"><table class="compare-table"><thead><tr><th scope="col"><span class="sr-only">Fact</span></th>${head}</tr></thead><tbody>${body}<tr><th scope="row">Price</th>${price}</tr></tbody></table></div>`;
   }
