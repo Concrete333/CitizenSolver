@@ -196,6 +196,34 @@ class Workbench(unittest.TestCase):
             self.assertEqual(result["ships_eligible"], 0)
             self.assertIn("budget", result["skipped"][0]["reason"])
 
+    def test_quick_upgrade_buys_part_of_a_compatible_group(self):
+        strong = copy.deepcopy(self.catalogue.items['shield'])
+        strong.update(ClassName='strong', UUID='strong')
+        strong['Shield']['MaxShieldHealth'] = 3000
+        self.catalogue.items['strong'] = strong
+        self.catalogue.by_type['Shield'].append(strong)
+        socket = next(row for row in self.ship['Loadout'] if row['PortId'] == 'p3')
+        self.ship['Loadout'].extend({**socket, 'PortId':f'p{i}', 'HardpointName':f'slot{i}', 'Path':[f'slot{i}']}
+                                    for i in range(5, 10))
+        self.ship['PowerPools']['Shield']['Size'] = 6
+        self.catalogue.items['plant']['ResourceNetwork']['Generation']['Power'] = 24
+        market = {'downloaded_at':'fixture', 'items':{'strong':{'offers':[
+            {'shop':'Fixture seller', 'price':10000}]}}}
+        request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'shields', 'upgrade':True, 'base_swaps':{},
+                   'max_parts_auec':45000,
+                   'search':{'equipment_mode':'shop', 'full_flight_power':True, 'beam':3, 'passes':1}}
+        report = search_workbench(self.catalogue, request, component_market=market)
+        best = report['results'][0]
+        self.assertEqual(best['metrics']['shield_hp'], 14000)
+        self.assertEqual(best['shopping']['total'], 40000)
+        self.assertEqual([(item['id'], item['quantity']) for item in best['shopping']['items']], [('strong', 4)])
+        self.assertEqual(report['searches'][0]['completed_passes'], 1)
+
+        request['search']['max_evaluations'] = 10
+        limited = search_workbench(self.catalogue, request, component_market=market)
+        self.assertLessEqual(limited['searches'][0]['evaluations'], 10)
+        self.assertTrue(limited['searches'][0]['evaluation_limit_reached'])
+
     def test_cargo_compares_ship_capacity_not_ore_or_generic_size(self):
         with self.assertRaisesRegex(ValueError, "combat constraints"):
             search_workbench(self.catalogue, {"scope":"class","goal":"cargo","search":{"min_range":1000}})

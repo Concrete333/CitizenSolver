@@ -180,6 +180,13 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         baseline = model.evaluate(base_swaps, pips=base_pips, duration=request.duration, full_flight_power=request.full_flight_power)
     except ModelError as exc:
         baseline_unavailable = str(exc)
+    keep_baseline = (purchase and baseline and (request.goal == 'fitted_combat' or base_swaps is not None)
+                     and all(baseline['equipment'].get(port) == item for port, item in request.locks.items())
+                     and (request.allow_scatterguns or all(w['pellets_per_shot'] <= 1 or w['port'] in request.locks
+                                                         for w in baseline['weapons'])))
+    evaluation_limit = request.max_evaluations
+    if max_parts_auec is not None and keep_baseline:
+        evaluation_limit -= 1
     # Repair unsupported untouched stock before exploring single dimensions.
     # A supplied seed or lock is intentional and must never be silently replaced.
     choices_by_port = dict(variables)
@@ -223,18 +230,21 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
     def affordable(state):
         return max_parts_auec is None or purchase_cost(state) <= max_parts_auec
 
+    def changed_swaps(swaps):
+        return {port: name for port, name in swaps.items() if name != model.stock.get(port)}
+
     def evaluate(swaps):
         nonlocal exhausted
         states = []
         if not request.allow_scatterguns and any(scattergun(i["ClassName"]) and p not in request.locks
                                                 for p, i in model.selection(swaps).items()):
             return states
-        swaps = {k: v for k, v in swaps.items() if v != model.stock.get(k)}
+        swaps = changed_swaps(swaps)
         signature = tuple(sorted(swaps.items()))
         for profile in ("damage", "balanced", "stealth"):
             key = (signature, profile)
             if key not in archive:
-                if len(archive) >= request.max_evaluations:
+                if len(archive) >= evaluation_limit:
                     exhausted = True
                     break
                 try:
@@ -291,7 +301,8 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
             if exhausted:
                 break
     beam = beam_from(initial)
-    # First pass changes interchangeable slots together; following passes allow mixed fits.
+    # First pass changes interchangeable slots together. Under a budget, also
+    # try each affordable quantity in slot order without enumerating permutations.
     groups = {}
     for port, choices in variables:
         groups.setdefault(choices, []).append(port)
@@ -300,10 +311,18 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         dimensions = [(ports, choices) for choices, ports in groups.items()] if pass_index == 0 else [([port], choices) for port, choices in variables]
         for ports, choices in dimensions:
             candidates = list(beam)
+            quantities = (len(ports),) if max_parts_auec is None else range(1, len(ports) + 1)
             for state in beam:
                 for choice in choices:
-                    swaps = {**state["swaps"], **dict.fromkeys(ports, choice)}
-                    candidates.extend(evaluate(swaps))
+                    for quantity in quantities:
+                        swaps = {**state["swaps"], **dict.fromkeys(ports[:quantity], choice)}
+                        if max_parts_auec is not None and quantity < len(ports):
+                            signature = tuple(sorted(changed_swaps(swaps).items()))
+                            if cost_for(signature) > max_parts_auec:
+                                continue
+                        candidates.extend(evaluate(swaps))
+                        if exhausted:
+                            break
                     if exhausted:
                         break
                 if exhausted:
@@ -314,10 +333,7 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         if exhausted:
             break
         completed_passes += 1
-    if (purchase and baseline and (request.goal == 'fitted_combat' or base_swaps is not None)
-            and all(baseline['equipment'].get(port) == item for port, item in request.locks.items())
-            and (request.allow_scatterguns or all(w['pellets_per_shot'] <= 1 or w['port'] in request.locks
-                                                for w in baseline['weapons']))):
+    if keep_baseline:
         key = (tuple(sorted(baseline['swaps'].items())), 'starting')
         archive[key] = {'swaps': baseline['swaps'], 'profile': 'starting', 'metrics': baseline['metrics'],
                         'feasible': baseline['feasible'], 'key': key}
