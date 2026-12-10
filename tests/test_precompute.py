@@ -1,7 +1,6 @@
 import copy
 import gzip
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,11 +13,11 @@ from types import SimpleNamespace
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
-from citizensolver import fight, fight_loadouts
+from citizensolver import fitted_combat, precompute
 from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.optimizer import Search, optimize, meets, score
 from citizensolver.precompute import (PreparationStopped, build_ship, compact_write, compile_catalogue, descriptor,
-                                      digest, export_site, identity, encode_index, options_payload, read_fight,
+                                      digest, export_site, identity, encode_index, options_payload,
                                       stock_index, RECIPES)
 from citizensolver.server import handler, serve
 from citizensolver.workbench import OBJECTIVES
@@ -103,16 +102,15 @@ class Precompute(unittest.TestCase):
         self.assertEqual(stock['generation'], index['generation'])
         self.assertFalse(stock['dynamic'])
 
-    def test_combat_rule_changes_expire_the_fight_measure_and_build_bank(self):
-        with patch.object(fight, 'SCHEMA', fight.SCHEMA - 1), patch.object(fight_loadouts, 'VERSION', fight_loadouts.VERSION - 1):
+    def test_previous_combat_bank_cannot_rank_new_results(self):
+        with patch.object(precompute, 'FINDER_VERSION', 0), patch.object(fitted_combat, 'FINDER_VERSION', 0):
             previous, _ = self.compile()
         directory = self.root / 'precomputed' / previous['generation']
-        self.assertEqual(previous['model_version'], MODEL_VERSION)
-        self.assertIsNone(read_fight(self.root, self.catalogue, self.equipment))
         self.assertFalse(descriptor(self.catalogue, self.market, self.equipment, self.root)['ready'])
+        with self.assertRaisesRegex(ValueError, 'fitted combat'):
+            export_site(self.catalogue, self.market, self.equipment, previous, self.root, self.root / 'site')
         fresh, _ = self.compile()
         self.assertNotEqual(fresh['generation'], previous['generation'])
-        self.assertEqual(read_fight(self.root, self.catalogue, self.equipment)['fight_schema'], fight.SCHEMA)
         self.assertEqual(descriptor(self.catalogue, self.market, self.equipment, self.root)['generation'], fresh['generation'])
         self.assertTrue((directory / 'index.json').exists())
 
@@ -140,92 +138,23 @@ class Precompute(unittest.TestCase):
             server.server_close()
             thread.join(5)
 
-    def test_fight_measure_is_kept_beside_the_builds_and_reaches_find_a_ship(self):
-        server = ThreadingHTTPServer(('127.0.0.1', 0), handler(self.catalogue, self.market, self.root))
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        stock = lambda: json.load(urlopen(f'http://127.0.0.1:{server.server_port}/stock.json', timeout=5))['ships'][0]['ship']
-        try:
-            self.assertNotIn('fight', stock(), 'Until it is worked out, stock ships have no fight rating')
-            self.compile()
-            path = self.root / 'precomputed' / 'fight.json'
-            kept = json.loads(path.read_text(encoding='utf-8'))
-            self.assertEqual((kept['revision'], kept['model_version']), (self.catalogue.manifest['revision'], MODEL_VERSION))
-            stamp = path.stat().st_mtime_ns
-            with patch('citizensolver.fight.measure', side_effect=AssertionError('Unchanged inputs reuse the kept measure')):
-                self.compile()
-            self.assertEqual(path.stat().st_mtime_ns, stamp)
-            row = {'band': 2, 'place': 1, 'why': 'Few fighters can turn inside it.'}
-            kept['ships'] = {'TEST_Ship': {'players': {'good': True, 'rows': [row, None, None]}}}
-            compact_write(path, kept)
-            stamp = path.stat()
-            self.assertEqual(stock()['fight']['players']['rows'][0], row, 'A newly kept measure reaches the next page load')
-            kept['model_version'] = 'an older model'
-            compact_write(path, kept)
-            os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
-            self.assertIsNone(read_fight(self.root, self.catalogue, self.equipment))
-            self.assertNotIn('fight', stock())
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(5)
-
-    def test_gun_listing_refresh_expires_fight_ratings_in_server_and_export(self):
-        self.catalogue.items['cannon']['UUID'] = 'cannon-uuid'
-        self.equipment['items']['cannon-uuid'] = {'offers': [{'price': 20, 'shop': 'Test shop'}]}
-        compact_write(self.root / 'equipment-market.json', self.equipment)
-        index, _ = self.compile()
-        fight_path = self.root / 'precomputed' / 'fight.json'
-        kept = json.loads(fight_path.read_bytes())
-        kept['ships'] = {'TEST_Ship': {'players': {'rows': [{'band': 1, 'place': 1}]}}}
-        compact_write(fight_path, kept)
-        repriced = copy.deepcopy(self.equipment)
-        repriced['downloaded_at'] = '2026-11-14'
-        repriced['items']['cannon-uuid']['offers'][0]['price'] = 40
-        withdrawn = {'items': {}, 'downloaded_at': '2026-11-15'}
-        self.assertEqual(read_fight(self.root, self.catalogue, repriced)['key'], kept['key'])
-        self.assertIsNone(read_fight(self.root, self.catalogue, withdrawn))
-        server = ThreadingHTTPServer(('127.0.0.1', 0), handler(self.catalogue, self.market, self.root))
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        base = f'http://127.0.0.1:{server.server_port}'
-        refresh = Request(base + '/api/equipment/refresh', data=b'{}', headers={'Content-Type': 'application/json'})
-
-        def get(path):
-            with urlopen(base + path, timeout=5) as response:
-                return json.load(response)
-
-        prepared = Event()
-        try:
-            with patch('citizensolver.server.sync_equipment', side_effect=[repriced, withdrawn]), \
-                 patch('citizensolver.server.compile_catalogue', side_effect=lambda *a, **kw: prepared.set()), \
-                 patch('citizensolver.server.stock_index', wraps=stock_index) as stock:
-                ready = get('/stock.json')
-                self.assertEqual((ready['fight_ready'], ready['fight_key']), (True, kept['key']))
-                for equipment, expected in [(repriced, kept['key']), (withdrawn, None)]:
-                    prepared.clear()
-                    with urlopen(refresh, timeout=5) as response:
-                        self.assertEqual(response.status, 202)
-                    self.assertTrue(prepared.wait(5))
-                    options = get('/options.json')
-                    self.assertEqual(options['equipment']['downloaded_at'], equipment['downloaded_at'])
-                    self.assertEqual(options['fight_key'], expected)
-                    served = get('/stock.json')
-                    self.assertEqual((served['fight_ready'], served['fight_key']), (expected is not None, expected))
-                    self.assertEqual('fight' in served['ships'][0]['ship'], expected is not None)
-                    self.assertEqual(get('/stock.json'), served)
-                    self.assertEqual(stock.call_count, 1 if expected else 2)
-                    site = self.root / 'site'
-                    export_site(self.catalogue, self.market, equipment, index, self.root, site)
-                    exported = json.loads((site / 'stock.json').read_bytes())
-                    static_options = json.loads((site / 'options.json').read_bytes())
-                    self.assertEqual(static_options['fight_key'], expected)
-                    self.assertEqual((exported['fight_ready'], exported['fight_key']), (expected is not None, expected))
-                    self.assertEqual('fight' in exported['ships'][0]['ship'], expected is not None)
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(5)
+    def test_stock_and_static_use_fitted_guns_without_a_fight_measure(self):
+        self.ship['Role'] = 'Light Fighter'
+        path = self.root / 'precomputed' / 'fight.json'
+        old_measure = {'ships': {'TEST_Ship': {'players': {'rows': [{'place': 1}]}}}}
+        compact_write(path, old_measure)
+        with patch('citizensolver.fight.measure', side_effect=AssertionError('Finder cannot use the fight measure')):
+            stock = stock_index(self.catalogue, self.market)
+            index, _ = self.compile()
+            site = self.root / 'site'
+            export_site(self.catalogue, self.market, self.equipment, index, self.root, site)
+        static = json.loads((site / 'stock.json').read_bytes())
+        self.assertEqual(stock['fitted_reference'], static['fitted_reference'])
+        self.assertEqual(json.loads(path.read_bytes()), old_measure)
+        for document in (stock, static):
+            entry = document['ships'][0]
+            self.assertNotIn('fight', entry['ship'])
+            self.assertTrue(any(row.get('fitted', {}).get('stock:1') for row in entry['candidates']))
 
     def test_price_refresh_reuses_fits_and_updates_prices_and_routes(self):
         self.catalogue.items['quiet']['UUID'] = 'quiet-uuid'

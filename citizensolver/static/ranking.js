@@ -5,6 +5,7 @@ const BuildRanking = (() => {
   const defaults = {duration:120,full_flight_power:true,allow_scatterguns:false,equipment_mode:'best',weights:{firepower:50,stealth:50},limit:5,damage_floor:.9,min_shield:0,min_dps:0,min_pitch:0,min_yaw:0,min_range:0,min_velocity:0,max_em:null,max_ir:null};
   const positive = v => typeof v==='number' && Number.isFinite(v) && v>0;
   const canonical = value => JSON.stringify(value, Object.keys(value).sort());
+  const fittedMetric='reference_medium_duration_dps', fittedVersion=1;
   function decode(index) {
     if(index.encoding==null) return index; // Existing banks remain usable during preparation.
     if(index.encoding!=='metric-palettes-v1') throw Error('Unsupported catalogue encoding. Reload the app.');
@@ -28,6 +29,7 @@ const BuildRanking = (() => {
     return key==='handling' ? value : key==='stealth' ? scale/(scale+value) : value/(scale+value);
   }
   function score(m,goal,weights={}) {
+    if(goal==='fitted_combat') return m[fittedMetric] || 0;
     const d=m.reference_duration_dps || 0, s=m.signature ?? Infinity;
     if(goal==='custom') return Object.entries(weights).reduce((n,[k,w])=>n+(w ? w/100*utility(m,k):0),0);
     if(goal==='damage') return m.reference_sustained_dps || 0;
@@ -44,7 +46,8 @@ const BuildRanking = (() => {
     return d/(1+s/10000);
   }
   function meets(m,s) {
-    return m.shield_hp>=s.min_shield && (!s.min_dps || m.reference_duration_dps!=null && m.reference_duration_dps>=s.min_dps)
+    const dps=m[s.damageMetric || 'reference_duration_dps'];
+    return m.shield_hp>=s.min_shield && (!s.min_dps || dps!=null && dps>=s.min_dps)
       && (m.pitch || 0)>=s.min_pitch && (m.yaw || 0)>=s.min_yaw
       && (!s.min_range || m.minimum_weapon_range!=null && m.minimum_weapon_range>=s.min_range)
       && (!s.min_velocity || m.minimum_projectile_speed!=null && m.minimum_projectile_speed>=s.min_velocity)
@@ -77,8 +80,9 @@ const BuildRanking = (() => {
       throw Error('Saved candidates use 120 seconds, full flight power and no scatterguns. Select a custom local search in the local workbench for other conditions.');
     if(['cargo','catalogue'].includes(body.goal) && (['min_shield','min_dps','min_pitch','min_yaw','min_range','min_velocity'].some(k=>s[k]) || s.max_em!=null || s.max_ir!=null)) throw Error('Cargo capacity compares stock cargo grids. Use My priorities to combine cargo with combat constraints.');
     if(s.equipment_mode==='shop' && body.goal!=='cargo' && !index.equipment_downloaded_at) throw Error('Refresh component shops before choosing shop-listed upgrades');
-    const combat=!['cargo','catalogue'].includes(body.goal) && (body.activity==='combat' || ['damage','burst','alpha','pve','pvp','balanced'].includes(body.goal) || body.goal==='custom' && weights.firepower>0);
-    if(combat && !body.session_gunners && !(body.combat && body.scope==='ship')) s.min_dps=Math.max(s.min_dps,1e-9);
+    const combat=!['cargo','catalogue'].includes(body.goal) && (body.activity==='combat' || ['damage','burst','alpha','pve','pvp','balanced','fitted_combat'].includes(body.goal) || body.goal==='custom' && weights.firepower>0);
+    if(body.goal==='fitted_combat') s.damageMetric=fittedMetric;
+    else if(combat) s.min_dps=Math.max(s.min_dps,1e-9);
     s.uses_combat=combat || body.goal==='stealth' || s.min_dps>0 || s.min_range>0 || s.min_velocity>0;
     return s;
   }
@@ -147,10 +151,16 @@ const BuildRanking = (() => {
   const fightVersion=3;
   const combatKey=f=>f.opponent+'/'+Math.min(2,(f.people || 1)-1)+(f.solo && f.people>1?'+solo':'');
   function rank(index,body,explainEmpty=true) {
-    const fightSearch=body.scope==='ship' && (body.upgrade || body.combat) && ['pvp','pve'].includes(body.goal);
-    const fight=fightSearch ? body.combat || {opponent:body.goal==='pvp'?'players':'big',people:1}:null;
-    const fightKey=fight && combatKey(fight);
-    const s=settings(index,fight?{...body,combat:fight}:body), goal=body.goal, skipped=[], searches=[], results=[];
+    if(body.scope==='ship' && (body.upgrade || body.combat) && ['pvp','pve'].includes(body.goal)) {
+      const {combat,...request}=body;
+      body={...request,goal:'fitted_combat',people:combat?.people ?? 1};
+    }
+    const fitted=body.goal==='fitted_combat', people=body.people ?? 1;
+    if(fitted && index.fitted_reference?.version!==fittedVersion) throw Error('Prepare new builds to compare fitted gun damage.');
+    if(fitted && (!Number.isInteger(people) || people<1)) throw Error('People aboard must be an integer including the pilot.');
+    if(fitted && (body.search?.duration ?? index.fitted_reference.duration)!==index.fitted_reference.duration) throw Error('Fitted gun damage uses a shared 120-second window.');
+    const s=settings(index,body), goal=body.goal, skipped=[], searches=[], results=[];
+    const fittedKey=fitted && s.equipment_mode+':'+Math.min(3,people);
     let entries=index.ships;
     const activity=body.role_first ? index.activities?.[body.activity]:null;
     if(body.role_first && !activity) throw Error('Unknown activity');
@@ -174,25 +184,20 @@ const BuildRanking = (() => {
       else if(goal==='cargo') selected=entry.cargo?[{id:'cargo',metrics:entry.cargo.metrics,score:entry.cargo.metrics.cargo_scu}]:[];
       else {
         const required={handling:'maneuverability_score',pvp:'maneuverability_score',speed:'max_speed',scm_speed:'scm_speed',stealth:'signature',balanced:'signature'}[goal];
-        let feasible=entry.candidates.filter(c=>c.modes.includes(s.equipment_mode) && !c.scatterguns && meets(c.metrics,s)
+        let feasible=entry.candidates.filter(c=>(fitted ? c.fitted?.[fittedKey] && positive(c.metrics[fittedMetric]) : c.modes.includes(s.equipment_mode))
+          && !c.scatterguns && meets(c.metrics,s)
           && (s.equipment_mode!=='shop' || !index.component_prices || (c.changed_items || []).every(id=>index.component_prices[id]?.length))
           && (goal!=='custom' || Object.entries(s.weights).every(([k,w])=>!w || c.metrics[priorities[k][0]]!=null))
           && (!required || c.metrics[required]!=null && (goal!=='handling' || c.metrics.yaw!=null))
           && (!['damage','burst','alpha','pve','pvp','balanced','stealth'].includes(goal) || c.metrics.reference_duration_dps!=null));
-        if(fight) {
-          const outcome=c=>c.combat?.[fightKey]?.version===fightVersion && c.combat[fightKey];
-          if(!entry.candidates.some(outcome)) throw Error('This fight is not prepared. Open standard parts, choose Open on my computer, then run Find upgrades in the calculation preview.');
-          feasible=entry.candidates.filter(c=>(c.modes.includes(s.equipment_mode) || c.modes.includes('fight') && (s.equipment_mode!=='stock' || !c.changed_items.length)) && !c.scatterguns && meets(c.metrics,s) && outcome(c) &&
-            (!c.changed_items?.length || outcome(c).score>outcome(c).baseline_score+1e-10) &&
-            (s.equipment_mode!=='shop' || (c.changed_items || []).every(id=>index.component_prices?.[id]?.length)));
-        }
         const bestDamage=Math.max(0,...feasible.map(c=>c.metrics.reference_duration_dps || 0));
         if(['stealth','balanced'].includes(goal)) feasible=feasible.filter(c=>c.metrics.reference_duration_dps>=s.damage_floor*bestDamage-1e-8);
-        const fightOrder=(a,b)=>Math.round(b.score*1e10)-Math.round(a.score*1e10) || a.id.localeCompare(b.id);
-        const ranked=feasible.map(c=>({...c,score:fight?c.combat[fightKey].score:score(c.metrics,goal,s.weights), ...(fight?{combat_outcome:{...c.combat[fightKey],...fight}}:{})})).sort(fight?fightOrder:(a,b)=>b.score-a.score || (b.metrics.reference_duration_dps || 0)-(a.metrics.reference_duration_dps || 0));
+        const ranked=feasible.map(c=>({...c,score:score(c.metrics,goal,s.weights),
+          ...(fitted?{fitted_combat:{...c.fitted[fittedKey],people}}:{})}))
+          .sort((a,b)=>b.score-a.score || (fitted?0:(b.metrics.reference_duration_dps || 0)-(a.metrics.reference_duration_dps || 0)));
         const seen=new Set(); selected=[];
         for(const candidate of ranked) {
-          if(body.upgrade && body.scope==='ship' && (fight?Math.round(candidate.score*1e10)!==Math.round(ranked[0].score*1e10):Math.abs(candidate.score-ranked[0].score)>1e-8)) break;
+          if(body.upgrade && body.scope==='ship' && Math.abs(candidate.score-ranked[0].score)>1e-8) break;
           if(!body.upgrade && seen.has(candidate.metric_key)) continue;
           seen.add(candidate.metric_key);
           candidate.nondominated_in_searched_candidates=!feasible.some(c=>dominates(c.metrics,candidate.metrics));
@@ -201,10 +206,10 @@ const BuildRanking = (() => {
         }
         searches.push({ship:ship.id,algorithm:'Browser ranking of precomputed candidates',evaluations:0,candidates:entry.candidates.length,globally_optimal:false});
       }
-      if(!selected.length) skipped.push({ship:ship.id,name:ship.name,reason:(s.min_dps>0 && entry.combat_unavailable) || entry.errors[s.equipment_mode] || 'No precomputed fit meets these limits. A custom local search may find other builds.'});
+      if(!selected.length) skipped.push({ship:ship.id,name:ship.name,reason:(fitted && entry.fitted_errors?.[fittedKey]) || (s.min_dps>0 && entry.combat_unavailable) || entry.errors[s.equipment_mode] || 'No precomputed fit meets these limits. A custom local search may find other builds.'});
       for(const c of selected) results.push({...c,ship,market,file:entry.file,budget_unknown:['usd','auec'].filter(k=>body['max_'+k]!=null && !positive(market[k])).map(k=>k.toUpperCase())});
     }
-    if(!fight) results.sort((a,b)=>b.score-a.score);
+    results.sort((a,b)=>b.score-a.score);
     const currency=body.max_usd!=null?'usd':'auec';
     const priceOrder=(a,b)=>(a.market[currency] || Infinity)-(b.market[currency] || Infinity);
     if(goal==='catalogue') results.sort(priceOrder);
@@ -230,6 +235,7 @@ const BuildRanking = (() => {
     }
     const lowest=explainEmpty?null:results.filter(r=>positive(r.market[currency])).sort(priceOrder)[0];
     return {scope:body.scope,goal,results:selected,baseline:null,request:body,ships_considered:considered,ships_eligible:eligible,
+      ...(fitted?{fitted_reference:index.fitted_reference}:{}),
       ...(body.role_first?{remaining:results.filter(row=>!selected.includes(row)),ordered:results}:{}),
       ships_qualified:results.length,suggestion,carrier,lowest_price:lowest,skipped,searches,market_downloaded_at:index.market.downloaded_at,data:index.data,
       price_coverage:{excluded_for_missing_budget_price:priceExclusions,returned_with_unknown_budget_price:selected.filter(r=>r.budget_unknown.length).length},globally_optimal:goal==='cargo'?null:false,
@@ -245,9 +251,9 @@ const BuildRanking = (() => {
       const build=clone(source);
       reprice(index,build);
       Object.assign(build,{data:index.data,market:row.market,score:row.score,ship:{...build.ship,size:row.ship.size},budget_unknown:row.budget_unknown});
-      for(const key of ['priority_scores','nondominated_in_searched_candidates','alternative','combat_outcome']) if(row[key]!=null) build[key]=row[key];
+      for(const key of ['priority_scores','nondominated_in_searched_candidates','alternative','fitted_combat']) if(row[key]!=null) build[key]=row[key];
       if(!['cargo','facts'].includes(row.id)) {
-        const sourceBaseline=row.combat_outcome?detail.builds[row.combat_outcome.baseline_id]:detail.baseline;
+        const sourceBaseline=row.fitted_combat?detail.builds[row.fitted_combat.baseline_id]:detail.baseline;
         const baseline=sourceBaseline ? {...clone(sourceBaseline),data:index.data}:null;
         build.stock_comparison={result:baseline,unavailable_reason:detail.baseline_error};
         if(report.scope==='ship') report.baseline=baseline;

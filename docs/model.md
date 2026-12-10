@@ -145,7 +145,7 @@ Find a ship asks who plays, how long, doing what (one or two activities), one sh
 - A ground vehicle or a second ship comes along: only ships with a recorded fit for it qualify.
 - On my own, or useful alone too: a mining or salvage ship needs its tool at the pilot seat, and a fighting ship needs guns the pilot fires.
 - Order, each step breaking ties in the one before: (1) with friends, job seats for each friend, counted up to one friend, or two for a group; (2) about an hour, a small or medium hangar and back within 20 minutes; (3) one ship for everything, how many of fight, carry cargo and hold a vehicle it does; the best tool, built for the job (for missions on the ground, a medical bed); (4) two activities and no focus answer, fitting both; (5) the ship's place in its activity's list.
-- An activity's list is the fight measure's order for fighting (below), the score order for hauling, racing and a bit of everything; for the others, ships the game lists only for that job come before starter and mixed-role ships, then the lower price.
+- An activity's list is fitted gun damage for fighting (below), the score order for hauling, racing and a bit of everything; for the others, ships the game lists only for that job come before starter and mixed-role ships, then the lower price.
 - Two activities and the best tool for one job: the shortlist leads with the best ship for each.
 - The other choice: a ship players weigh against the lead, when one fits the answers; otherwise the first ship that fixes the lead's first weakness (no seat for a friend, needs a crew, no cargo space, light guns, slow to come back, price).
 - A cheaper start: the cheapest other ship at 90% of the lead's price or less, from the lead's top tiers when one is there.
@@ -153,20 +153,11 @@ Find a ship asks who plays, how long, doing what (one or two activities), one sh
 
 ### Fighting ships
 
-Fighting ships are ordered by the fight measure in `citizensolver/fight.py`, the rules of `verification/combat_measure_trial.py` (explained in `plans/combat-measure-design-2026-11-20.md`). It is worked out when the ready-made builds are prepared and kept in `data/precomputed/fight.json`, again only when the game data, model, guns sold in shops, ship facts or its assumptions change. Until it exists, fighting ships keep the score order.
+Find a ship compares the stock fitted guns on the selected stations. Improve your ship applies the same measure to feasible fits. Both order combat results by gun damage over 120 seconds against the build’s medium healthy-armor reference, with shield capacity shown separately. The timing uses the same firing, cooling, capacitor recovery and finite-ammunition calculations as the weapon model. It assumes all hits and shields down. Missiles, distortion and damage to other parts stay outside this comparison.
 
-- Fighting asks one more question that can be skipped: what to fight, other players, small AI ships, big AI ships or a bit of everything. Skipping counts as a bit of everything.
-- Other players: the share of duels won against every fighter, a win over a strong fighter counting for more. A duel is won by the ship that lasts longer at the distance the faster ship picks; over ten minutes it has no result.
-- Small and big AI ships: the time to finish the game's own bounty contracts, target and escorts (small: the two lowest rungs; big: the top three), with the ship surviving and its ammunition lasting.
-- Each ship takes its best fit from guns sold in shops, one kind of gun on every mount that takes it. Alone, the pilot fires the fixed guns and verified pilot-slaved turrets. Each gunner can operate one turret. The model fills gunner-only turrets first, taking the hardest-hitting within each group. On a shared turret the gunner takes over aiming the same guns. The finder and loadout search rate up to two gunners. The 400i has two copilot weapon seats. The C2 has one copilot who can select either remote turret. On the Corsair the side turrets have separate seats. When the copilot aims the tail turret, the model leaves the two chin guns idle. Simultaneous forward and rear fire from that seat lacks confirmation.
-- Distortion, missiles, torpedoes and bombs are left out.
-- Listed: ships with a fighting role, plus ships players rate good or fair for that fight (any of the three for a bit of everything), when the measure can rate them for the group size.
-- Bands are thirds of the player ships listed; edition copies sit among the ships they copy.
-- Where players who have flown a ship rate it a band above or below, it moves one band their way. A bomber takes the players' band for big AI ships wherever they have given one.
-- Order inside the steps above: band, then ships players rate good, then place. A bit of everything uses the average of the three bands and places.
-- The other choice and a cheaper start sit no more than one band below the lead.
-- The reason: the players' verdict, then the ship's strongest and weakest answer to the four questions, the time to bring down a named ship (the middle medium fighter, or the big bounty's target) with continuous hits and once it moves, and, when the guns it comes with hold it a band lower, what to fit. Times are rounded to vague steps.
-- Players' verdicts, hand-kept gun and size corrections, and edition copies (the roster's variant list) come from `citizensolver/ship_facts.json`.
+The pilot uses the verified pilot guns. A gunner uses one verified station. The comparison supports up to two gunners and fills gunner-only stations first. When one seat can operate more than one group, the stock guns’ reference damage breaks the tie. A handoff assigns the shared guns to one operator. Combat holds and missing damage inputs appear under exclusions. Price and seller filters still apply.
+
+Prepared combat fits use the same duration, armor reference and crew rules. Previous fight-rating banks require rebuilding for this route. The saved-build calculator and named matchup retain their own controls and assumptions.
 
 ## Guided selection and saved comparisons
 

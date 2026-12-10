@@ -2,8 +2,11 @@ import copy
 import tempfile
 import unittest
 
-from citizensolver.workbench import search_workbench
-from tests.helpers import fixture, market_fixture
+from citizensolver.equipment import annotate_equipment
+from citizensolver.engine import ModelError
+from citizensolver.fight_loadouts import search
+from citizensolver.optimizer import Search
+from tests.helpers import fixture
 
 
 class FightUpgrades(unittest.TestCase):
@@ -22,13 +25,16 @@ class FightUpgrades(unittest.TestCase):
         # Its permanent gun stays stock while the tested ship can buy a replacement.
         other['Loadout'][0]['Editable']=False
         self.c.ships['OTHER']=other
-        self.market=market_fixture(self.c)
+        self.c.reviewed_ships['OTHER'] = {'status': 'player', 'evidence': 'synthetic fixture'}
         self.prices={'downloaded_at':'fixture','items':{'cannon':{'offers':[{'shop':'Factory','price':100}]}}}
         self.body={'ship':'TEST_Ship','scope':'ship','upgrade':True,'goal':'pvp','combat':{'opponent':'players','people':1},
                    'search':{'equipment_mode':'shop','full_flight_power':True}}
 
     def search(self):
-        return search_workbench(self.c,self.body,market=self.market,component_market=self.prices)['results']
+        ship = self.c.ships[self.body['ship']]
+        report = search(self.c, ship, Search(**self.body['search']), self.prices, self.body['combat'],
+                        base_swaps=self.body.get('base_swaps'))
+        return [annotate_equipment(build, self.c, self.prices) for build in report['results']]
 
     def test_paid_fit_must_beat_the_same_opponent_with_the_fitted_parts(self):
         build=self.search()[0]
@@ -69,7 +75,8 @@ class FightUpgrades(unittest.TestCase):
         self.body['base_swaps'] = {}
         self.assertEqual(self.search()[0]['shopping']['total'], 100)
         self.prices = {'downloaded_at': 'withdrawn', 'items': {}}
-        self.assertEqual(self.search(), [])
+        with self.assertRaisesRegex(ModelError, 'unavailable'):
+            self.search()
         self.body['base_swaps'] = {'p0': 'cannon'}
         self.assertEqual(self.search()[0]['shopping']['total'], 0)
 
@@ -119,5 +126,6 @@ class FightUpgrades(unittest.TestCase):
         self.prices['items']['cannon']['offers'][0]['price']=None
         self.assertIsNone(self.search()[0]['shopping']['total'])
         self.body['combat']={'opponent':'big','people':4}
-        self.assertEqual(self.search(),[])
+        with self.assertRaisesRegex(ModelError, 'cannot be scored'):
+            self.search()
 

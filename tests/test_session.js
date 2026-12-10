@@ -6,7 +6,7 @@ const S=require('../citizensolver/static/session.js');
 const ui=require('../citizensolver/static/ship-ui.js');
 
 const activities={
-  combat:{name:'Fight',roles:['Medium Fighter','Gunship','Corvette','Medium Freight / Gun Ship'],goal:'custom'},
+  combat:{name:'Fight',roles:['Medium Fighter','Gunship','Corvette','Medium Freight / Gun Ship'],goal:'fitted_combat'},
   hauling:{name:'Haul cargo',roles:['Medium Freight','Medium Freight / Gun Ship'],goal:'custom'},
   mining:{name:'Mine',roles:['Light Mining','Medium Mining','Starter / Light Mining'],goal:'catalogue'},
   salvage:{name:'Salvage',roles:['Light Salvage'],goal:'catalogue'},
@@ -47,17 +47,18 @@ for(const [, , p] of Object.values(SHIPS)) {
   const fits=p.fits_inside || [];
   Object.assign(p,{ground:!!p.medical || fits.some(f=>f.medivac),vehicle:fits.some(f=>f.kind==='vehicle'),small_ship:fits.some(f=>f.kind==='ship')});
 }
-const metrics=(p,m)=>({reference_duration_dps:(p.pilot_guns || 0)*100,shield_hp:5000,maneuverability_score:.4,cargo_scu:p.cargo,max_speed:1000,
+const metrics=(p,m)=>({reference_duration_dps:(p.pilot_guns || 0)*100,reference_medium_duration_dps:(p.pilot_guns || 0)*100,shield_hp:5000,maneuverability_score:.4,cargo_scu:p.cargo,max_speed:1000,
   pitch:30,yaw:30,signature:5000,em:1000,ir:1000,minimum_weapon_range:2000,minimum_projectile_speed:1000});
 const market={};
 const index={schema:1,generation:'g',data:{revision:'r'},model_version:'m',conditions:{duration:120,full_flight_power:true,allow_scatterguns:false},
-  objectives:[{id:'custom',metric:'reference_duration_dps'},{id:'catalogue',metric:'cargo_scu'},{id:'speed',metric:'max_speed'}],
+  fitted_reference:{version:1,duration:120,target:{name:'Argo MOLE'}},
+  objectives:[{id:'fitted_combat',metric:'reference_medium_duration_dps'},{id:'custom',metric:'reference_duration_dps'},{id:'catalogue',metric:'cargo_scu'},{id:'speed',metric:'max_speed'}],
   activities,size_bands:{small:[1,2],medium:[3,4],large:[5,6]},hangars:['Small','Medium','Large','Extra Large'],market:{ships:market},
   ships:Object.entries(SHIPS).map(([id,[name,role,profile,price]])=>{
     market[id]=price;
     const m=metrics(profile);
     return {ship:{id,name,role,size:profile.size,crew:4,cargo:profile.cargo,profile},quantum_drive:true,roster_exclusions:[null,null],errors:{},file:id+'.json',
-      facts:{metrics:m},candidates:[{id:id+'-stock',metric_key:id,modes:['stock'],metrics:m,changed_items:[]}]};
+      facts:{metrics:m},candidates:[{id:id+'-stock',metric_key:id,modes:['stock'],metrics:m,changed_items:[],fitted:{'stock:1':{people:1,gunners:0,guns:profile.pilot_guns}}}]};
   })};
 const base={revision:'r',model_version:'m',scope:'class',search:{}};
 const run=(answers,extra={})=>S.rank(index,{...base,...extra},answers);
@@ -143,17 +144,16 @@ assert.match(text(report),/It fights, carries 12 SCU and holds a Pulse hoverbike
 
 // Two activities and the best tool for one job: one pick for each.
 const splitIndex=structuredClone(index);
-splitIndex.ships.find(r=>r.ship.id==='centaurus').ship.fight={any:{rows:[{band:1,place:1}]}};
 report=S.rank(splitIndex,base,{who:'alone',activities:['mining','combat'],focus:'one_job'});
 assert.deepEqual(report.results.slice(0,2).map(r=>r.pick_for),['mining','combat']);
 assert.equal(S.label(report.results[0],report),'Best for mining');
 assert.match(text(report),/^You play alone and want to mine and to fight other ships\./);
 assert.match(text(S.rank(splitIndex,base,{activities:['exploration','combat']})),/^You want to wander and live aboard, and to fight other ships\./);
 assert.ok(report.results[1].activities.includes('combat'));
-assert.equal(report.requests.combat.search.weights.firepower,65,'Each row keeps the search it was ranked with');
+assert.equal(report.requests.combat.goal,'fitted_combat','Each row keeps the search it was ranked with');
 const hydrated=BuildRanking.hydrate(index,{...report,request:report.requests.combat,results:[report.results[1]]},
   {[report.results[1].ship.id]:{generation:'g',ship:report.results[1].ship.id,builds:{[report.results[1].id]:{metrics:report.results[1].metrics,ship:{}}}}});
-assert.match(hydrated.results[0].explanation.reason,/Largest preference contributions: firepower/);
+assert.ok(hydrated.results[0].fitted_combat.guns>0);
 
 // No preference means no shortlist. One useful answer still works.
 report=run({});
@@ -201,60 +201,34 @@ for(const part of ['C8R Pisces Rescue','Best fit','One person can fly it','Lost 
 const compare=ui.plainCompareHTML(report.results,activities);
 assert.match(compare,/<th scope="row">.*Medical bed<\/th><td>One bed\./);
 assert.match(compare,/Cargo<\/th><td>No cargo space\.<\/td><td>12 SCU\.<\/td>/);
-assert.deepEqual(S.normal({who:'friend',solo:'yes',activities:['ground','mining','combat'],length:'nope',fight:'big'}),{who:'friend',solo:'yes',length:null,activities:['ground','mining'],fight:null,focus:null,brings:null});
+assert.deepEqual(S.normal({who:'friend',solo:'yes',activities:['ground','mining','combat'],length:'nope',fight:'big'}),{who:'friend',solo:'yes',length:null,activities:['ground','mining'],focus:null,brings:null});
 assert.equal(S.normal({who:'alone',solo:'yes'}).solo,null,'The follow-up only applies with friends');
 
-// Fighting ships follow the fight measure for the fight the player picks and the friends who come along.
-assert.deepEqual(S.QUESTIONS.fight[1].map(([id])=>id),['players','small','big','any']);
-assert.equal(S.normal({activities:['combat'],fight:'big'}).fight,'big');
-assert.equal(S.normal({activities:['mining'],fight:'big'}).fight,null,'The follow-up only applies to fighting');
-const fightIndex=JSON.parse(JSON.stringify(index));
-fightIndex.activities.combat.qualify='fights';
-const seconds='It brings down an F7C Hornet Mk II in about 10 seconds of continuous hits, longer if the target dodges.';
-const put=(id,fight,fights)=>{const e=fightIndex.ships.find(x=>x.ship.id===id); e.ship.fight=fight; if(fights) e.ship.profile.fights=true;};
-put('tac',{players:{good:false,rows:[{band:0,place:3,why:'Most fighters turn inside it up close.',seconds},{band:1,place:2,why:'With gunners aboard, its turrets keep fighters off it.',seconds},null]},
-  any:{good:false,rows:[{band:0,place:3},{band:1,place:2},null]}});
-put('centaurus',{players:{good:false,say:'Players say its four big guns hit hard.',rows:[{band:2,place:2,why:'On paper it out-guns most fighters, but most fighters turn inside it up close.',seconds,
-  fit:'Fit ballistic cannons first: they win far more duels than its stock guns.'},null,null]},any:{good:false,rows:[{band:2,place:2},null,null]}});
-put('clipper',{players:{good:true,rows:[{band:2,place:4,why:'It is faster than most fighters, so it picks the distance.',seconds},null,null]},any:{good:true,rows:[{band:1,place:5},null,null]}},true);
-put('red',{players:{good:false,rows:[{band:0,place:9,why:'Most fighters turn inside it up close.',seconds},null,null]},any:{good:false,rows:[{band:0,place:9},null,null]}},true);
-const fightRun=answers=>S.rank(fightIndex,base,answers);
-report=fightRun({who:'alone',activities:['combat'],fight:'players'});
-const every=r=>[...r.results,...r.remaining].map(x=>x.ship.id);
-assert.equal(names(report)[0],'clipper','A ship players rate good comes first in its band, and a player-rated ship qualifies whatever its role');
-assert.deepEqual(every(report).sort(),['centaurus','clipper','red','tac'],'Ships the measure has not rated for this fight are left out');
-assert.ok(!report.results.some(r=>r.ship.id==='red'),'A cheaper start two bands below the lead is no start at all');
-assert.ok(every(report).indexOf('centaurus')<every(report).indexOf('tac'),'A higher band comes first');
-const centaurus=S.reason([...report.results,...report.remaining].find(r=>r.ship.id==='centaurus'),report).join(' ');
-assert.match(centaurus,/^You play alone and want to fight other players\. Players say its four big guns hit hard\. On paper it out-guns most fighters/);
-assert.ok(!centaurus.includes('when the pilot dodges') && centaurus.includes('continuous hits') && centaurus.includes('Fit ballistic cannons first'),centaurus);
-for(const row of [...report.results,...report.remaining]) {const t=S.reason(row,report).join(' '); assert.ok(sentences(t)>=4 && sentences(t)<=6,t); plain(t);}
-report=fightRun({who:'friend',activities:['combat'],fight:'players'});
-assert.deepEqual(every(report),['tac'],'With a friend aboard, the rows for one friend decide');
-assert.match(text(report),/With gunners aboard, its turrets keep fighters off it\./);
-const crewmates=structuredClone(fightIndex);
-const second=crewmates.ships.find(e=>e.ship.id==='centaurus').ship;
-second.fight.players.good=true;
-second.fight.players.rows[1]={band:1,place:90};
-second.profile.jobs.gun=1;
-assert.equal(S.rank(crewmates,base,{who:'friend',activities:['combat'],fight:'players'}).results[0].ship.id,'tac');
-const passengers=structuredClone(fightIndex);
-const transport=passengers.ships.find(e=>e.ship.id==='clipper');
-transport.ship.profile.seats=3;
-transport.ship.fight.players.rows[2]=transport.ship.fight.players.rows[0];
-const passengerRun=S.rank(passengers,base,{who:'group',people:3,jobs:'passengers',activities:['combat'],fight:'players'});
-assert.ok(passengerRun.results.some(r=>r.ship.id==='clipper'),'A measured pilot can fight with seated passengers');
-assert.equal(names(fightRun({who:'alone',activities:['combat']}))[0],'centaurus','Skipping the question counts as a bit of everything');
-const pending=run({who:'alone',activities:['combat'],fight:'players'});
-assert.equal(pending.fight_pending,true);
-assert.deepEqual(every(pending),[]);
-const mixed=run({who:'alone',activities:['combat','mining'],fight:'players'});
-assert.equal(mixed.fight_pending,true);
-assert.deepEqual(names(mixed),['prospector','golem']);
-assert.equal(S.label(mixed.results[0],mixed),'Best for mining');
-assert.ok([...mixed.results,...mixed.remaining].every(r=>r.activities.join()==='mining'));
-assert.equal(fightRun({who:'alone',activities:['combat'],fight:'players'}).fight_pending,false);
-const preparedEmpty={...index,fight_ready:true};
-assert.equal(S.rank(preparedEmpty,base,{who:'alone',activities:['combat']}).fight_pending,false);
-assert.deepEqual(every(S.rank(preparedEmpty,base,{who:'alone',activities:['combat']})),[]);
-console.log('Find a ship: qualification, answer order, other choice, cheaper start, plain reasons, the seven card facts and the fight measure passed.');
+// Fitted damage controls the order. Staffed crew and price remain independent.
+const combat=structuredClone(index);
+const tac=combat.ships.find(e=>e.ship.id==='tac');
+const centaurus=combat.ships.find(e=>e.ship.id==='centaurus');
+const clipper=combat.ships.find(e=>e.ship.id==='clipper');
+combat.activities.combat.qualify='fights'; clipper.ship.profile.fights=true;
+const crew=(entry, damage, guns)=>{const solo=entry.candidates[0]; entry.candidates.push({...solo,id:solo.id+'-crew',metric_key:solo.id+'-crew',modes:[],
+  metrics:{...solo.metrics,reference_medium_duration_dps:damage},fitted:{'stock:2':{people:2,gunners:1,guns}}});};
+crew(tac,1500,10); crew(centaurus,1300,14);
+// Give the weakest ship an old first-place rating to prove it cannot affect the new order.
+clipper.ship.fight={players:{good:true,rows:[{place:1,band:99,why:'Wins simulated duels'}]}};
+report=S.rank(combat,base,{who:'alone',activities:['combat'],fight:'players'});
+assert.equal(names(report)[0],'centaurus');
+assert.equal(report.results[0].combat_fit.fitted_combat.guns,12);
+const fittedCard=ui.sessionCardHTML(report.results[0],0,report,activities);
+assert.match(fittedCard,/144,000 gun damage in 120 seconds against Argo MOLE armor/);
+assert.match(fittedCard,/5,000 fitted shield HP/);
+assert.doesNotMatch(fittedCard,/Wins simulated duels/);
+report=S.rank(combat,base,{who:'friend',activities:['combat']});
+assert.equal(names(report)[0],'tac');
+assert.equal(report.results[0].combat_fit.fitted_combat.guns,10);
+assert.match(ui.sessionCardHTML(report.results[0],0,report,activities),/10 fitted guns firing with 1 gunner/);
+tac.combat_hold='Gun ownership unresolved for the remote turret';
+report=S.rank(combat,base,{who:'friend',activities:['combat']});
+assert.equal(names(report)[0],'centaurus');
+assert.equal(report.skipped.find(row=>row.ship==='tac').reason,tac.combat_hold);
+assert.equal(S.QUESTIONS.fight,undefined);
+console.log('Find a ship: qualification, hauling, fitted damage and crew ordering, and ownership holds passed.');

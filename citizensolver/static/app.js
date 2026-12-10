@@ -25,7 +25,7 @@ const views = {guided:{}, owned:{}, advanced:{}};
 const budgetControls = ['budget-band','budget-currency','budget','ship-size','crew'];
 const guidedControls = ['budget-band','budget-currency','budget'];
 const fitLimits = ['min-range','min-shield','min-dps','min-velocity','min-pitch','min-yaw','max-em','max-ir'];
-const fitControls = ['ship-filter','ship','min-cargo','equipment-mode','goal','opponent','fight-people','fight-solo','full-flight','allow-scatterguns',
+const fitControls = ['ship-filter','ship','min-cargo','equipment-mode','goal','fight-people','full-flight','allow-scatterguns',
   ...fitLimits,'retention','duration','depth'];
 const viewControls = {guided:guidedControls, owned:fitControls,
   advanced:[...budgetControls,...fitControls,'role','include-unknown-prices','include-variants','ingame','hangar']};
@@ -79,6 +79,8 @@ function storePreferences() {
 function applySettings() {
   const settings=views[view].settings;
   const controls={...viewDefaults.controls,...settings?.controls};
+  if(['pvp','pve'].includes(controls.goal)) controls.goal='fitted_combat';
+  if(Number(controls['fight-people'])>3) controls['fight-people']=3;
   for(const id of viewControls[view]) {
     if(id==='ship') continue;
     if($(id).type==='checkbox') $(id).checked=controls[id];
@@ -131,8 +133,8 @@ function restoreOwnedSettings(entry) {
     Math.abs(values.reduce((total,value)=>total+value,0)-100)<1e-6;
   const fields={
     'ship-filter':'', ship:entry.result.ship.id,
-    opponent:request.combat?.opponent || (request.goal==='pve'?'big':'players'), 'fight-people':request.combat?.people || 1,'fight-solo':!!request.combat?.solo,
-    goal:availableGoals.includes(request.goal)?request.goal:'shields',
+    'fight-people':Math.min(3,request.people || request.combat?.people || 1),
+    goal:availableGoals.includes(request.goal)?request.goal:['pvp','pve'].includes(request.goal)?'fitted_combat':'shields',
     'min-cargo':request.min_cargo,
     'equipment-mode':['stock','shop','best'].includes(search.equipment_mode)?search.equipment_mode:undefined,
     'full-flight':search.full_flight_power, 'allow-scatterguns':search.allow_scatterguns,
@@ -199,13 +201,15 @@ function updateWeights() {
   $('total').innerHTML = `${Object.values(weights).reduce((a,b) => a+b,0)}<span>% shared</span>`;
 }
 function updateGoal() {
-  $('owned-fight').hidden=view!=='owned' || !['pve','pvp'].includes($('goal').value);
+  const fitted=$('goal').value==='fitted_combat';
+  $('owned-fight').hidden=view!=='owned' || !fitted;
   const custom = $('goal').value === 'custom';
   const objective = options.objectives.find(o => o.id === $('goal').value);
   $('goal-description').textContent = objective?.detail || '';
   $('damage-retention').hidden = !['balanced','stealth'].includes($('goal').value);
   $('retention-value').textContent = $('retention').value + '%';
   for (const id of [...fitLimits,'duration']) $(id).disabled = busy || view==='guided' || $('goal').value === 'cargo';
+  if(fitted) $('duration').disabled=true;
   document.querySelector('.priority-panel').classList.toggle('inactive', !custom);
   document.querySelectorAll('[data-weight]').forEach(el => {el.disabled = busy || !custom;});
   $('preset-description').textContent = custom ? 'Share the points between what you care about.' : 'Pick a mix above to share points between several things.';
@@ -280,11 +284,11 @@ function readRequest(requestScope = scope()) {
     id.replace('-','_'),numeric(id) ?? (id.startsWith('min-')?0:null)]));
   return {revision:options.data.revision, model_version:options.model_version, guided:false, activity:'custom', min_cargo:numeric('min-cargo') || 0,
     scope:requestScope, ship:$('ship').value, goal:$('goal').value, ...filters,
-    ...(view==='owned' && ['pvp','pve'].includes($('goal').value)?{combat:{opponent:$('opponent').value,people:numeric('fight-people') || 1,solo:$('fight-solo').checked}}:{}),
+    ...($('goal').value==='fitted_combat'?{people:view==='owned' ? numeric('fight-people') || 1 : 1}:{}),
     ...(requestScope==='class'?{role:$('role').value, include_unknown_prices:$('include-unknown-prices').checked,
       include_variants:$('include-variants').checked, require_ingame:$('ingame').checked, hangar:$('hangar').value || null}:{}),
     search:{equipment_mode:$('equipment-mode').value === 'shop' && !options.equipment.downloaded_at ? 'stock' : $('equipment-mode').value,
-      full_flight_power:$('full-flight').checked, allow_scatterguns:$('allow-scatterguns').checked, weights:{...weights}, duration:$('goal').value === 'cargo' ? 120 : numeric('duration'), damage_floor:Number($('retention').value)/100,
+      full_flight_power:$('full-flight').checked, allow_scatterguns:$('allow-scatterguns').checked, weights:{...weights}, duration:['cargo','fitted_combat'].includes($('goal').value) ? 120 : numeric('duration'), damage_floor:Number($('retention').value)/100,
       ...fitFilters,
       beam:quick ? 3 : 6, passes:quick ? 1 : 2, max_evaluations:quick ? 3000 : 15000, limit:5}};
 }
@@ -340,10 +344,10 @@ async function loadShipDetail(index,entry) {
   }
   return shipDetails.get(key);
 }
-async function rankStock(request, checkFight = false) {
+async function rankStock(request) {
   const isCurrent=index=>index?.data.revision===options.data.revision && index.model_version===options.model_version &&
-    index.market_downloaded_at===(options.market.downloaded_at ?? null) && (index.fight_key ?? null)===(options.fight_key ?? null);
-  if(!isCurrent(stockIndex) || (checkFight && request.guided && answers.activities?.includes('combat'))) {
+    index.market_downloaded_at===(options.market.downloaded_at ?? null) && index.fitted_reference?.version===options.fitted_reference?.version;
+  if(!isCurrent(stockIndex)) {
     const index=BuildRanking.decode(await api('/stock.json'));
     if(index.schema!==1) throw Error('Please reload the page to get the latest ships.');
     if(!isCurrent(index)) {
@@ -358,17 +362,12 @@ async function rankStock(request, checkFight = false) {
   stockSources.set(report,stockIndex);
   return report;
 }
-async function updateFightShortlist() {
-  const current=views.guided.report;
-  if(view!=='guided' || !current?.session.activities.includes('combat') ||
-      stockSources.get(current)?.fight_key===options.fight_key) return;
-  const report=await rankStock(current.request);
-  if(view==='guided' && views.guided.report===current) showResults(report);
-}
 async function stockBuild(report,row) {
+  const activity=row.pick_for || row.activities[0];
+  if(activity==='combat' && row.combat_fit) row=row.combat_fit;
   const index=stockSources.get(report), entry=index.ships.find(e=>e.ship.id===row.ship.id);
   const details=row.id==='facts'?{}:{[row.ship.id]:await loadShipDetail(index,entry)};
-  const request=report.requests?.[row.activities[0]] || report.request;
+  const request=report.requests?.[activity] || report.request;
   const build=BuildRanking.hydrate(index,{...report,request,results:[row]},details).results[0];
   return stampBankBuild(build,index.sourceOptions);
 }
@@ -541,10 +540,9 @@ function resultRow(report,index) {
 function emptyResults(report) {
   const {request,suggestion}=report;
   if(report.session) {
-    if(report.fight_pending && !request.activity) return '<div class="empty"><p>Choose another activity for now, or try again in a moment.</p></div>';
     const money=amount=>request.max_usd!=null?'$'+number(amount):number(amount)+' aUEC';
     const raise=suggestion?.amount!=null;
-    return `<div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>${report.fight_pending?'No ship fits your other activity within these limits':'No ship fits every answer'}</h3>
+    return `<div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>No ship fits every answer</h3>
       <p>${raise?`A budget of ${escapeHTML(money(suggestion.amount))} brings in the ${escapeHTML(SessionPicks.shortName(suggestion.ship))}.`:'Try another answer, or skip one.'}</p>
       ${raise?`<button type="button" class="btn btn-plain btn-small" data-suggest>Raise my budget to ${escapeHTML(money(suggestion.amount))}</button>`:''}</div></div>`;
   }
@@ -553,7 +551,7 @@ function emptyResults(report) {
 function sessionContext(report) {
   const a=report.session, q=SessionPicks.QUESTIONS, amount=report.request.max_usd ?? report.request.max_auec;
   const word=(key,value)=>q[key][1].find(([id])=>id===value)?.[1];
-  return [a.people?a.people+' people aboard':word('who',a.who), a.solo==='yes'?'Useful alone too':a.solo==='no'?'Crew outings only':null, word('length',a.length), ...a.activities.map(id=>word('activities',id)), word('fight',a.fight),
+  return [a.people?a.people+' people aboard':word('who',a.who), a.solo==='yes'?'Useful alone too':a.solo==='no'?'Crew outings only':null, word('length',a.length), ...a.activities.map(id=>word('activities',id)),
     word('focus',a.focus), a.brings==='nothing'?'Nothing comes along':word('brings',a.brings)&&word('brings',a.brings)+' comes along',
     amount!=null&&(report.request.max_usd!=null?'Up to $'+number(amount):'Up to '+number(amount)+' aUEC')].filter(Boolean).join(' · ');
 }
@@ -575,12 +573,12 @@ function showResults(report) {
   if(report.session) {
     $('result-context').textContent=sessionContext(report);
     const n=report.ships_qualified;
-    setStatus(report.fight_pending ? 'Fight results are still being prepared.'+(n?' Showing ships for your other activity.':'')
-      : n?`${number(n)} ${n===1?'ship fits':'ships fit'} your answers.${n>report.results.length?' These fit best.':''}`:'');
-    for(const id of ['result-limits','exclusions']) $(id).hidden=true;
+    setStatus(n?`${number(n)} ${n===1?'ship fits':'ships fit'} your answers.${n>report.results.length?' These fit best.':''}`:'');
+    $('result-limits').hidden=true;
     if(report.results.length) renderResultCards($('results'),report,report.results);
     else $('results').innerHTML=emptyResults(report);
     moreShips(report);
+    showExclusions(report);
     return;
   }
   const request=report.request, amount=request.max_usd ?? request.max_auec;
@@ -594,6 +592,9 @@ function showResults(report) {
   if(count) renderResultCards($('results'),report,report.results);
   else $('results').innerHTML=emptyResults(report);
   moreShips(report);
+  showExclusions(report);
+}
+function showExclusions(report) {
   $('exclusions').hidden = !report.skipped.length;
   $('exclusions').querySelector('summary').textContent = `${report.skipped.length} ${report.skipped.length===1?'ship':'ships'} left out · see why`;
   const labels=new Map(ShipUI.pickerRows(options.ships,options.market).map(s=>[s.id,s.label]));
@@ -655,7 +656,7 @@ async function loadOptions(initial = false) {
   $('source-info').textContent = `Ships: Star Citizen game files via the Star Citizen Wiki · Prices: UEX and FleetYards${options.market.downloaded_at?', '+new Date(options.market.downloaded_at).toLocaleDateString():''}`;
   if (initial) {
     renderQuestions();
-    $('goal').replaceChildren(...options.objectives.filter(o=>o.id!=='catalogue').map(o=>new Option(o.name,o.id)));
+    $('goal').replaceChildren(...options.objectives.filter(o=>!['catalogue','pve','pvp'].includes(o.id)).map(o=>new Option(o.name,o.id)));
     $('role').append(...options.roles.map(r=>new Option(r,r)));
     $('role').value = '';
     $('goal').value = 'custom';
@@ -690,7 +691,7 @@ async function submit(event, moveFocus = true) {
   }
   if(view==='owned') {
     request.upgrade=true;
-    if(request.combat && selectedFitView==='owned' && chosenBuild?.ship.id===request.ship) {
+    if(request.goal==='fitted_combat' && selectedFitView==='owned' && chosenBuild?.ship.id===request.ship) {
       if (buildCompatibility(chosenBuild)==='gun_ownership') {
         setStatus('Gun controls changed for this build. Update it in Saved builds or open standard parts before searching for fight upgrades.','error');
         return;
@@ -709,7 +710,7 @@ async function submit(event, moveFocus = true) {
   if(!quiet) {setBusy(true); setStatus(view==='guided'?'Finding your ships…':'Searching…');}
   try {
     const useBank=options.local_api===false || !request.upgrade && $('depth').value==='precomputed' && options.precomputed?.ready;
-    showResults(await (request.role_first ? rankStock(request,moveFocus) : useBank ? rankBuilds(request) : runJob('/api/search', request)));
+    showResults(await (request.role_first ? rankStock(request) : useBank ? rankBuilds(request) : runJob('/api/search', request)));
     if(selectedFitView===view) selectedFitView=null;
     views[view].dirty=false;
     if(moveFocus) focusSection($('results-heading'));
@@ -730,10 +731,7 @@ $('solver').addEventListener('change', event => {
 });
 $('priorities').addEventListener('input',storePreferences);
 $('ship-filter').addEventListener('input', shipOptions); $('ship').addEventListener('change', shipFacts);
-$('goal').addEventListener('change',()=>{if($('goal').value==='pvp') $('opponent').value='players';
-  else if($('goal').value==='pve' && $('opponent').value==='players') $('opponent').value='big';
-  updateGoal();});
-$('opponent').addEventListener('change',()=>{$('goal').value=$('opponent').value==='players'?'pvp':'pve';updateGoal();});
+$('goal').addEventListener('change',updateGoal);
 $('stock-start').addEventListener('click',()=>openStock());
 $('retention').addEventListener('input', () => {$('retention-value').textContent = $('retention').value + '%';});
 document.querySelectorAll('[data-preset]').forEach(button => button.addEventListener('click', () => {
@@ -761,10 +759,8 @@ $('results').addEventListener('click', event => {
     const a=report.session;
     if(a) {
       const combat=build.activities?.includes('combat');
-      $('goal').value=combat?(a.fight==='players'?'pvp':'pve'):'shields';
-      $('opponent').value=a.fight || 'any';
-      $('fight-people').value=a.who==='group'?a.people || 3:a.who==='friend'?2:1;
-      $('fight-solo').checked=a.solo==='yes';
+      $('goal').value=combat?'fitted_combat':'shields';
+      $('fight-people').value=a.jobs==='passengers'?1:a.who==='group'?3:a.who==='friend'?2:1;
       updateGoal();
     }
     storePreferences();
@@ -779,7 +775,7 @@ $('results').addEventListener('click', event => {
 });
 $('refresh-equipment').addEventListener('click', async () => {
   setBusy(true);
-  try {await runJob('/api/equipment/refresh', {}); await loadOptions(); setStatus('Shop prices updated. Search again to use them.'); await updateFightShortlist();}
+  try {await runJob('/api/equipment/refresh', {}); await loadOptions(); setStatus('Shop prices updated. Search again to use them.');}
   catch(error) {setStatus(error.message, 'error');}
   finally {setBusy(false);}
 });
@@ -832,7 +828,7 @@ function renderQuestions() {
   const block=(key,n,body,extra='')=>`<fieldset class="question${n?'':' follow-up'}" data-question="${key}"${n?'':' hidden'}><legend id="q-${key}">${n?`<span class="q-num">${n}</span>`:''}<span>${escapeHTML(q[key][0])}${extra}</span></legend>${body}</fieldset>`;
   $('guided-start').innerHTML='<p class="questions-lede">Skip any you like.</p>'+
     block('who',1,seg('who',q.who[1])+'<label id="group-count" hidden>People aboard, including the pilot <input id="people" type="number" min="3" step="1" placeholder="At least 3"></label>')+block('solo',0,seg('solo',q.solo[1])+'<label>Crew jobs<select id="crew-jobs"><option value="working">Everyone wants a job</option><option value="passengers">Some can ride along</option></select></label>')+block('length',2,seg('length',q.length[1]))+
-    block('activities',3,`<div class="activity-tiles">${tiles}</div>`,' <small>Pick one or two</small>')+block('fight',0,seg('fight',q.fight[1]))+
+    block('activities',3,`<div class="activity-tiles">${tiles}</div>`,' <small>Pick one or two</small>')+
     block('focus',4,seg('focus',q.focus[1]))+block('brings',5,seg('brings',q.brings[1])+'<label id="carry-item" hidden>Which one? <select id="item"></select></label>')+
     '<button type="button" id="start-again">Start again</button>';
   $('crew-jobs').onchange=()=>{answers.jobs=$('crew-jobs').value;storePreferences();markDirty();};
@@ -854,7 +850,6 @@ function showAnswers() {
   $('item').replaceChildren(new Option('Any of this kind',''),...[...items].sort().map(s=>new Option(s,s)));
   $('item').value=a.item || '';
   document.querySelector('[data-question="solo"]').hidden=!['friend','group'].includes(a.who);
-  document.querySelector('[data-question="fight"]').hidden=!a.activities.includes('combat');
 }
 $('guided-start').addEventListener('click',event=>{
   const button=event.target.closest('[data-answer]');
@@ -864,7 +859,6 @@ $('guided-start').addEventListener('click',event=>{
     const list=(answers.activities || []).filter(id=>id!==value);
     if(list.length===2 && !(answers.activities || []).includes(value)) {setStatus('Choose up to two activities. Deselect one to change it.');return;}
     answers.activities=list.length<(answers.activities || []).length?list:[...list,value];
-    if(!answers.activities.includes('combat')) delete answers.fight;
   } else {answers[key]=answers[key]===value?null:value;if(key==='brings') delete answers.item;}
   showAnswers(); storePreferences(); markDirty();
 });
@@ -886,7 +880,7 @@ const plainCompare=[];
 function renderPlainCompare(moveFocus=true) {
   const section=$('ship-comparison'); section.hidden=!plainCompare.length;
   if(!plainCompare.length) return;
-  section.innerHTML=`<div class="compare-head"><h3>Compare ships</h3><button type="button" class="link-btn" id="clear-ship-comparison">Clear</button></div>${ShipUI.plainCompareHTML(plainCompare,options.activities)}`;
+  section.innerHTML=`<div class="compare-head"><h3>Compare ships</h3><button type="button" class="link-btn" id="clear-ship-comparison">Clear</button></div>${ShipUI.plainCompareHTML(plainCompare,options.activities,options.fitted_reference)}`;
   $('clear-ship-comparison').onclick=()=>{plainCompare.length=0;section.hidden=true;};
   if(moveFocus) focusSection(section.querySelector('h3'));
 }
@@ -937,7 +931,6 @@ setInterval(async () => {
   if (busy || !options || options.local_api===false) return;
   try {const previous=options.data.revision; await loadOptions();
     if(previous!==options.data.revision) {shipOptions(); renderLibrary(); if(chosenBuild && selectedFitView===view) renderChosen(); setStatus('New game data is in use. Search again to use it; saved builds stay as they were.','dirty');}
-    if(!busy) await updateFightShortlist();
   } catch(error) { $('update-status').textContent='Could not check for new game data.'; }
 },30000);
 
@@ -958,5 +951,4 @@ $('prepare-builds').addEventListener('click',async()=>{
     const reported=options.preparation?.state;
     renderPreparation(error && reported!=='running' && reported!=='failed' ? {state:'failed',error:error.message} : undefined);
   }
-  if (!error && !busy) await updateFightShortlist().catch(()=>{});
 });

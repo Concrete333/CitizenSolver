@@ -8,7 +8,7 @@ from threading import Thread
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from citizensolver.server import handler
-from citizensolver.precompute import compact_write, compile_catalogue, fight_path, read_fight
+from citizensolver.precompute import compile_catalogue
 from citizensolver.equipment import read_equipment
 from tests.helpers import fixture, market_fixture
 
@@ -28,9 +28,6 @@ with tempfile.TemporaryDirectory() as folder:
     catalogue.items['flight']['Ifcs'].update(ScmSpeed=200,MaxSpeed=1000)
     equipment=read_equipment(folder)
     compile_catalogue(catalogue, market_fixture(catalogue), equipment, folder)
-    fight={**read_fight(folder,catalogue,equipment), 'ships': {
-        ship['ClassName']:{opponent:{'rows':[{'band':1,'place':1}]} for opponent in ('any','players')}}}
-    compact_write(fight_path(folder),fight)
     with ThreadingHTTPServer(('127.0.0.1',0),handler(catalogue,market=market_fixture(catalogue),data_folder=folder)) as server:
         thread=Thread(target=server.serve_forever,daemon=True)
         thread.start()

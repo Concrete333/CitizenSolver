@@ -74,9 +74,11 @@ const duelRequest={...body,scope:'ship',ship:'ship',goal:'pvp',upgrade:true,comb
 const duelIndex={...fixedIndex,objectives:[...fixedIndex.objectives,{id:'pvp'}],ships:[{...fixedIndex.ships[0],
   candidates:fixedIndex.ships[0].candidates.map((c,i)=>({...c,changed_items:i?['gun']:[],
     combat:{'players/0':{version:3,score:i ? 28/54 : 27/54,baseline_score:.5}}}))}]};
-assert.deepEqual(Ranking.rank(duelIndex,duelRequest).results.map(r=>r.id),['1'],'A measurable improvement cannot lose to a cheaper build with a lower fight score');
+assert.throws(()=>Ranking.rank(duelIndex,duelRequest),/Prepare new builds/,'A legacy bank cannot produce a combat recommendation');
 duelIndex.ships[0].candidates.forEach(row=>row.combat['players/0'].version=2);
-assert.throws(()=>Ranking.rank(duelIndex,duelRequest),/not prepared/,'Old duel scores cannot rank a new upgrade');
+const fittedIndex={...duelIndex,fitted_reference:{version:1,duration:120,target:{name:'Argo MOLE'}},objectives:[...duelIndex.objectives,{id:'fitted_combat'}]};
+fittedIndex.ships[0].candidates.forEach((r,i)=>{r.fitted={'shop:1':{people:1,gunners:0,guns:1}}; r.metrics={...r.metrics,reference_medium_duration_dps:i?40:80};});
+assert.deepEqual(Ranking.rank(fittedIndex,duelRequest).results.map(r=>r.id),['0'],'Direct damage decides, even when a stale duel outcome favors the other fit');
 const oldFit=Ranking.replay(duelIndex,{...detail,builds:{0:recordedStock}},{...spec,combat:duelRequest.combat});
 assert.deepEqual(oldFit.equipment,spec.equipment);
 assert.equal(oldFit.combat_outcome,undefined,'Old combat scores are dropped without losing the exact saved fit');
