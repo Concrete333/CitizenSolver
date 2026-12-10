@@ -123,8 +123,10 @@ function namedRangeDetailsHTML(r) {
     ${radars || '<p>No lead-assignment distance is listed for this fit.</p>'}</details>`;
 }
 function namedMatchupHTML(matchup, entries, targetLabel) {
-  const seconds=time=>time==null ? `No finish within ${number(matchup.time_limit_seconds,1)} seconds` : `${number(time,1)} s`;
-  const outcome=row=>`<b>Time to target hull threshold</b> ${seconds(row.target_seconds)}<br><b>Time to this fit’s hull threshold from target guns</b> ${seconds(row.attacker_seconds)}${row.reason ? `<br><small>${escapeHTML(row.reason)}</small>` : ''}`;
+  const seconds=(time,reason)=>reason ? `Timing unavailable. ${escapeHTML(reason)}`
+    : time==null ? `No finish within ${number(matchup.time_limit_seconds,1)} seconds` : `${number(time,1)} s`;
+  const outcome=row=>`<b>Time to target hull threshold</b> ${seconds(row.target_seconds,row.target_timing_reason)}
+    <br><b>Time to this fit’s hull threshold from target guns</b> ${seconds(row.attacker_seconds,row.attacker_timing_reason)}${row.reason ? `<br><small>${escapeHTML(row.reason)}</small>` : ''}`;
   const builds=matchup.results.map((r,i)=>{
     const entry=entries[i], stock=escapeHTML(entry.result.ship.name);
     const crew=r.people==null ? '' : ` · ${number(r.people)} aboard`;
@@ -140,7 +142,7 @@ function namedMatchupHTML(matchup, entries, targetLabel) {
         <tbody>${rows.join('')}</tbody></table></div>
       ${namedRangeDetailsHTML(r)}`;
   });
-  const targetGuns=matchup.target_guns==null ? 'Active guns unavailable' : `<strong>Active guns</strong> ${activeGuns(matchup.target_guns)}`;
+  const targetGuns=matchup.target_guns==null ? 'Target gun timing unavailable.' : `<strong>Active guns</strong> ${activeGuns(matchup.target_guns)}`;
   return `<section aria-labelledby="named-stock-heading"><h4 id="named-stock-heading">Against stock ${escapeHTML(targetLabel)}</h4>
     <p>${number(matchup.target_people)} aboard the target. ${targetGuns}</p>
     <p>Time limit ${number(matchup.time_limit_seconds,1)} seconds. ${escapeHTML(matchup.firing)}</p>${builds.join('')}</section>`;

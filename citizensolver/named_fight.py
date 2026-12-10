@@ -4,6 +4,7 @@ import math
 
 from . import fight
 from .catalogue import walk_ports
+from .combat import clears_deflection
 from .engine import ModelError, ShipModel
 from .fight_loadouts import fitted_defenses, fighting_stations
 from .mounts import configured_ship
@@ -31,7 +32,7 @@ def _measure(catalogue, equipment, key, build=None):
     return measure
 
 
-def _duelist(catalogue, measure, build, gunners):
+def _duelist(catalogue, measure, build, gunners, *, allow_defense_only=False):
     if not build['feasible']:
         raise ModelError('The stock power setup cannot run. ' + '. '.join(build['violations']))
     ship = fitted_defenses(catalogue, measure.S[build['ship']['id']], build)
@@ -40,6 +41,16 @@ def _duelist(catalogue, measure, build, gunners):
     guns = measure.fit(ship, friends=gunners)
     if {g['port'] for g in guns} != active.keys():
         raise ModelError('The recorded crew and active weapon stations could not be matched.')
+    try:
+        _weapon_inputs(catalogue, guns, active)
+    except ModelError as error:
+        if not allow_defense_only:
+            raise
+        return {**ship, 'weapon_timing_problem': str(error)}, None
+    return ship, guns
+
+
+def _weapon_inputs(catalogue, guns, active):
     for g in guns:
         if not g['w']['speed'] or not g['w']['reach']:
             raise ModelError(f"Projectile speed or reach is missing for {g['w']['name']}.")
@@ -48,18 +59,17 @@ def _duelist(catalogue, measure, build, gunners):
         g['spread'] = item['Weapon']['Modes'][0].get('Spread') or {}
         ammo = item.get('Ammunition') or {}
         if ammo.get('ExplosionRadius') or ammo.get('FullDamageRange') is not None:
-            raise ModelError(f"Area or distance-dependent damage is unverified for {g['w']['name']}.")
+            raise ModelError(f"Area or distance-dependent damage is unsupported for {g['w']['name']}.")
         damage = g['cycle']['damage_by_type']
         if damage['Thermal'] or damage['Distortion'] or (damage['Energy'] and damage['Physical']):
-            raise ModelError(f"The defense response to this damage mix is unverified for {g['w']['name']}.")
-    return ship, guns
+            raise ModelError(f"The damage mix is unsupported for {g['w']['name']}.")
 
 
-def _stock(catalogue, equipment, key, gunners, profile='damage', full_flight=False):
+def _stock(catalogue, equipment, key, gunners, profile='damage', full_flight=False, *, allow_defense_only=False):
     measure = _measure(catalogue, equipment, key)
     model = fighting_stations(ShipModel(catalogue, catalogue.ships[key]), measure, gunners, {})
     build = model.evaluate(profile=profile, full_flight_power=full_flight)
-    return _duelist(catalogue, measure, build, gunners), build
+    return _duelist(catalogue, measure, build, gunners, allow_defense_only=allow_defense_only), build
 
 
 def _flight_time(weapon, distance):
@@ -113,26 +123,53 @@ def _impacts(guns, distance, hit, limit, *, unlimited=False):
                         active.remove(group)
             previous = time
 
-    return windows(), damage / limit, exhausted
+    return windows, damage / limit, exhausted
+
+
+def _armor_timing(defender, windows, limit):
+    ties = set()
+
+    def stop_ties(impact, threshold, track):
+        clears = clears_deflection(impact, threshold)
+        if clears is None:
+            ties.add((track, threshold))
+        return clears
+
+    stopped = fight.damage_time(defender, windows(), armor_gate=stop_ties)
+    if ties:
+        passed = fight.damage_time(defender, windows(),
+                                   armor_gate=lambda impact, threshold, _: clears_deflection(impact, threshold) is not False)
+        if min(passed, stopped) <= limit and not math.isclose(passed, stopped, rel_tol=0, abs_tol=1e-9):
+            labels = {'p': 'physical', 'e': 'energy'}
+            amounts = ', '.join(f'{threshold:g} {labels[track]}' for track, threshold in sorted(ties))
+            return None, (f'Per-projectile damage reaching armor equals its deflection threshold ({amounts}). '
+                          'The time depends on whether armor stops those hits.')
+    return stopped if stopped <= limit else None, None
 
 
 def _attack(attacker, target, distance, limit, hit):
     _, guns = attacker
     windows, pressure, exhausted = _impacts(guns, distance, hit, limit)
-    dealt = fight.damage_time(target[0], windows)
-    incoming, _, _ = _impacts(target[1], distance, hit, limit)
-    received = fight.damage_time(attacker[0], incoming)
-    output = {'target_seconds': dealt if dealt <= limit else None,
-              'attacker_seconds': received if received <= limit else None}
+    dealt, target_reason = _armor_timing(target[0], windows, limit)
+    received, attacker_reason = None, target[0].get('weapon_timing_problem') if hit else None
+    if target[1] is not None:
+        incoming, _, _ = _impacts(target[1], distance, hit, limit)
+        received, attacker_reason = _armor_timing(attacker[0], incoming, limit)
+    output = {'target_seconds': dealt, 'attacker_seconds': received}
+    if target_reason:
+        output['target_timing_reason'] = target_reason
+    if attacker_reason:
+        output['attacker_timing_reason'] = attacker_reason
     if not guns:
         output['reason'] = 'No guns are active for this crew.'
     elif all(distance > g['w']['reach'] for g in guns):
         output['reason'] = 'The active guns are out of range.'
     elif hit == 0:
         output['reason'] = 'The selected hit share is zero.'
-    elif output['target_seconds'] is None and exhausted:
+    elif dealt is None and not target_reason and exhausted:
         extended, _, _ = _impacts(guns, distance, hit, limit, unlimited=True)
-        if (finish := fight.damage_time(target[0], extended)) <= limit:
+        finish, _ = _armor_timing(target[0], extended, limit)
+        if finish is not None:
             dry = sorted({g['w']['name'] for g in guns if exhausted.get(g['port'], math.inf) < finish})
             if dry:
                 output['reason'] = f"Ammunition runs out for {', '.join(dry)}. With unlimited rounds, this fit would finish within the time limit."
@@ -140,6 +177,8 @@ def _attack(attacker, target, distance, limit, hit):
 
 
 def _difference(saved, stock, saved_pressure, stock_pressure, saved_ship, stock_ship):
+    if any(fit.get(k) for fit in (saved, stock) for k in ('target_timing_reason', 'attacker_timing_reason')):
+        return 'Some timing estimates are unavailable at this range.'
     if all(fit[k] is None for fit in (saved, stock) for k in ('target_seconds', 'attacker_seconds')):
         return 'Neither side finishes within the time limit with either fit.'
     if all(saved[k] == stock[k] for k in ('target_seconds', 'attacker_seconds')):
@@ -198,8 +237,9 @@ def compare(catalogue, equipment, target_key, ranges, specs, builds, duration, h
                         'Travel time and finite ammunition are included. Each direction starts with full defenses. '
                         'Times use catalogue impact damage within projectile reach and the target’s estimated hull threshold.'}
     try:
-        target, _ = _stock(catalogue, equipment, target_key, 0)
-        report['target_guns'] = _guns(target[1], ranges)
+        target, _ = _stock(catalogue, equipment, target_key, 0, allow_defense_only=True)
+        if target[1] is not None:
+            report['target_guns'] = _guns(target[1], ranges)
         target_error = None
     except (ModelError, ValueError) as error:
         target_error = str(error)

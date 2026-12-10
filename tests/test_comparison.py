@@ -162,6 +162,71 @@ class SavedComparison(unittest.TestCase):
         self.assertIn('Ammunition runs out for cannon', close['saved']['reason'])
         self.assertEqual(report['results'][0]['timeline'][-1]['ammunition_remaining']['p0'], 0)
 
+    def test_named_armor_ties_only_withhold_affected_times(self):
+        target = self.named_target()
+        self.catalogue.items['shield']['Shield']['MaxShieldHealth'] = 0
+        laser = self.catalogue.items['laser']
+        laser['Weapon']['Modes'][0]['PelletsPerShot'] = 2
+        laser['Ammunition']['ImpactDamage']['Energy'] = 50
+        spec = self.spec(ShipModel(self.catalogue, self.ship).evaluate())
+        body = {'builds': [spec], 'stock_target': target['ClassName']}
+
+        def close(threshold, duration=120):
+            target['Armor']['Deflection'] = {'Energy': threshold}
+            report = compare_loadouts(self.catalogue, {**body, 'scenario': {'duration': duration}})
+            return report['named_matchup']['results'][0]['ranges'][0]
+
+        below = close(50.01)['saved']
+        self.assertIsNone(below['target_seconds'])
+        self.assertNotIn('target_timing_reason', below)
+        exact = close(50)
+        self.assertIsNone(exact['saved']['target_seconds'])
+        self.assertIn('deflection threshold (50 energy)', exact['saved']['target_timing_reason'])
+        self.assertIsNotNone(exact['saved']['attacker_seconds'])
+        self.assertEqual(exact['saved'], exact['stock'])
+        self.assertIn('estimates are unavailable', exact['difference'])
+        self.assertIsNotNone(close(49.99)['saved']['target_seconds'])
+        limited = close(50, duration=1)['saved']
+        self.assertIsNone(limited['target_seconds'])
+        self.assertNotIn('target_timing_reason', limited)
+        target['Armor']['Health'] = 0
+        self.assertIsNotNone(close(50)['saved']['target_seconds'])
+
+    def test_named_physical_threshold_uses_damage_after_shield_absorption(self):
+        target = self.named_target()
+        shield = self.catalogue.items['shield']['Shield']
+        shield.update(MaxShieldHealth=1_000_000, Absorption={'Physical': {'Maximum': .45}})
+        self.catalogue.items['cannon'].update(gun('cannon', alpha=32, energy=False, ammo=200))
+        spec = self.spec(ShipModel(self.catalogue, self.ship).evaluate({'p0': 'cannon'}))
+        body = {'builds': [spec], 'stock_target': target['ClassName']}
+
+        def outgoing(threshold):
+            target['Armor']['Deflection'] = {'Physical': threshold}
+            report = compare_loadouts(self.catalogue, body)['named_matchup']
+            return report['results'][0]['ranges'][0]['saved']
+
+        # A full shield stays in its first modeled slice for this test.
+        below = outgoing(32)
+        self.assertIsNone(below['target_seconds'])
+        self.assertNotIn('target_timing_reason', below)
+        self.assertIn('deflection threshold (17.9 physical)', outgoing(17.9)['target_timing_reason'])
+        shield['MaxShieldHealth'] = 0
+        self.assertIn('deflection threshold (32 physical)', outgoing(32)['target_timing_reason'])
+        self.assertIsNotNone(outgoing(17.9)['target_seconds'])
+
+    def test_named_target_return_fire_can_be_unavailable_with_known_defenses(self):
+        target = self.named_target()
+        target['Loadout'][0]['ClassName'] = 'cannon'
+        target['Weaponry']['FixedWeapons']['Weapons'][0]['ClassName'] = 'cannon'
+        self.catalogue.items['cannon']['Ammunition']['ExplosionRadius'] = {'Minimum': 1, 'Maximum': 2}
+        spec = self.spec(ShipModel(self.catalogue, self.ship).evaluate())
+        body = {'builds': [spec], 'stock_target': target['ClassName']}
+        result = compare_loadouts(self.catalogue, body)['named_matchup']['results'][0]
+        close = result['ranges'][0]['saved']
+        self.assertIsNotNone(close['target_seconds'])
+        self.assertIsNone(close['attacker_seconds'])
+        self.assertIn('Area or distance-dependent damage is unsupported for cannon', close['attacker_timing_reason'])
+
     def test_named_weapon_clock_includes_bursts_recovery_and_flight(self):
         target = self.named_target()
         target['Armor']['Health'] = 0
