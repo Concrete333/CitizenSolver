@@ -119,7 +119,7 @@ const root=path.resolve(__dirname,'..');
     await page.locator('#solve').click();
     await page.locator('[data-choose="0"]').waitFor();
     await page.locator('[data-save="0"]').click();
-    await page.waitForFunction(()=>document.querySelector('#save-status')?.textContent==='Saved in this browser.' &&
+    await page.waitForFunction(()=>document.querySelector('#save-status')?.textContent===`Saved “${document.querySelector('#build-name')?.value}” in this browser.` &&
       JSON.parse(localStorage.getItem('citizensolver-builds-v1')).length===1);
     const cardSave=await page.evaluate(()=>BuildLibrary.read(localStorage)[0]);
     assert.equal(cardSave.result.ship.id,selectedShip);
@@ -271,6 +271,20 @@ const root=path.resolve(__dirname,'..');
       return select.right<=window.innerWidth && lock.right<=window.innerWidth && lock.top>=select.bottom && lock.height>=44;
     }),true);
     await page.screenshot({path:path.join(root,'verification/browser-journey-mobile.jpg'),fullPage:true,type:'jpeg'});
+    const originalChoice=page.getByRole('checkbox',{name:'Renamed original',exact:true});
+    await originalChoice.check();
+    await page.locator('#component-0').selectOption('cannon');
+    await page.locator('[data-editor-action="apply"]').click();
+    await page.getByText('Parts changed.',{exact:true}).waitFor();
+    await page.locator('[data-editor-action="save"]').click();
+    await page.getByText('Saved “Renamed original · revision” in this browser.',{exact:true}).waitFor();
+    const revisionChoice=page.getByRole('checkbox',{name:'Renamed original · revision',exact:true});
+    assert.equal(await originalChoice.getAttribute('data-compare-id'),original.id);
+    assert.equal(await originalChoice.isChecked(),true);
+    assert.equal(await revisionChoice.isChecked(),false);
+    const savedRevision=await page.evaluate(()=>BuildLibrary.read(localStorage).at(-1));
+    assert.equal(savedRevision.result.equipment.p0,'cannon');
+    assert.deepEqual(await page.evaluate(()=>BuildLibrary.read(localStorage)[0]),{...original,name:'Renamed original'});
     assert.deepEqual(errors,[]);
     console.log('Browser journeys passed: guided search, exact save/reopen, preferences, duplicate, apply/undo/reset, saved and stock target comparisons, recalculated copy, archived import, keyboard, 390px mobile.');
   } finally {

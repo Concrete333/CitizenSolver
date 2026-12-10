@@ -120,7 +120,12 @@ $('selected-fit').addEventListener('click', async event => {
       chosenScenario = {...chosenScenario,duration:Number($('scenario-duration').value), hit_fraction:Number($('scenario-hit').value)};
       const entry = BuildLibrary.create($('build-name').value, chosenBuild, chosenRequest,
         Object.fromEntries(Object.entries(chosenBuild.equipment).filter(([port])=>lockedPorts.has(port))), chosenScenario);
-      if (action === 'save') {BuildLibrary.save(localStorage, entry); chosenEntry=entry; renderLibrary(); $('save-status').textContent='Saved in this browser.';}
+      if (action === 'save') {
+        chosenEntry=BuildLibrary.save(localStorage, entry, {distinctName:true});
+        chosenName=$('build-name').value=chosenEntry.name;
+        renderLibrary();
+        $('save-status').textContent=`Saved “${chosenEntry.name}” in this browser.`;
+      }
       else if (action === 'share') await showShare(entry, $('build-share'));
       else if(action==='continue-local') {
         const url=await BuildLibrary.shareLink(entry,'http://127.0.0.1:8765/');
