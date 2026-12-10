@@ -543,9 +543,12 @@ function emptyResults(report) {
   if(report.session) {
     const money=amount=>request.max_usd!=null?'$'+number(amount):number(amount)+' aUEC';
     const raise=suggestion?.amount!=null;
-    return `<div class="empty"><div><h3>No ship fits every answer</h3>
-      <p>${raise?`A budget of ${escapeHTML(money(suggestion.amount))} brings in the ${escapeHTML(SessionPicks.shortName(suggestion.ship))}.`:'Try another answer, or skip one.'}</p>
-      ${raise?`<button type="button" class="btn btn-plain btn-small" data-suggest>Raise my budget to ${escapeHTML(money(suggestion.amount))}</button>`:''}</div></div>`;
+    const carry=report.session.companion;
+    return `<div class="empty"><div><h3>${carry?'No confirmed carriers match your search':'No ship fits every answer'}</h3>
+      <p>${raise?`A budget of ${escapeHTML(money(suggestion.amount))} brings in the ${escapeHTML(SessionPicks.shortName(suggestion.ship))}.`
+        :carry?'Try another carry category, or clear your choice to search without a carry requirement.':'Try another answer, or skip one.'}</p>
+      ${raise?`<button type="button" class="btn btn-plain btn-small" data-suggest>Raise my budget to ${escapeHTML(money(suggestion.amount))}</button>`:''}
+      ${carry?'<button type="button" class="btn btn-plain btn-small" data-clear-companion>Clear carry choice</button>':''}</div></div>`;
   }
   return `<div class="empty"><div><h3>No fit meets these limits</h3><p>${report.skipped.length?'The list below says why each ship was left out. ':''}Try loosening a limit${report.precomputed && options.local_api!==false?', or choose a new search under More limits':''}.</p></div></div>`;
 }
@@ -574,11 +577,8 @@ function showResults(report) {
   if(report.session) {
     $('result-context').textContent=sessionContext(report);
     const n=report.ships_qualified;
-    if(n && report.session.companion) {
-      const matches=[...report.results,...report.remaining].filter(row=>row.companion_fit).length;
-      setStatus(matches ? `${number(matches)} ${matches===1?'ship has':'ships have'} a confirmed fit for what you want to carry.`
-        : 'No confirmed fits for what you want to carry. You can still consider these ships.');
-    } else setStatus(n?`${number(n)} ${n===1?'ship fits':'ships fit'} your answers.${n>report.results.length?' These fit best.':''}`:'');
+    setStatus(n && report.session.companion ? `${number(n)} ${n===1?'ship has':'ships have'} a confirmed fit for what you want to carry.`
+      : n?`${number(n)} ${n===1?'ship fits':'ships fit'} your answers.${n>report.results.length?' These fit best.':''}`:'');
     $('result-limits').hidden=true;
     if(report.results.length) renderResultCards($('results'),report,report.results);
     else $('results').innerHTML=emptyResults(report);
@@ -612,7 +612,7 @@ function moreShips(report) {
   const button=$('results').querySelector('.remaining-ships button'), more=$('more-stock-ships');
   const update=()=>{
     const expanded=expandedStockResults.has(report);
-    const qualification=report.session?.companion ? '' : report.session ? ` that ${remaining===1?'fits':'fit'}` : ' that qualify';
+    const qualification=report.session ? ` that ${remaining===1?'fits':'fit'}` : ' that qualify';
     button.textContent=`${expanded?'Hide':'Show'} ${remaining} more ${remaining===1?'ship':'ships'}${qualification}`;
     button.setAttribute('aria-expanded',String(expanded));
     more.hidden=!expanded;
@@ -748,6 +748,12 @@ document.querySelectorAll('[data-preset]').forEach(button => button.addEventList
 $('export').addEventListener('click', () => download(lastResult, 'citizensolver-results.json'));
 $('results').addEventListener('click', event => {
   if(event.target.closest('[data-find-ship]') && !busy) {switchView('guided'); return;}
+  if(event.target.closest('[data-clear-companion]') && !busy) {
+    answers.companion=null;
+    showAnswers(); storePreferences();
+    submit({preventDefault(){}});
+    return;
+  }
   if(event.target.closest('[data-suggest]') && !busy) {
     const suggestion=lastResult.suggestion;
     if(suggestion.amount!=null) {
@@ -837,7 +843,7 @@ function renderQuestions() {
     block('solo',seg('solo',q.solo[1])+'<label>Crew jobs<select id="crew-jobs"><option value="working">Everyone wants a job</option><option value="passengers">Some can ride along</option></select></label>')+
     block('activities',`<div class="activity-tiles">${tiles}</div>`,' <small>Pick one or two</small>')+
     block('focus',seg('focus',q.focus[1]))+
-    block('companion',seg('companion',q.companion[1]),' <small>Optional · pick one</small>')+
+    block('companion',seg('companion',q.companion[1]),' <small>Pick one if carrying it is required.</small>')+
     '<button type="button" id="start-again">Start again</button>';
   $('crew-jobs').onchange=()=>{answers.jobs=$('crew-jobs').value;storePreferences();markDirty();};
   $('people').oninput=()=>{answers.people=Number($('people').value);storePreferences();};

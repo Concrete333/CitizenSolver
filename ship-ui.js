@@ -342,10 +342,10 @@ const ShipUI = (() => {
     return `<dl class="facts">${facts.map(([key,label,text])=>`<div class="fact fact-${key}"><dt>${icon(key)}${escapeHTML(label)}</dt><dd>${escapeHTML(text)}</dd></div>`).join('')}</dl>`;
   }
   const factsHTML=(ship,market,activities)=>apartHTML(ship,activities)+sevenHTML(Session().seven(ship,market));
-  function fitsAboardHTML(ship, choice, match) {
+  function fitsAboardHTML(ship, choice) {
     const fits=Session().fitsAboard(ship);
-    const status=choice ? `<p class="carry-status">${match ? 'Fit confirmed for what you want to carry.' : 'Fit unconfirmed for what you want to carry.'}</p>` : '';
-    if(!fits.length) return status;
+    if(!fits.length) return '';
+    const status=choice && fits.some(f=>f.categories?.includes(choice)) ? '<p class="carry-status">Fit confirmed for the highlighted craft.</p>' : '';
     const groups=[['vehicle','Ground vehicles'],['ship','Ships and snub craft']].map(([kind,label])=>{
       const items=fits.filter(f=>f.kind===kind).map(f=>`<li${f.categories?.includes(choice)?' class="carry-match"':''}>${escapeHTML([f.what,f.where].filter(Boolean).join(' '))}</li>`);
       return items.length?`<div class="fact"><dt>${label}</dt><dd><ul>${items.join('')}</ul></dd></div>`:'';
@@ -369,7 +369,7 @@ const ShipUI = (() => {
         ${apartHTML(ship,activities)}
         <p class="reason">${reason}</p>
         ${prices?`<p class="price-line">${prices}</p>`:''}
-        ${fitsAboardHTML(ship,report.session?.companion,row.companion_fit)}
+        ${fitsAboardHTML(ship,report.session?.companion)}
         <div class="card-actions"><button type="button" class="btn btn-primary btn-small" data-upgrade="${index}">Choose this ship</button><button type="button" class="btn btn-plain btn-small" data-compare-ship="${index}">Compare</button></div>
       </div>
       <details class="ship-facts"><summary>Ship facts</summary>${sevenHTML(S.seven(ship,m).filter(([key])=>key!=='fits'))}</details></article>`;

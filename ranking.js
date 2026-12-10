@@ -236,7 +236,7 @@ const BuildRanking = (() => {
     const lowest=explainEmpty?null:results.filter(r=>positive(r.market[currency])).sort(priceOrder)[0];
     return {scope:body.scope,goal,results:selected,baseline:null,request:body,ships_considered:considered,ships_eligible:eligible,
       ...(fitted?{fitted_reference:index.fitted_reference}:{}),
-      ...(body.role_first?{remaining:results.filter(row=>!selected.includes(row)),ordered:results}:{}),
+      ...(body.role_first || body.guided?{remaining:results.filter(row=>!selected.includes(row)),ordered:results}:{}),
       ships_qualified:results.length,suggestion,carrier,lowest_price:lowest,skipped,searches,market_downloaded_at:index.market.downloaded_at,data:index.data,
       price_coverage:{excluded_for_missing_budget_price:priceExclusions,returned_with_unknown_budget_price:selected.filter(r=>r.budget_unknown.length).length},globally_optimal:goal==='cargo'?null:false,
       precomputed:{generation:index.generation,created_at:index.created_at,scope:index.scope}};

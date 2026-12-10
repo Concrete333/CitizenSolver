@@ -16,7 +16,7 @@ const SessionPicks = (() => {
     focus: ['One ship for everything, or the best tool for one job?', [['everything','One ship for everything'],['one_job','The best tool for one job']]],
     companion: ['What would you like to carry aboard?', [
       ['small_vehicle','Small ground vehicle / hoverbike'], ['medium_vehicle','Medium ground vehicle'], ['large_vehicle','Large ground vehicle'],
-      ['snub','Small snub craft'], ['small_fighter','Small fighter'], ['larger_ship','Larger fighter / utility ship'],
+      ['snub','Small snub craft'], ['small_fighter','Small fighter'], ['medium_fighter','Medium fighter'], ['larger_ship','Larger fighter / utility ship'],
     ]],
   };
   const WEIGHTS = {general:{cargo:40,shields:20,speed:20,handling:20}, hauling:{cargo:65,shields:15,speed:15,handling:5}};
@@ -93,6 +93,7 @@ const SessionPicks = (() => {
   }
   function passes(row, activity, a) {
     const p = profile(row);
+    if(a.companion && !fitsAboard(row.ship).some(f=>f.categories?.includes(a.companion))) return false;
     if(friends(a) && a.activities.includes('exploration')) {
       const aboard=1+friends(a);
       if((p.travel_seats ?? p.seats ?? row.ship.crew ?? 0)<aboard) return false;
@@ -105,7 +106,6 @@ const SessionPicks = (() => {
   function key(row, a, index) {
     const activity=row.activities[0], p=profile(row);
     return [a.activities.length>1 && a.focus!=='one_job' ? row.activities.length : 0,
-      Number(row.companion_fit),
       activity==='combat' ? row.score : 0,
       friends(a) && a.jobs!=='passengers' && ['mining','salvage'].includes(activity) ? Math.min(jobs(row,activity),friends(a)):0,
       activity==='ground' && friends(a) ? Math.min(friends(a),p.medical?.beds || 0):0,
@@ -141,7 +141,7 @@ const SessionPicks = (() => {
   }
   function otherChoice(pick, rows, a, index, currency) {
     const activity = pick.pick_for || pick.activities[0];
-    const others = rows.filter(row => row.ship.id!==pick.ship.id && row.activities.includes(activity) && (!pick.companion_fit || row.companion_fit));
+    const others = rows.filter(row => row.ship.id!==pick.ship.id && row.activities.includes(activity));
     if(activity==='combat') return null;
     const relevant = g => g==='guns' ? ['combat','general','ground'].includes(activity) : g==='solo' ? a.solo==='yes' : g==='medical' ? activity==='ground' : g==='cargo' ? CARGO_MATTERS.includes(activity) || a.focus==='everything' : true;
     const gains = row => ['solo','jobs','medical','cargo','guns','size','price'].filter(g=>relevant(g) && better(row,pick,g,a,activity,currency));
@@ -167,6 +167,10 @@ const SessionPicks = (() => {
     const lists = {}, reports = [], requests = {};
     for(const activity of chosen) {
       const req=request(base,activity,index);
+      if(a.companion && !a.activities.length) {
+        req.role_first=false;
+        req.goal='catalogue';
+      }
       if(activity==='combat') req.people=a.jobs==='passengers'?1:1+friends(a);
       const report = Ranking.rank(index, req, false);
       reports.push(report); requests[activity] = report.request;
@@ -192,14 +196,12 @@ const SessionPicks = (() => {
       } else ships.set(row.ship.id, {...row, activities:[activity], position, ...(activity==='combat'?{combat_fit:row}:{})});
     });
     const rows = [...ships.values()];
-    for(const row of rows) row.companion_fit = !!a.companion && fitsAboard(row.ship).some(f=>f.categories?.includes(a.companion));
     const keys = new Map(rows.map(row => [row, key(row,a,index)]));
     rows.sort((x,y)=>ahead(keys.get(x),keys.get(y)));
     const picks = [];
     if(chosen.length>1 && a.focus==='one_job') {
       for(const activity of chosen) {
-        const pool=activity==='combat'?[...rows].sort((x,y)=>Number(y.companion_fit)-Number(x.companion_fit)
-          || (y.combat_fit?.score ?? 0)-(x.combat_fit?.score ?? 0)):rows;
+        const pool=activity==='combat'?[...rows].sort((x,y)=>(y.combat_fit?.score ?? 0)-(x.combat_fit?.score ?? 0)):rows;
         const top = pool.find(row => row.activities.includes(activity) && !picks.includes(row));
         if(top) {top.pick_for=activity; top.pick='best'; picks.push(top);}
       }
@@ -207,7 +209,7 @@ const SessionPicks = (() => {
     for(const row of rows) row.other = otherChoice(row, rows, a, index, currency);
     const lead = picks[0];
     const knownSeats=r=>Math.min(1+friends(a),profile(r).seats ?? r.ship.crew ?? 0);
-    const comparable=r=>(!lead.companion_fit || r.companion_fit) && (!friends(a) || lead.activities[0]!=='hauling' || knownSeats(r)>=knownSeats(lead)) && (a.focus==='one_job' || r.activities.length>=lead.activities.length) && (a.jobs==='passengers' || !friends(a) || !['combat','mining','salvage','hauling'].includes(lead.activities[0]) ||
+    const comparable=r=>(!friends(a) || lead.activities[0]!=='hauling' || knownSeats(r)>=knownSeats(lead)) && (a.focus==='one_job' || r.activities.length>=lead.activities.length) && (a.jobs==='passengers' || !friends(a) || !['combat','mining','salvage','hauling'].includes(lead.activities[0]) ||
       Math.min(friends(a),jobs(r,lead.activities[0]))>=Math.min(friends(a),jobs(lead,lead.activities[0])));
     const activity = lead?.pick_for || lead?.activities[0], hauling = activity==='hauling';
     const alternatives = rows.filter(r=>!picks.includes(r) && comparable(r) && (activity!=='combat' || r.combat_fit));
@@ -216,7 +218,7 @@ const SessionPicks = (() => {
     const cheaperRows = leadPrice ? alternatives.filter(r => (hauling ? r.activities.includes('hauling') : r!==other)
       && price(r,currency)!=null && price(r,currency)<=leadPrice*.9)
       .sort((x,y)=>(hauling && y.ship.cargo-x.ship.cargo) || price(x,currency)-price(y,currency)) : [];
-    const tiers = row => [0,3].map(i=>keys.get(row)[i]).join();
+    const tiers = row => [0,2].map(i=>keys.get(row)[i]).join();
     const cheaper = (!hauling && cheaperRows.find(r=>tiers(r)===tiers(lead))) || cheaperRows[0];
     if(cheaper && other===cheaper) other=cheaperRows[1];
     if(other && !picks.includes(other) && picks.length<LIMIT-(hauling && cheaper ? 1 : 0)) {other.pick='other'; picks.push(other);}
@@ -235,7 +237,7 @@ const SessionPicks = (() => {
       }
     }
     // Each row keeps the search it was ranked with, under the first activity it came from.
-    return {...first, request:{...base, role_first:true, guided:true, activity:chosen[0], session:a}, requests, session:a, goal:'session',
+    return {...first, request:{...base, role_first:first.request.role_first, guided:true, activity:chosen[0], session:a}, requests, session:a, goal:'session',
       results:picks, remaining:rows.filter(row => !picks.includes(row)), ships_qualified:rows.length,
       fitted_reference:index.fitted_reference, suggestion, carrier:null,
       skipped:a.activities.includes('combat') ? (reports[chosen.indexOf('combat')]?.skipped || []) : []};
@@ -424,10 +426,6 @@ const SessionPicks = (() => {
   }
   function label(row, report) {
     if(row.pick_for) return 'Best for '+CHOICES.find(([id])=>id===row.pick_for)[1].toLowerCase();
-    if(report?.session?.companion && !row.companion_fit) {
-      if(row.pick==='best') return 'Best activity match';
-      if(!row.pick) return 'Another ship to consider';
-    }
     const lead = report?.results?.[0], currency = report?.request?.max_usd!=null ? 'usd' : 'auec';
     if(row.pick==='other' && !report.results.some(r=>r.pick==='cheaper') && price(row,currency)!=null && price(lead,currency)!=null
       && price(row,currency)<=price(lead,currency)*.9) return 'A cheaper start';

@@ -30,10 +30,24 @@ const BuildLibrary = (() => {
     if (!Array.isArray(entries)) throw new Error('Saved library is unreadable. Export browser storage before resetting it.');
     return entries.map(validate);
   }
-  function save(storage, entry) {
+  function availableName(name, entries) {
+    const names = new Set(entries.map(entry=>entry.name));
+    if (!names.has(name)) return name;
+    let revision = 1, candidate;
+    do {
+      const suffix = revision===1 ? ' · revision' : ` · revision ${revision}`;
+      candidate = name.slice(0,120-suffix.length).trimEnd() + suffix;
+      revision++;
+    } while (names.has(candidate));
+    return candidate;
+  }
+  function save(storage, entry, {distinctName = false} = {}) {
     validate(entry);
     const entries = read(storage), at = entries.findIndex(e => e.id === entry.id);
-    if (at < 0) entries.push(clone(entry)); else entries[at] = clone(entry);
+    if (at < 0) {
+      if (distinctName) entry = {...entry, name:availableName(entry.name, entries)};
+      entries.push(clone(entry));
+    } else entries[at] = clone(entry);
     storage.setItem(key, JSON.stringify(entries));
     return entry;
   }
