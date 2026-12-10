@@ -111,11 +111,11 @@ class SavedComparison(unittest.TestCase):
         self.assertEqual(broken['status'], 'missing_inputs')
         self.assertIn('crew settings', broken['reason'])
         self.assertEqual(valid, result)
-        target.pop('Width')
+        target['Armor'].pop('Health')
         report = compare_loadouts(self.catalogue, body)['named_matchup']
         self.assertIsNone(report['target_guns'])
         self.assertEqual(report['results'][0]['status'], 'missing_inputs')
-        self.assertIn('dimensions', report['results'][0]['reason'])
+        self.assertIn('armor inputs', report['results'][0]['reason'])
 
     def test_named_stock_target_explains_when_the_fitted_gun_runs_dry(self):
         target = self.named_target()
@@ -128,6 +128,41 @@ class SavedComparison(unittest.TestCase):
         self.assertIsNone(close['saved']['target_seconds'])
         self.assertIn('Ammunition runs out for cannon', close['saved']['reason'])
         self.assertEqual(report['results'][0]['timeline'][-1]['ammunition_remaining']['p0'], 0)
+
+    def test_named_weapon_clock_includes_bursts_recovery_and_flight(self):
+        target = self.named_target()
+        target['Armor']['Health'] = 0
+        self.catalogue.items['shield']['Shield']['MaxShieldHealth'] = 0
+        laser = self.catalogue.items['laser']
+        laser['Weapon']['Capacitor'].update(MaxAmmoLoad=2, MaxRegenPerSec=1, Cooldown=3)
+        cannon = self.catalogue.items['cannon']
+        cannon['Weapon']['Heat'] = {'HeatPerShot':50, 'OverheatTemperature':100, 'OverheatFixTime':5}
+        cannon['Weapon']['Modes'][0]['AlphaPhysical'] = 100
+        cannon['Ammunition']['ImpactDamage']['Physical'] = 100
+        model = ShipModel(self.catalogue, self.ship)
+        specs = [self.spec(model.evaluate()), self.spec(model.evaluate({'p0':'cannon'}))]
+        body = {'builds':specs, 'stock_target':target['ClassName'], 'ranges_m':[500, 1000]}
+        # Both guns fire two shots, pause five seconds, then resume at one shot/second.
+        for hp, elapsed in ((100, 1), (200, 2), (300, 8)):
+            target['Health'] = hp
+            results = compare_loadouts(self.catalogue, body)['named_matchup']['results']
+            for row in results:
+                self.assertEqual([r['saved']['target_seconds'] for r in row['ranges']], [elapsed+.5, elapsed+1])
+        target['Health'] = 150
+        partial = compare_loadouts(self.catalogue, {**body, 'scenario':{'hit_fraction':.5}})
+        self.assertEqual(partial['named_matchup']['results'][0]['ranges'][0]['saved']['target_seconds'], 8.5)
+        zero = compare_loadouts(self.catalogue, {**body, 'scenario':{'hit_fraction':0}})
+        self.assertIsNone(zero['named_matchup']['results'][0]['ranges'][0]['saved']['target_seconds'])
+
+        # The ballistic pauses after one round, while the laser can still fire its second.
+        extra = {**self.ship['Loadout'][0], 'PortId':'other', 'HardpointName':'other', 'ClassName':'cannon'}
+        self.ship['Loadout'].append(extra)
+        self.ship['Weaponry']['FixedWeapons']['Weapons'].append({'ClassName':'cannon'})
+        cannon['Weapon']['Heat']['HeatPerShot'] = 100
+        target['Health'] = 250
+        mixed = self.spec(ShipModel(self.catalogue, self.ship).evaluate())
+        result = compare_loadouts(self.catalogue, {**body, 'builds':[mixed]})['named_matchup']['results'][0]
+        self.assertEqual(result['ranges'][0]['saved']['target_seconds'], 2)
 
     def test_reviewed_ownership_requires_a_copy_and_reassigns_old_explicit_stations(self):
         target = self.named_target()

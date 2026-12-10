@@ -1,8 +1,8 @@
 # CitizenSolver work
 
-## Current priorities · 9 December 2026
+## Current priorities · 10 December 2026
 
-The normal Windows launcher runs the accepted release from local `main`. Its updater activated public `4.10.3-LIVE.13165946` and reused build generation `72c53450`. While the app is running, it checks for new public game data and automatically activates compatible LIVE exports. Land accepted app fixes on local `main` and verify them at the normal launcher address. The next model check is comparing a saved F8C against a named Titan using a same-build gameplay observation. [Open CitizenSolver](http://127.0.0.1:8765/)
+The normal Windows launcher runs the accepted release from local `main`. Its updater activated public `4.10.3-LIVE.13165946` and reused build generation `72c53450`. While the app is running, it checks for new public game data and automatically activates compatible LIVE exports. Land accepted app fixes on local `main` and verify them at the normal launcher address. The player-facing calculation concerns fitted equipment, on-target weapon output and named ship defenses. Verify the arithmetic against the patch export and published calculator values. [Open CitizenSolver](http://127.0.0.1:8765/)
 
 CS1's migration at `ded8405` and CS2's Finder and packaging fixes at `8dc77de` share checkpoint `52ec23c`. Both run together on public `4.10.3-LIVE.13165946` in the review worktree. The installed game reports hotfix `13220821`. The [Vantix Point comparison](vantix-point-review-2026-12-09.md) records the original ammunition reproduction and the named-target workflow.
 
@@ -30,7 +30,7 @@ The 4.10.3 target picker contained 252 selectable ships. Of those, 240 could be 
 ### Remaining follow-up
 
 - Group the changed parts in a saved or recommended fit by station. Show the lowest recorded total, the fewest-stop alternative and the dated quotes behind both. For hauling, show the credits left to buy cargo.
-- Check Sabre/Titan and Scorpius crew predictions against same-build gameplay observations. Record the fit, range, starting defenses and observable events. Keep contract duration and firing time separate.
+- Replace the legacy Finder duel-win and bounty-time rankings with equipment comparisons based on available weapon stations, firing cycles, defenses and target armor. Those existing rankings depend on assumed dodging, turns and time between passes.
 - Surface source build and date beside patch-sensitive figures. Preserve the original exact fit when offering a migration. Exercise the Gladius/Revenant incompatibility through the recommended-fit replay path.
 
 ## Implemented initial version
@@ -103,7 +103,8 @@ Constrained coverage and downloads (13 November): three added recipes close all 
 ## Next
 
 1. Extend the [same-build Meteor calibration](../verification/meteor-erkul-12913470.md) to other stock and changed fits using published source evidence and same-build reference calculations. In-game tests are unavailable; do not infer unverified mechanics. The sequence, low-power capacitor, weapon/plant EM and coolant discrepancies are resolved for the two tested Meteor builds. Ship capacitor buffs/pools, flight curves, transient heat and component modifiers still need broader validation.
-2. Extend the implemented **post-selection comparison** (owner, 11 November) to verified weapon-versus-defense response, then verified reference-target damage in both directions. Do not add time-to-kill or detection distances. Never add target conditions to the initial ship-selection workflow. First validate hit/dispersion, armor/penetration, shield recovery, destruction criteria and the receiver/signature model. Keep distortion separate from hull damage. The current reach filter is a capability constraint, not a target simulation.
+   - The 9 December Hornet–Arrow figures used the earlier aiming and dodging model. The video shows separate NPC bounty runs and provides no calibration for weapon mechanics.
+2. **Saved-build weapon calculation** (10 December). Use the fitted gun's alpha per projectile, cadence, ammunition, weapon power, recharge and heat recovery. Carry damage through the selected target's shields, armor and vital hull, including regeneration during pauses. State the impact-share assumption next to elapsed time. Keep range and firing-cycle details available for comparing loadouts. Distinguish projectile reach, damage loss over distance, dispersion and radar lead assignment. Deriving a hit probability requires the spread distribution and projected target geometry. Compare source values on matching builds. Pilot behavior, dogfight simulation and in-game test flights are outside the product scope.
 3. Seek published evidence for transient stealth states and flight/pip/boost curves; leave them unverified where evidence is missing. Current ratings and signature proxies are explicit estimates. Extend shop freshness evidence and eventually owned-inventory substitution; do not require an inventory setup to get the first recommendation. Crafted-quality data remains unknown.
 4. Add natural-language requests translated into visible, editable goals and constraints. Never let generated text supply uncomputed stats.
 5. Refine the existing UI. Public deployment on concrete-foundry.com remains pending owner authorization, confirmed data-serving rights and attribution, and production cache/embedding policy for the static export. Keep the local editing API private. Nothing is deployed yet.

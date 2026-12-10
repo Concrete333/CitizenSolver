@@ -89,6 +89,7 @@ def fitted_defenses(catalogue, ship, build):
         return sum(s['MaxShieldHealth'] * s.get(stat, {}).get('Physical', {}).get('Maximum', 0) for s in shields) / hp if hp else 0
     return {**ship, 'shield': m['shield_hp'], 'refill': m['shield_regen'],
             'refill_wait': min((s.get('DamagedDelay', 0) for s in shields), default=0),
+            'downed_wait': min((s.get('DownedDelay', s.get('DamagedDelay', 0)) for s in shields), default=0),
             'soak': weighted('Absorption'), 'soak_resist': weighted('Resistance')}
 
 

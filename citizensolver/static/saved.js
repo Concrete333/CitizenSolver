@@ -35,11 +35,11 @@ function renderLibrary() {
     const rangeOptions=selected=>(options?.fight_ranges_m || []).map(range=>`<option value="${range}" ${String(range)===selected?'selected':''}>${number(range)} m</option>`).join('');
     const near=$('comparison-range-near')?.value || '500', far=$('comparison-range-far')?.value || '1000';
     $('saved-builds').innerHTML = entries.length ? entries.map(e=>`<article class="saved-row"><label class="check"><input type="checkbox" data-compare-id="${escapeHTML(e.id)}" ${checked.has(e.id)?'checked':''}>${escapeHTML(e.name)}</label><p>${escapeHTML(e.result.ship.name || '')} · ${escapeHTML(gameVersion(e.result))}${savedDataLabel(e.result)}</p><div class="editor-actions">${['open','duplicate','export','share','recalculate','rename','remove'].map(a=>`<button type="button" class="quiet" data-library-action="${a}" ${a==='recalculate' && options?.local_api===false?'disabled title="Needs CitizenSolver open on your computer"':''} data-id="${escapeHTML(e.id)}">${{open:'Open',duplicate:'Duplicate',export:'Download',share:'Share link',recalculate:'Update to new game data',rename:'Rename',remove:'Remove'}[a]}</button>`).join('')}</div><div class="rename-build" hidden><label>Build name<input type="text" maxlength="120" value="${escapeHTML(e.name)}"></label><button type="button" class="quiet" data-library-action="save-name" data-id="${escapeHTML(e.id)}">Save name</button></div></article>`).join('') +
-      `<div ${options?.local_api===false?'hidden':''}><label for="compare-duration">Fight length (seconds)</label><input id="compare-duration" type="number" min="1" max="3600" value="${escapeHTML(duration)}">
-      <label for="compare-hit">Outgoing timeline hit share (0 to 1)</label><input id="compare-hit" type="number" min="0" max="1" step="any" value="${escapeHTML(hit)}">
+      `<div ${options?.local_api===false?'hidden':''}><label for="compare-duration">Calculation time (seconds)</label><input id="compare-duration" type="number" min="1" max="3600" value="${escapeHTML(duration)}">
+      <label for="compare-hit">Assumed share of shots that hit (0 to 1)</label><input id="compare-hit" type="number" min="0" max="1" step="any" value="${escapeHTML(hit)}">
       <label for="comparison-target">Target ship (optional)</label><select id="comparison-target">${comparisonTargets(entries)}</select>
-      <div id="comparison-ranges" hidden><label for="comparison-range-near">First range</label><select id="comparison-range-near">${rangeOptions(near)}</select>
-      <label for="comparison-range-far">Second range</label><select id="comparison-range-far">${rangeOptions(far)}</select></div></div>
+      <details id="comparison-ranges" hidden><summary>Comparison distances</summary><label for="comparison-range-near">First range</label><select id="comparison-range-near">${rangeOptions(near)}</select>
+      <label for="comparison-range-far">Second range</label><select id="comparison-range-far">${rangeOptions(far)}</select></details></div>
       <div class="editor-actions"><button type="button" class="quiet" id="compare-saved">Compare the ticked builds</button></div>` : '<p class="hint">Saved builds show up here.</p>';
     const picker=$('comparison-target');
     if (picker && [...picker.options].some(option=>option.value===target)) {
@@ -63,7 +63,7 @@ function comparisonTable(entries) {
   return `<div class="table-wrap"><table><thead><tr><th></th>${entries.map(e=>`<th scope="col">${escapeHTML(e.name)}<br><small>${escapeHTML(e.result.ship.name || '')}</small></th>`).join('')}</tr></thead><tbody>
     ${ShipUI.comparisonRows(entries.map(e=>e.result))}
     ${entries.some(e=>e.request.combat)?'<tr><th scope="row">Selected fight</th>'+entries.map(e=>'<td>'+escapeHTML(e.request.combat?[e.request.combat.opponent,e.request.combat.people+' aboard',e.request.combat.solo?'useful alone':'',ShipUI.combatSummary(e.result.combat_outcome)].filter(Boolean).join(' · '):'—')+'</td>').join('')+'</tr>':''}
-    <tr><th scope="row">Fight test</th>${entries.map(e=>`<td>${number(e.scenario.duration)} seconds, ${number(e.scenario.hit_fraction*100)}% of shots hit</td>`).join('')}</tr>
+    <tr><th scope="row">Weapon calculation</th>${entries.map(e=>`<td>${number(e.scenario.duration)} seconds, ${number(e.scenario.hit_fraction*100)}% of shots hit</td>`).join('')}</tr>
     <tr><th scope="row">Parts</th>${entries.map(e=>`<td>${(e.result.loadout || []).map(r=>escapeHTML(r.name)).join(', ') || '—'}</td>`).join('')}</tr></tbody></table></div>`;
 }
 function timelineHTML(report, entries) {
@@ -75,7 +75,7 @@ function timelineHTML(report, entries) {
     <div class="table-wrap"><table><thead><tr><th>Damage over ${number(report.scenario.duration)} seconds</th>${entries.map(e=>`<th scope="col">${escapeHTML(e.name)}</th>`).join('')}</tr></thead><tbody>
     ${types.map(([t,label])=>`<tr><th scope="row">${label}</th>${final.map(f=>`<td>${number(f.potential_damage[t])}</td>`).join('')}</tr>`).join('')}
     <tr><th scope="row">Shots left</th>${final.map((f,i)=>`<td>${ammo[i].map(({port,label})=>`${escapeHTML(label)} · ${number(f.ammunition_remaining[port])}`).join('<br>') || 'No guns that run out'}</td>`).join('')}</tr></tbody></table></div>
-    <details><summary>Second by second</summary>${report.results.map((r,i)=>`<h3>${escapeHTML(entries[i].name)}</h3>
+    <details><summary>Damage over time</summary>${report.results.map((r,i)=>`<h3>${escapeHTML(entries[i].name)}</h3>
       <div class="table-wrap"><table><thead><tr><th>Seconds</th>${types.map(([,label])=>`<th scope="col">${label}</th>`).join('')}${ammo[i].map(({label})=>`<th scope="col">Shots left<br>${escapeHTML(label)}</th>`).join('')}</tr></thead><tbody>
       ${r.timeline.map(t=>`<tr><td>${number(t.seconds,1)}</td>${types.map(([key])=>`<td>${number(t.potential_damage[key])}</td>`).join('')}${ammo[i].map(({port})=>`<td>${number(t.ammunition_remaining[port])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}</details>`;
 }
@@ -90,25 +90,34 @@ function activeGuns(guns) {
 }
 function namedMatchupHTML(matchup, entries, targetLabel) {
   const seconds=time=>time==null ? `No finish within ${number(matchup.time_limit_seconds,1)} seconds` : `${number(time,1)} s`;
-  const outcome=row=>`<b>To defeat target</b> ${seconds(row.target_seconds)}<br><b>For target to defeat this fit</b> ${seconds(row.attacker_seconds)}${row.reason ? `<br><small>${escapeHTML(row.reason)}</small>` : ''}`;
+  const outcome=row=>`<b>Time to target hull threshold</b> ${seconds(row.target_seconds)}<br><b>Time to this fit’s hull threshold from target guns</b> ${seconds(row.attacker_seconds)}${row.reason ? `<br><small>${escapeHTML(row.reason)}</small>` : ''}`;
   const builds=matchup.results.map((r,i)=>{
     const entry=entries[i], stock=escapeHTML(entry.result.ship.name);
     const crew=r.people==null ? '' : ` · ${number(r.people)} aboard`;
     const heading=`<h5>${escapeHTML(entry.name)}${crew}</h5>`;
-    if (r.status==='missing_inputs') return `${heading}<p>Fight times unavailable. ${escapeHTML(r.reason)}</p>`;
+    if (r.status==='missing_inputs') return `${heading}<p>Weapon timing unavailable. ${escapeHTML(r.reason)}</p>`;
     const rows=r.ranges.map(row=>{
-      const cells=row.status==='missing_inputs' ? `<td colspan="3">Fight times unavailable. ${escapeHTML(row.reason)}</td>`
+      const cells=row.status==='missing_inputs' ? `<td colspan="3">Weapon timing unavailable. ${escapeHTML(row.reason)}</td>`
         : `<td>${outcome(row.saved)}</td><td>${outcome(row.stock)}</td><td>${escapeHTML(row.difference)}</td>`;
       return `<tr><th scope="row">${number(row.range_m)} m</th>${cells}</tr>`;
     });
+    const cycles=[...new Map(r.saved_guns.map(g=>[g.id,g])).values()].map(g=>{
+      const firing=g.fire_seconds==null?'Fires until ammunition runs out':
+        `${number(g.fire_seconds,1)} s firing, ${number(g.recovery_seconds,1)} s recovery`;
+      const spread=g.spread?.Minimum!=null && g.spread?.Maximum!=null
+        ? `, spread ${number(g.spread.Minimum,3)}${g.spread.Minimum===g.spread.Maximum?'':`–${number(g.spread.Maximum,3)}`}` : '';
+      return `<li><strong>${escapeHTML(g.name)}</strong> · ${firing}${g.ammunition==null?'':`, ${number(g.ammunition)} rounds`}, ${number(g.projectile_speed_m_s)} m/s${spread}</li>`;
+    }).join('');
     return `${heading}<p><strong>Active guns on saved build</strong> ${activeGuns(r.saved_guns)}<br><strong>Active guns on stock ${stock}</strong> ${activeGuns(r.stock_guns)}</p>
       <div class="table-wrap"><table><thead><tr><th scope="col">Range</th><th scope="col">Saved build</th><th scope="col">Stock ${stock}</th><th scope="col">Difference</th></tr></thead>
-        <tbody>${rows.join('')}</tbody></table></div>`;
+        <tbody>${rows.join('')}</tbody></table></div>
+      <details><summary>Fitted weapon cycles and targeting data</summary><ul>${cycles}</ul>
+      ${r.saved_assist_m==null?'':`<p>Radar aim-assist assignment range: ${number(r.saved_assist_m)} m.</p>`}</details>`;
   });
   const targetGuns=matchup.target_guns==null ? 'Active guns unavailable' : `<strong>Active guns</strong> ${activeGuns(matchup.target_guns)}`;
   return `<section aria-labelledby="named-stock-heading"><h4 id="named-stock-heading">Against stock ${escapeHTML(targetLabel)}</h4>
     <p>${number(matchup.target_people)} aboard the target. ${targetGuns}</p>
-    <p>Time limit ${number(matchup.time_limit_seconds,1)} seconds. ${escapeHTML(matchup.firing)} The outgoing timeline uses the hit share you entered.</p>${builds.join('')}</section>`;
+    <p>Time limit ${number(matchup.time_limit_seconds,1)} seconds. ${escapeHTML(matchup.firing)}</p>${builds.join('')}</section>`;
 }
 $('saved-builds').addEventListener('change',event=>{
   if (event.target.id==='comparison-target') updateComparisonRanges();
@@ -130,21 +139,21 @@ $('saved-builds').addEventListener('click', async event => {
       const target=entries.find(e=>`saved:${e.id}`===option.value);
       const tested=target ? [...selected,target] : selected;
       const problems=tested.map(e=>buildCompatibility(e.result));
-      if (problems.includes('older_data')) panel.insertAdjacentHTML('beforeend','<p>Update older builds to the new game data before a fight test.</p>');
-      if (problems.includes('gun_ownership')) panel.insertAdjacentHTML('beforeend','<p>Gun controls changed for one of these builds. Use Update to new game data to create an updated copy before a fight test.</p>');
+      if (problems.includes('older_data')) panel.insertAdjacentHTML('beforeend','<p>Update older builds to the new game data before comparing weapons.</p>');
+      if (problems.includes('gun_ownership')) panel.insertAdjacentHTML('beforeend','<p>Gun controls changed for one of these builds. Use Update to new game data to create an updated copy before comparing weapons.</p>');
       if (problems.some(Boolean)) return;
-      if(options.local_api===false) {panel.insertAdjacentHTML('beforeend','<p>To run a fight test, open CitizenSolver on your computer.</p>'); return;}
+      if(options.local_api===false) {panel.insertAdjacentHTML('beforeend','<p>To calculate weapon damage, open CitizenSolver on your computer.</p>'); return;}
       const stock_target=option.value.startsWith('stock:') ? option.value.slice('stock:'.length) : undefined;
       const ranges_m=stock_target ? ['comparison-range-near','comparison-range-far'].map(id=>Number($(id).value)) : undefined;
       if (ranges_m && (ranges_m.includes(0) || ranges_m[0]===ranges_m[1])) throw Error('Choose two different ranges for the stock matchup.');
       const duration=$('compare-duration').valueAsNumber, hit_fraction=$('compare-hit').valueAsNumber;
       if(!Number.isFinite(duration) || duration<1 || duration>3600 || !Number.isFinite(hit_fraction) || hit_fraction<0 || hit_fraction>1)
-        throw Error('Enter a fight length of 1 to 3,600 seconds and a share of hits from 0 to 1.');
+        throw Error('Enter a calculation time of 1 to 3,600 seconds and a share of hits from 0 to 1.');
       setBusy(true);
       const report=await api('/api/compare', {builds:selected.map(BuildLibrary.spec), scenario:{duration,hit_fraction},
         target:target ? BuildLibrary.spec(target) : null, ...(stock_target ? {stock_target,ranges_m} : {})});
       const named=report.named_matchup ? namedMatchupHTML(report.named_matchup, selected, option.textContent)+'<h4>Outgoing damage</h4>' : '';
-      panel.insertAdjacentHTML('beforeend','<h3>Fight test</h3>'+named+timelineHTML(report, selected));
+      panel.insertAdjacentHTML('beforeend','<h3>Weapon calculation</h3>'+named+timelineHTML(report, selected));
       return;
     }
     if (!button) return;

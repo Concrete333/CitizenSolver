@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as folder:
     ship['FlightCharacteristics']['Acceleration']['Raw']['Maneuver']=60
     ship['Armor'].update(Health=150, Deflection={'Physical':1, 'Energy':1})
     variant='TEST_Ship_Variant'
-    catalogue.ships[variant]={**ship, 'ClassName':variant, 'Width':None}
+    catalogue.ships[variant]={**ship, 'ClassName':variant, 'Armor':{**ship['Armor'], 'Health':None}}
     catalogue.reviewed_ships[variant]={'status':'variant', 'variant_of':ship['ClassName'], 'stats_differ':False,
         'evidence':'synthetic fixture'}
     catalogue.items['flight']['Ifcs'].update(ScmSpeed=200,MaxSpeed=1000)

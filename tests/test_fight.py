@@ -3,7 +3,7 @@ import math
 import unittest
 from unittest.mock import patch
 
-from citizensolver.fight import Measure, about, article, between, duel, kill_time, lands, many, short
+from citizensolver.fight import Measure, about, article, between, damage_time, duel, kill_time, lands, many, short
 
 
 def ship(**changes):
@@ -25,6 +25,16 @@ def mounted(w, arc=0.0, swing=0.0, turret=False):
 
 
 class Rules(unittest.TestCase):
+    def test_shield_recharges_after_its_downed_delay_during_a_weapon_pause(self):
+        target = ship(shield=100, vital=50, refill=100, downed_wait=4, refill_wait=1)
+        # After one second of fire the shield is down. A five-second pause
+        # restores it, so the next half-second of fire only damages the shield.
+        shots = [(100, 1, 1, 'e')]
+        windows = [(1.01, shots), (6.01, []), (6.51, shots)]
+        self.assertTrue(math.isinf(damage_time(target, windows)))
+        target['downed_wait'] = 6
+        self.assertAlmostEqual(damage_time(target, windows), 6.50)
+
     def test_a_shot_under_the_armor_threshold_does_nothing(self):
         target = ship(armor=1000.0, stop={'p': 50.0, 'e': 50.0})
         self.assertTrue(math.isinf(kill_time([mounted(weapon(p=40))], target, [1.0])))

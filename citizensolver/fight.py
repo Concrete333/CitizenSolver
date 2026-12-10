@@ -228,6 +228,10 @@ def lands(a, gun, t, R, dodge, ai=False):
 
 
 # ---------------------------------------------------------------- can it hurt it, and how long does that take?
+def projectile_groups(w, hits):
+    return [(hits, w[k], w['pellets'], k) for k in ('p', 'e') if hits > 0 and w[k] > 0]
+
+
 def kill_time(guns, t, shares, *, fired_for=0.0):
     """Return time to destroy t, spending ammunition across earlier firing windows too."""
     groups, expiring = [], {}
@@ -243,14 +247,22 @@ def kill_time(guns, t, shares, *, fired_for=0.0):
             remaining = w['ammo'] / rounds_per_second - fired_for
             if remaining <= 0:
                 continue
-        if w['p'] > 0:
-            groups.append((hits, w['p'], w['pellets'], 'p'))
-        if w['e'] > 0:
-            groups.append((hits, w['e'], w['pellets'], 'e'))
+        groups.extend(projectile_groups(w, hits))
         if w['ammo'] is not None:
             expiring.setdefault(remaining, []).extend(groups[start:])
-    if not groups:
-        return math.inf
+    def windows():
+        for until, spent in [*sorted(expiring.items()), (math.inf, ())]:
+            if not groups:
+                break
+            yield until, groups
+            for group in spent:
+                groups.remove(group)
+
+    return damage_time(t, windows())
+
+
+def damage_time(t, windows):
+    """Carry shield, armor and vital HP across successive windows of incoming fire."""
     shield, soak, resist = t['shield'], t['soak'], t['soak_resist']
 
     def rates(u, armored):
@@ -296,9 +308,21 @@ def kill_time(guns, t, shares, *, fired_for=0.0):
     steps = P['steps']
     band = 0 if shield > 0 else steps
     layer = shield / steps
-    for until, spent in [*sorted(expiring.items()), (math.inf, ())]:
+    last_hit = 0.0
+    for until, groups in windows:
         if not groups:
-            break
+            if shield and t['refill'] > 0:
+                down = band == steps
+                delay = t.get('downed_wait', t['refill_wait']) if down else t['refill_wait']
+                refill_time = max(0, until - max(clock, last_hit + delay))
+                remaining = 0 if down else (steps - band - 1) * shield / steps + layer
+                remaining = min(shield, remaining + t['refill'] * refill_time)
+                layers = min(steps, math.ceil(remaining / (shield / steps)))
+                band = steps - layers
+                layer = remaining - (layers - 1) * shield / steps if layers else 0
+            clock = until
+            continue
+        last_hit = until
         refill = t['refill'] * math.exp(-sum(g[0] for g in groups) * t['refill_wait']) if shield > 0 else 0.0
         lasers = sum(h * a for h, a, n, k in groups if k == 'e')
         bullets = sum(h * a for h, a, n, k in groups if k == 'p')
@@ -321,8 +345,6 @@ def kill_time(guns, t, shares, *, fired_for=0.0):
                 clock = until
                 break
             clock += span
-        for group in spent:
-            groups.remove(group)
     return math.inf
 
 

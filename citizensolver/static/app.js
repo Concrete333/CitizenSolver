@@ -924,7 +924,7 @@ function renderShipComparison() {
     ${row('Pledge price ($)',compareShips.map(({market})=>market.usd?number(market.usd):null))}
     ${row('Parts to buy (aUEC)',compareShips.map(({build})=>build.shopping?.total!=null?number(build.shopping.total):null))}
     ${row('Selected fight',compareShips.map(({build,scenario})=>{const f=build.combat_outcome || scenario.combat;return f?escapeHTML([f.opponent,number(f.people)+' aboard',ShipUI.combatSummary(f)].filter(Boolean).join(' · ')):null;}))}
-    ${row('Fight test',compareShips.map(({scenario})=>scenario.duration!=null?`${number(scenario.duration)} seconds, ${number(scenario.hit_fraction*100)}% of shots hit`:null))}</tbody></table></div>
+    ${row('Weapon calculation',compareShips.map(({scenario})=>scenario.duration!=null?`${number(scenario.duration)} seconds, ${number(scenario.hit_fraction*100)}% of shots hit`:null))}</tbody></table></div>
     <button type="button" class="quiet" id="clear-ship-comparison">Clear comparison</button>`;
   $('clear-ship-comparison').onclick=()=>{compareShips.length=0;renderShipComparison();};
 }

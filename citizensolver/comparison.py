@@ -110,7 +110,7 @@ def compare_loadouts(catalogue, body, *, equipment=None):
     named = {}
     if stock_target is not None:
         from .named_fight import compare
-        named['named_matchup'] = compare(catalogue, equipment or {}, stock_target, body.get('ranges_m'), specs, builds, duration)
+        named['named_matchup'] = compare(catalogue, equipment or {}, stock_target, body.get('ranges_m'), specs, builds, duration, hit)
     return {'scenario': {'duration': duration, 'hit_fraction': hit, 'mode': 'SCM', 'crew': 'guns on the selected stations' if any(s.get('fight_ports') is not None for s in specs) else 'pilot guns only'},
             'results': results, 'target_defense': defense, 'destruction_seconds': None, 'disabled_seconds': None,
             'scope': 'Damage potential under identical assumed firing conditions; not damage delivered through defenses.',

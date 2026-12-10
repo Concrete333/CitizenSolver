@@ -26,8 +26,6 @@ def _measure(catalogue, equipment, key, build=None):
     if key not in measure.S:
         raise ModelError('No reviewed fight configuration for this exact ship.')
     ship = measure.S[key]
-    if min(ship['box']) <= 0 or ship['thrust'] <= 0:
-        raise ModelError('Ship dimensions or maneuvering thrust are missing.')
     if max(ship['vital'], ship['hull']) <= 0 or (source.get('Armor') or {}).get('Health') is None:
         raise ModelError('Hull or armor inputs are missing.')
     return measure
@@ -37,10 +35,6 @@ def _duelist(catalogue, measure, build, gunners):
     if not build['feasible']:
         raise ModelError('The stock power setup cannot run. ' + '. '.join(build['violations']))
     ship = fitted_defenses(catalogue, measure.S[build['ship']['id']], build)
-    metrics = build['metrics']
-    if not metrics.get('scm_speed') or not metrics.get('pitch') or not metrics.get('yaw'):
-        raise ModelError('Combat speed or turn rates are missing.')
-    ship.update(scm=metrics['scm_speed'], turn=(metrics['pitch'] + metrics['yaw']) / 2)
     active = {w['port']: w for w in build['weapons']}
     ship['guns'] = [g for g in ship['guns'] if g['port'] in active]
     guns = measure.fit(ship, friends=gunners)
@@ -49,8 +43,15 @@ def _duelist(catalogue, measure, build, gunners):
     for g in guns:
         if not g['w']['speed'] or not g['w']['reach']:
             raise ModelError(f"Projectile speed or reach is missing for {g['w']['name']}.")
-        w = active[g['port']]
-        g['duty'] = w['sustained_dps'] / w['burst_dps'] if w['burst_dps'] else 0.0
+        g['cycle'] = active[g['port']]
+        item = catalogue.items[g['id']]
+        g['spread'] = item['Weapon']['Modes'][0].get('Spread') or {}
+        ammo = item.get('Ammunition') or {}
+        if ammo.get('ExplosionRadius') or ammo.get('FullDamageRange') is not None:
+            raise ModelError(f"Area or distance-dependent damage is unverified for {g['w']['name']}.")
+        damage = g['cycle']['damage_by_type']
+        if damage['Thermal'] or damage['Distortion'] or (damage['Energy'] and damage['Physical']):
+            raise ModelError(f"The defense response to this damage mix is unverified for {g['w']['name']}.")
     return ship, guns
 
 
@@ -62,27 +63,74 @@ def _stock(catalogue, equipment, key, gunners, profile='damage', full_flight=Fal
 
 
 def _guns(guns):
-    return [{'id': g['id'], 'name': g['w']['name'], 'port': g['port']} for g in guns]
+    return [{'id': g['id'], 'name': g['w']['name'], 'port': g['port'],
+             'fire_seconds': g['cycle']['fire_seconds'], 'recovery_seconds': g['cycle']['recovery_seconds'],
+             'ammunition': g['cycle']['ammunition_shots'], 'spread': g['spread'],
+             'projectile_speed_m_s': g['w']['speed']} for g in guns]
 
 
-def _attack(attacker, target, distance, limit, row):
-    ship, guns = attacker
-    shares = [fight.lands(ship, g, target, distance, fight.P['dodge']) for g in guns]
-    output = {'target_seconds': row[1] if row[1] <= limit else None,
-              'attacker_seconds': row[2] if row[2] <= limit else None}
+def _impacts(guns, distance, hit, limit, *, unlimited=False):
+    """Accumulate independent firing windows at the target, including projectile travel."""
+    events, exhausted, damage = {}, {}, 0.0
+    for gun in guns:
+        w, cycle = gun['w'], gun['cycle']
+        if distance > w['reach'] or not hit or cycle['shots_per_cycle'] == 0:
+            continue
+        start = distance / w['speed']
+        remaining = math.inf if unlimited or w['ammo'] is None else w['ammo']
+        shots = cycle['shots_per_cycle']
+        while remaining > 0 and start < limit:
+            count = min(remaining, shots if shots is not None else math.inf)
+            full = shots is not None and count == shots
+            firing = cycle['fire_seconds'] if full else count / w['rate']
+            end = min(start + firing, limit)
+            fired = count if start + firing <= limit else min(count, (end - start) * w['rate'])
+            hits = fired * hit / (end - start)
+            groups = fight.projectile_groups(w, hits)
+            events.setdefault(start, []).append((True, groups))
+            events.setdefault(end, []).append((False, groups))
+            damage += fired * hit * (w['p'] + w['e'])
+            remaining -= fired
+            if remaining == 0:
+                exhausted[gun['port']] = end
+            start = end + cycle['recovery_seconds']
+
+    def windows():
+        active, previous = [], 0.0
+        for time, changes in sorted(events.items()):
+            if time > previous:
+                yield time, active
+            for starts, groups in changes:
+                if starts:
+                    active.extend(groups)
+                else:
+                    for group in groups:
+                        active.remove(group)
+            previous = time
+
+    return windows(), damage / limit, exhausted
+
+
+def _attack(attacker, target, distance, limit, hit):
+    _, guns = attacker
+    windows, pressure, exhausted = _impacts(guns, distance, hit, limit)
+    dealt = fight.damage_time(target[0], windows)
+    incoming, _, _ = _impacts(target[1], distance, hit, limit)
+    received = fight.damage_time(attacker[0], incoming)
+    output = {'target_seconds': dealt if dealt <= limit else None,
+              'attacker_seconds': received if received <= limit else None}
     if not guns:
         output['reason'] = 'No guns are active for this crew.'
-    elif not any(shares):
-        output['reason'] = ('The active guns are out of range.' if all(distance > g['w']['reach'] for g in guns)
-                            else 'The aiming and dodging model gives these guns no hits at this range.')
-    elif output['target_seconds'] is None and any(g['w']['ammo'] is not None for g in guns):
-        extended = [{**g, 'w': {**g['w'], 'ammo': None}} for g in guns]
-        if (finish := fight.kill_time(extended, target, shares)) <= limit:
-            dry = sorted({g['w']['name'] for g, share in zip(guns, shares)
-                          if share > 0 and g['w']['ammo'] is not None and g['w']['rate'] * g['duty'] * finish > g['w']['ammo']})
+    elif all(distance > g['w']['reach'] for g in guns):
+        output['reason'] = 'The active guns are out of range.'
+    elif hit == 0:
+        output['reason'] = 'The selected hit share is zero.'
+    elif output['target_seconds'] is None and exhausted:
+        extended, _, _ = _impacts(guns, distance, hit, limit, unlimited=True)
+        if (finish := fight.damage_time(target[0], extended)) <= limit:
+            dry = sorted({g['w']['name'] for g in guns if exhausted.get(g['port'], math.inf) < finish})
             if dry:
                 output['reason'] = f"Ammunition runs out for {', '.join(dry)}. With unlimited rounds, this fit would finish within the time limit."
-    pressure = sum(share * g['duty'] * g['w']['rate'] * (g['w']['p'] + g['w']['e']) for g, share in zip(guns, shares))
     return output, pressure
 
 
@@ -101,7 +149,7 @@ def _difference(saved, stock, saved_pressure, stock_pressure, saved_ship, stock_
     return 'The estimated times differ with the fitted weapons, power or defenses shown for these builds.'
 
 
-def _match(catalogue, equipment, spec, build, target, ranges, limit):
+def _match(catalogue, equipment, spec, build, target, ranges, limit, hit):
     conditions = spec.get('combat')
     if conditions is not None and not isinstance(conditions, dict):
         raise ModelError('The saved crew settings could not be read.')
@@ -116,24 +164,19 @@ def _match(catalogue, equipment, spec, build, target, ranges, limit):
                     if part['type'] == 'FlightController' and part['port'] in power['bounds']]
     full_flight = bool(flight_ports) and all(power['allocation'][p] == power['bounds'][p][1] for p in flight_ports)
     stock, stock_build = _stock(catalogue, equipment, key, gunners, build['scenario']['power_profile'], full_flight)
-    saved_rows = {row[0]: row for row in fight.duel(*saved, *target, detail=True)[-1]}
-    stock_rows = {row[0]: row for row in fight.duel(*stock, *target, detail=True)[-1]}
     rows = []
     for distance in ranges:
-        if distance not in saved_rows or distance not in stock_rows:
-            rows.append({'range_m': distance, 'status': 'missing_inputs',
-                         'reason': 'This separation is too close for the hull sizes in the duel model.'})
-            continue
-        a, a_pressure = _attack(saved, target[0], distance, limit, saved_rows[distance])
-        b, b_pressure = _attack(stock, target[0], distance, limit, stock_rows[distance])
+        a, a_pressure = _attack(saved, target, distance, limit, hit)
+        b, b_pressure = _attack(stock, target, distance, limit, hit)
         rows.append({'range_m': distance, 'saved': a, 'stock': b,
                      'difference': _difference(a, b, a_pressure, b_pressure, saved[0], stock[0])})
     return {'people': people, 'status': 'modeled', 'saved_guns': _guns(saved[1]), 'stock_guns': _guns(stock[1]),
+            'saved_assist_m': saved[0]['assist'] or None,
             'saved_power': power['allocation'], 'stock_power': stock_build['power']['allocation'],
             'saved_mounts': build['mounts'], 'stock_mounts': stock_build['mounts'], 'ranges': rows}
 
 
-def compare(catalogue, equipment, target_key, ranges, specs, builds, duration):
+def compare(catalogue, equipment, target_key, ranges, specs, builds, duration, hit):
     if not isinstance(target_key, str) or target_key not in catalogue.ships or not catalogue.ships[target_key].get('IsSpaceship'):
         raise ValueError('Choose an exact stock ship from the active catalogue.')
     if ranges is None:
@@ -144,8 +187,9 @@ def compare(catalogue, equipment, target_key, ranges, specs, builds, duration):
     report = {'target': {'id': target_key, 'name': catalogue.ships[target_key]['Name']}, 'target_people': 1,
               'target_guns': None, 'time_limit_seconds': limit,
               'firing': 'Guns only in combat flight mode. The model assigns up to two gunners on the saved ship and its stock baseline. '
-                        'The duel model estimates aiming and dodging at each fixed range. '
-                        'Each direction starts with full defenses. Stock uses factory equipment and mounts with the saved power profile.'}
+                        f'At each range, {hit * 100:.6g}% of in-range shots are assumed to land. Each gun starts ready and pauses for recharge or cooling. '
+                        'Travel time and finite ammunition are included. Each direction starts with full defenses. '
+                        'Times use catalogue impact damage within projectile reach and the target’s estimated hull threshold.'}
     try:
         target, _ = _stock(catalogue, equipment, target_key, 0)
         report['target_guns'] = _guns(target[1])
@@ -157,7 +201,7 @@ def compare(catalogue, equipment, target_key, ranges, specs, builds, duration):
         try:
             if target_error:
                 raise ModelError('Stock target inputs unavailable. ' + target_error)
-            results.append(_match(catalogue, equipment, spec, build, target, ranges, limit))
+            results.append(_match(catalogue, equipment, spec, build, target, ranges, limit, hit))
         except (ModelError, ValueError) as error:
             results.append({'status': 'missing_inputs', 'reason': str(error)})
     return {**report, 'results': results}
