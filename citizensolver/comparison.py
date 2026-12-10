@@ -1,6 +1,6 @@
 """Replay exact fits, project outgoing damage, and compare named matchups."""
 import math
-from .engine import MODEL_VERSION, ModelError, ShipModel, _finite_damage
+from .engine import MODEL_VERSION, STEALTH_MODE, ModelError, ShipModel, _finite_damage, weapon_stats
 from .gun_ownership import ship_key
 
 
@@ -68,6 +68,21 @@ def change_mounts(catalogue, spec, mounts):
     return {'result': result, 'port_map': port_map}
 
 
+def offline_ammunition(catalogue, build):
+    if build['scenario']['power_profile'] != STEALTH_MODE or build['power']['allocation'].get('weapons') != 0:
+        return {}
+    ammo = {}
+    for row in build['loadout']:
+        if row['type'] == 'WeaponGun':
+            try:
+                rounds = weapon_stats(catalogue.items[row['id']])['ammunition_shots']
+            except ModelError:
+                continue
+            if rounds is not None:
+                ammo[row['port']] = rounds
+    return ammo
+
+
 def compare_loadouts(catalogue, body, *, equipment=None):
     specs, scenario = body.get('builds'), body.get('scenario', {})
     if not isinstance(specs, list) or not 1 <= len(specs) <= 4:
@@ -81,11 +96,12 @@ def compare_loadouts(catalogue, body, *, equipment=None):
     for spec in specs:
         result = replay(catalogue, spec, duration=duration)
         builds.append(result)
+        unused_ammo = offline_ammunition(catalogue, result)
         timeline = []
         for n in range(31):
             time = duration * n / 30
             typed = dict.fromkeys(('Physical', 'Energy', 'Thermal', 'Distortion'), 0.0)
-            ammo = {}
+            ammo = dict(unused_ammo)
             for weapon in result['weapons']:
                 shots = _finite_damage(1, weapon['rounds_per_minute'] / 60,
                     weapon['shots_per_cycle'] if weapon['shots_per_cycle'] is not None else math.inf,

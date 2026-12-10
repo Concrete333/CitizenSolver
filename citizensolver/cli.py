@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from .catalogue import Catalogue, DEFAULT_DATA, DEFAULT_REVISION, display_name, sync, write_json
-from .engine import ShipModel, MODEL_VERSION
+from .engine import MODEL_VERSION, POWER_PROFILES, ShipModel
 from .comparison import replay
 from .gun_ownership import mark_build
 from .optimizer import GOALS, Search, compare, optimize
@@ -54,7 +54,7 @@ def parser():
     evaluate = sub.add_parser("evaluate", help="Evaluate stock equipment or a saved build")
     evaluate.add_argument("ship")
     evaluate.add_argument("--build", type=Path)
-    evaluate.add_argument("--profile", choices=("damage", "balanced", "stealth"), default="damage")
+    evaluate.add_argument("--profile", choices=POWER_PROFILES, default="damage")
     evaluate.add_argument("--duration", type=float, default=120)
     solving = sub.add_parser("optimize", help="Search one ship's component combinations")
     solving.add_argument("ship")

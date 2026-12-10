@@ -48,7 +48,7 @@ Stock missiles, torpedoes and bombs have separate per-type counts, one-round sal
 
 ## Power and cooling
 
-Each powered subsystem has integer pip bounds from the resource network. Each gun shares a weapon-group allocation limited by the ship's exported weapon pool. We retain at least one weapon pip and each essential subsystem's minimum; the optimizer cannot win stealth by turning the whole ship off.
+Each powered subsystem has integer pip bounds from the resource network. Each gun shares a weapon-group allocation limited by the ship's exported weapon pool. The optimized profiles keep at least one weapon pip and each essential subsystem's minimum.
 
 For multiple plants the current model follows the community extractor's formula:
 
@@ -64,13 +64,21 @@ Three deterministic allocation policies are searched:
 
 These policies do not enumerate every legal pip allocation. The evaluate API also accepts an exact allocation, checked against the bounds and total power/cooling constraints.
 
+The owner-only `stealth_mode` profile supports a separate offline setting of zero pips. `power.bounds` gives the online range. Exact allocations supply every key and use either zero or an integer in that range. Automatic mode keeps the engine and fitted radar at minimum, powers one eligible shield generator at minimum, and puts weapons and life support offline. It finds the fewest cooler pips that keep modeled demand strictly below capacity, or reports the cooling or power limit. It preserves the installed parts, mounts and selected gun stations.
+
+Offline guns stay in the fit and leave the active firing list. Comparisons retain their recorded finite ammunition without spending rounds. Offline scanners contribute neither an operating radar nor targeting assist. Exact replay preserves all zeroes through the recorded profile. Upgrade searches require ordinary power before using a Stealth mode fit as their starting point.
+
 ## Signatures
 
-Power-plant EM scales with consumed power relative to total available power. Consumption excludes unused capacity in the last integer weapon pip. Consumer EM scales with allocation and exported power-range modifiers. All gun EM, including ballistics, scales with `allocated_weapon_pips / ceil(total_rated_gun_power)`, capped at one. This signature fraction uses whole pips, while capacitor capacity/recharge uses fractional rated demand. Armor EM multipliers are applied. Estimated IR is summed nominal component IR times cooling utilization, then the armor IR multiplier. Cross-section is exported per axis and shown separately.
+Power-plant EM scales with consumed power relative to total available power. Consumption excludes unused capacity in the last integer weapon pip. Consumer EM scales with allocation and exported power-range modifiers. All gun EM, including ballistics, scales with `allocated_weapon_pips / ceil(total_rated_gun_power)`, capped at one. This signature fraction uses whole pips, while capacitor capacity/recharge uses fractional rated demand. Armor EM multipliers are applied. Cross-section is exported per axis and shown separately.
+
+In all profiles, an online cooler contributes nominal IR scaled by its powered fraction and power-range modifier. Other online components retain their exported nominal IR. Offline components contribute zero. The summed IR is scaled by cooling utilization and the armor IR multiplier. The public IceBox record gives 32 coolant and 3,330 nominal IR. One of two pips uses the 0.85 modifier, yielding 13.6 coolant and 1,415.25 IR before utilization and armor. The Prowler fit on public 13165946 reproduces the displayed IR in the 13220821 Erkul capture. The Bracer's 34 coolant at two of three pips and the 0.85 modifier give 19.27 coolant on the Titan. [IceBox record](https://api.star-citizen.wiki/items/icebox) · [Bracer record, 13165946](https://api.star-citizen.wiki/items/bracer?version=4.10.3-LIVE.13165946)
+
+This cooler correction advances the model to `scm-estimate-11`. Older saved results keep their recorded figures. An exact replay of those results needs the original model; the current model can explicitly recalculate a copy. Preparing a bank for the current model refreshes the affected signatures and rankings.
 
 These are **steady-state estimates**. Ambient temperature, transient heat, weapon firing, thrust, boost, receiver sensitivity and aspect-dependent detection are not simulated. No detection-distance claim is made. Effective cross-section is each exported X/Y/Z value multiplied once by the hull's CrossSection signal multiplier. The exporter leaves these raw axis values unmodified. For each axis the ranking uses `max(EM, IR, effective_CS_axis)`, then averages the three values. This is an explicit product proxy for comparing silhouettes and emissions, not a validated radar equation or an average over viewing angles. Missing any axis or IR excludes builds from stealth-weighted ranking. The UI avoids assigning front/side/top names to unvalidated axes.
 
-The selected build shows its own radar's IR/EM/CS sensitivity separately. A stronger receiver does not make the ship stealthier. Aim-assist assignment ranges are targeting-assist values, never detection ranges. Detection comparisons require an opposing radar, aspect, environment and signal-state model; those belong to a later post-selection matchup tool. See [research and sources](data-sources.md#stealth-and-flight-research).
+The selected build shows its own radar's IR/EM/CS sensitivity separately. A stronger receiver does not make the ship stealthier. Aim-assist assignment ranges describe targeting assist. In a named matchup, Stealth mode estimates the online assignment range by interpolating the exported minimum and maximum using the allocated fraction. At two pips on a five-pip Prophet, 780–1,122 m gives 916.8 m, matching the Prowler capture's displayed 917 m. Detection comparisons require an opposing radar, aspect, environment and signal-state model. [Prophet record](https://api.star-citizen.wiki/items/prophet) · [Research and sources](data-sources.md#stealth-and-flight-research)
 
 ## Shields and flight
 

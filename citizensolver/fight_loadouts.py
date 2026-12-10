@@ -4,8 +4,9 @@ import statistics
 
 from . import fight
 from .catalogue import kind
-from .engine import ModelError, ShipModel
+from .engine import STEALTH_MODE, ModelError, ShipModel, powered_fraction
 from .equipment import offers_for, reported_unit_price
+from .insights import finite
 from .optimizer import meets
 
 VERSION = 3
@@ -87,10 +88,22 @@ def fitted_defenses(catalogue, ship, build):
     hp = sum(s['MaxShieldHealth'] for s in shields)
     def weighted(stat):
         return sum(s['MaxShieldHealth'] * s.get(stat, {}).get('Physical', {}).get('Maximum', 0) for s in shields) / hp if hp else 0
-    return {**ship, 'shield': m['shield_hp'], 'refill': m['shield_regen'],
+    defense = {**ship, 'shield': m['shield_hp'], 'refill': m['shield_regen'],
             'refill_wait': min((s.get('DamagedDelay', 0) for s in shields), default=0),
             'downed_wait': min((s.get('DownedDelay', s.get('DamagedDelay', 0)) for s in shields), default=0),
             'soak': weighted('Absorption'), 'soak_resist': weighted('Resistance')}
+    if build.get('scenario', {}).get('power_profile') == STEALTH_MODE:
+        ranges = []
+        for radar in build['stealth']['own_radars']:
+            ratings = radar['aim_assist'] or {}
+            low = finite(ratings.get('DistanceMinAssignment'))
+            high = finite(ratings.get('DistanceMaxAssignment'))
+            if low is not None and high is not None and 0 <= low <= high:
+                fraction = powered_fraction(catalogue.items[radar['id']], radar['pips'])
+                ranges.append(low + (high - low) * fraction)
+        defense['assist'] = max(ranges, default=0)
+        defense['weapons_offline'] = build['power']['allocation'].get('weapons') == 0
+    return defense
 
 
 def evaluate_fit(catalogue, build, conditions, ctx):

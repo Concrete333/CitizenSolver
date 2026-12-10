@@ -1,7 +1,7 @@
 """User-facing objective definitions and filtered ship searches."""
 from dataclasses import replace
 import math
-from .optimizer import PRIORITIES, Search, optimize
+from .optimizer import PRIORITIES, Search, optimize, require_optimization_power
 from .engine import ModelError, required_number, ShipModel
 from .combat import FINDER_DURATION, FINDER_METRIC, missile_inventory
 from .catalogue import walk_ports, kind
@@ -158,6 +158,7 @@ def shortlist(ranked, limit, goal='balanced', weights=None, currency='auec', pur
 
 
 def search_workbench(catalogue, body, progress=lambda *args: None, market=None, component_market=None):
+    require_optimization_power(body.get('base_pips', body.get('pips')), body.get('base_profile', body.get('profile')))
     market = market or {"ships": {}}
     if body.get("hangar"):
         market = landing_market(catalogue,market)

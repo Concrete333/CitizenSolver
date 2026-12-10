@@ -168,7 +168,7 @@ def _attack(attacker, target, distance, limit, hit):
     if attacker_reason:
         output['attacker_timing_reason'] = attacker_reason
     if not guns:
-        output['reason'] = 'No guns are active for this crew.'
+        output['reason'] = 'The fitted guns are powered off.' if defense.get('weapons_offline') else 'No guns are active for this crew.'
     elif all(0 < g['w']['reach'] < distance for g in guns):
         output['reason'] = 'The active guns are out of range.'
     elif hit == 0:
