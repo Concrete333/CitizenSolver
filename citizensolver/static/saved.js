@@ -101,10 +101,12 @@ function namedRangeDetailsHTML(r) {
       ? `${number(g.spread.Minimum,3)}${g.spread.Minimum===g.spread.Maximum?'':`–${number(g.spread.Maximum,3)}`}` : 'Unavailable';
     const times=distances.map(range=>{
       const time=g.flight_seconds[range];
-      return `<td>${time==null?'Out of reach':`${number(time,2)} s`}</td>`;
+      if (time!=null) return `<td>${number(time,2)} s</td>`;
+      return `<td>${g.reach_m!=null && range>g.reach_m?'Out of reach':'Unavailable'}</td>`;
     }).join('');
-    return `<tr><th scope="row">${escapeHTML(g.name)}</th><td>${number(g.projectile_speed_m_s)} m/s</td>
-      <td>${number(g.reach_m)} m</td>${times}<td>${spread}</td></tr>`;
+    const speed=g.projectile_speed_m_s==null?'Unavailable':`${number(g.projectile_speed_m_s)} m/s`;
+    const reach=g.reach_m==null?'Unavailable':`${number(g.reach_m)} m`;
+    return `<tr><th scope="row">${escapeHTML(g.name)}</th><td>${speed}</td><td>${reach}</td>${times}<td>${spread}</td></tr>`;
   }).join('');
   const radars=r.saved_radars.map(({name,aim_assist})=>{
     const max=aim_assist?.DistanceMaxAssignment, min=aim_assist?.DistanceMinAssignment;
@@ -119,7 +121,7 @@ function namedRangeDetailsHTML(r) {
       <th scope="col">Gun</th><th scope="col">Launch speed</th><th scope="col">Projectile reach</th>
       ${distances.map(range=>`<th scope="col">${number(range)} m</th>`).join('')}<th scope="col">Exported spread</th></tr></thead><tbody>${travel}</tbody></table></div>
       <p>Flight times use straight-line travel at launch speed. The export leaves the spread’s units, cone convention and shot pattern unspecified.
-      This test uses your chosen hit share. A distance-based damage curve is unavailable for these guns.</p>`:''}
+      This test uses your chosen hit share. A distance-based damage curve is unavailable in this test.</p>`:''}
     ${radars || '<p>No lead-assignment distance is listed for this fit.</p>'}</details>`;
 }
 function namedMatchupHTML(matchup, entries, targetLabel) {

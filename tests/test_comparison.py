@@ -225,7 +225,35 @@ class SavedComparison(unittest.TestCase):
         close = result['ranges'][0]['saved']
         self.assertIsNotNone(close['target_seconds'])
         self.assertIsNone(close['attacker_seconds'])
-        self.assertIn('Area or distance-dependent damage is unsupported for cannon', close['attacker_timing_reason'])
+        self.assertIn('Area damage is unsupported for cannon', close['attacker_timing_reason'])
+
+    def test_named_unsupported_fit_guns_only_block_their_own_fire_within_reach(self):
+        target = self.named_target()
+        target['Loadout'][0]['ClassName'] = 'cannon'
+        target['Weaponry']['FixedWeapons']['Weapons'][0]['ClassName'] = 'cannon'
+        self.catalogue.items['cannon']['Ammunition']['Capacity'] = 100
+        laser = self.catalogue.items['laser']
+        laser['Ammunition']['ExplosionRadius'] = {'Minimum': 1, 'Maximum': 2}
+        laser['Weapon']['EffectiveRange'] = 600
+        model = ShipModel(self.catalogue, self.ship)
+        builds = [self.spec(model.evaluate({'p0': 'cannon'})), self.spec(model.evaluate())]
+        report = compare_loadouts(self.catalogue, {'builds': builds, 'stock_target': target['ClassName'],
+                                                   'ranges_m': [500, 1000]})['named_matchup']
+        replaced, original = report['results']
+        self.assertEqual(replaced['saved_guns'][0]['id'], 'cannon')
+        self.assertEqual(replaced['saved_guns'][0]['flight_seconds'], {500: .5, 1000: 1.0})
+        self.assertEqual(replaced['stock_guns'][0]['id'], 'laser')
+        for row, original_row in zip(replaced['ranges'], original['ranges']):
+            self.assertIsNotNone(row['saved']['target_seconds'])
+            self.assertIsNotNone(row['saved']['attacker_seconds'])
+            self.assertIsNotNone(row['stock']['attacker_seconds'])
+            self.assertNotIn('target_timing_reason', row['saved'])
+            self.assertNotIn('attacker_timing_reason', row['stock'])
+            self.assertIsNone(row['stock']['target_seconds'])
+            self.assertEqual(original_row['saved'], row['stock'])
+        self.assertIn('unsupported for laser', replaced['ranges'][0]['stock']['target_timing_reason'])
+        self.assertNotIn('target_timing_reason', replaced['ranges'][1]['stock'])
+        self.assertIn('out of range', replaced['ranges'][1]['stock']['reason'])
 
     def test_named_weapon_clock_includes_bursts_recovery_and_flight(self):
         target = self.named_target()
