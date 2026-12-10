@@ -6,6 +6,30 @@ def finite(value):
     return float(value) if type(value) in (int, float) and math.isfinite(value) and value >= 0 else None
 
 
+def military_a_radars(radars):
+    """Quiet-space reference receivers for ships, grouped by size in this catalogue."""
+    ratings = {size: set() for size in (1, 2, 3)}
+    for item in radars:
+        size = item.get("Size")
+        description = item.get("DescriptionData") or {}
+        if size not in ratings or description.get("Class") != "Military" or item.get("Grade") != 1:
+            continue
+        radar = item.get("Radar") or {}
+        sensitivity = radar.get("Sensitivity") or {}
+        channels = (radar.get("SignatureDetection") or [])[:2]  # IR and EM
+        if len(channels) == 2 and all(channel.get("PermitPassiveDetection") == 1 for channel in channels):
+            ratings[size].add((finite(sensitivity.get("EM")), finite(sensitivity.get("IR"))))
+        else:
+            ratings[size].add((None, None))
+    references = {}
+    for size, values in ratings.items():
+        if len(values) == 1:
+            em, ir = next(iter(values))
+            if em is not None and ir is not None:
+                references[size] = {"em": em, "ir": ir}
+    return references
+
+
 def stealth_profile(ship, em, ir):
     raw = ship.get("CrossSection") or {}
     multiplier = finite((ship.get("Armor") or {}).get("SignalMultipliers", {}).get("CrossSection", 1))

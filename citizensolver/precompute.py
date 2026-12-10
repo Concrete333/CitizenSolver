@@ -14,6 +14,7 @@ from . import fight, fitted_combat
 from .catalogue import DEFAULT_DATA, kind, walk_ports
 from .combat import FINDER_METRIC, FINDER_VERSION
 from .engine import MODEL_VERSION, ModelError
+from .insights import military_a_radars
 from .equipment import annotate_equipment, offers_for
 from .gun_ownership import review_key, ship_key
 from .market import HANGARS, BANDS, landing_market
@@ -213,6 +214,7 @@ def options_payload(catalogue, market, equipment, precomputed, *, fights=None, l
             ship['art'] = ship_art(ship['id'])
     return {'ships': ships, 'roles': sorted({s['role'] for s in ships if s['role']}),
             'objectives': OBJECTIVES, 'activities': ACTIVITIES, 'hangars': HANGARS,
+            'military_a_radars': military_a_radars(catalogue.by_type['Radar']),
             'data': catalogue.manifest, 'model_version': MODEL_VERSION, 'market': landing_market(catalogue,market),
             'equipment': {'downloaded_at': equipment.get('downloaded_at'), 'count': len(equipment.get('items', {}))},
             'precomputed': precomputed, 'fitted_reference': fitted_combat.reference(catalogue), 'fight_ranges_m': fight.P['distances'],

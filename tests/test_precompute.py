@@ -41,6 +41,19 @@ class Precompute(unittest.TestCase):
         directory = self.root / 'precomputed' / index['generation']
         return index, {e['ship']['id']: json.loads((directory / e['file']).read_text(encoding='utf-8')) for e in index['ships']}
 
+    def test_passive_detection_uses_matching_military_a_receivers(self):
+        receiver = {'Size': 1, 'Grade': 1, 'DescriptionData': {'Class': 'Military'},
+                    'Radar': {'Sensitivity': {'EM': .8, 'IR': .7, 'CS': 1},
+                              'SignatureDetection': [{'PermitPassiveDetection': 1}] * 2}}
+        self.catalogue.by_type['Radar'] = [
+            receiver, {**receiver, 'Size': 2, 'Grade': 2},
+            {**receiver, 'Size': 2, 'DescriptionData': {'Class': 'Civilian'}},
+            {**receiver, 'Size': 3, 'Radar': {'Sensitivity': {'EM': .95, 'IR': .95},
+                                               'SignatureDetection': [{'PermitPassiveDetection': 0}] * 2}}]
+        for local in (True, False):
+            options = options_payload(self.catalogue, self.market, self.equipment, {}, local_api=local)
+            self.assertEqual(options['military_a_radars'], {1: {'em': .8, 'ir': .7}})
+
     def test_owned_picker_reports_stock_mining_equipment_before_a_search(self):
         self.ship['Role'] = 'Starter / Light Mining'
         self.ship['Loadout'].extend([

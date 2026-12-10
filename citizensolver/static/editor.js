@@ -96,6 +96,25 @@ function quantumRatingsHTML(fitted, alternative) {
         <td>${delta>0?'+':''}${number(delta,decimals)}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
+function passiveDetectionHTML(build, references) {
+  const {em,ir}=build.metrics || {};
+  if (!references || !Number.isFinite(em) || !Number.isFinite(ir)) {
+    return '<p>Passive detection range is unavailable. It needs both signatures and radar data from the fit’s catalogue.</p>';
+  }
+  const rows=[1,2,3].map(size=>{
+    const radar=references?.[size];
+    let range='Unavailable';
+    if (Number.isFinite(radar?.em) && Number.isFinite(radar?.ir)) {
+      const metres=Number(Math.max(em*radar.em,ir*radar.ir).toPrecision(2));
+      range=metres>=1000 ? number(metres/1000,2)+' km' : number(metres,1)+' m';
+    }
+    return `<tr><th scope="row">S${size}</th><td>${range}</td></tr>`;
+  }).join('');
+  return `<div class="table-wrap"><table aria-label="Estimated passive detection range">
+    <caption>Estimated passive detection range</caption><thead><tr><th scope="col">Military Grade A radar</th>
+    <th scope="col">Range in quiet space</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint">Uses the stronger of your steady EM and IR signals as seen by each radar. An active ping can also reveal your hull.</p>`;
+}
 function powerPanelHTML(build, local) {
   const stealth=BuildLibrary.isStealth(build);
   const hint=stealth ? (chosenScenario.normal_power
@@ -111,6 +130,7 @@ function powerPanelHTML(build, local) {
       ${local?'':`<span class="sr-only">${stealth?'On':'Off'}</span>`}</div>
     ${local?`<p id="power-mode-hint" class="hint">${hint}</p>`:options.local_api===false?'<p class="hint">Use Open on my computer to change power modes.</p>':''}
     <p id="power-status" class="status" role="status"></p>
+    ${passiveDetectionHTML(build,build.data?.revision===options.data.revision ? options.military_a_radars : null)}
     <details ${stealth?'open':''}><summary>Operating systems and signatures</summary>
     <div class="table-wrap"><table aria-label="Operating systems and signatures"><tbody>${rows.map(([label,value])=>
       `<tr><th scope="row">${label}</th><td>${escapeHTML(value)}</td></tr>`).join('')}</tbody></table></div></details></section>`;
@@ -145,7 +165,7 @@ function renderChosen(editorOpen = false) {
     ${view==='owned' && !compatibility && b.feasible && b.equipment && Array.isArray(b.loadout)?'<div class="editor-actions"><button class="quiet" type="button" data-editor-action="starting-fit">I have these parts fitted</button></div>':''}
     <details class="fit-details" ${installation || b.shopping?.items?.length?'open':''}><summary>Parts to buy</summary>${installation}${ShipUI.shoppingHTML(b,!!chosenEntry &&
       (!!compatibility || !options.equipment.downloaded_at || b.equipment_source?.downloaded_at!==options.equipment.downloaded_at))}</details>
-    ${view==='owned' && (powerEditable || stealth) ? powerPanelHTML(b,powerEditable) : ''}
+    ${view==='owned' && (powerEditable || stealth || b.metrics?.em!=null || b.metrics?.ir!=null) ? powerPanelHTML(b,powerEditable) : ''}
     ${insightHTML(b)}${referenceDamageHTML(b)}${missileHTML(b.missiles)}${weaponReachHTML(b.weapons, chosenRequest.search.min_range)}${stealth?'':fittedSystemsHTML(b)}
     ${view==='owned' && !compatibility ? quantumPanelHTML(componentOptions.quantum_comparison,b.equipment) : ''}
     ${stealth?`<details class="fit-details equipment-editor" ${editorOpen?'open':''} ${powerEditable?'':'hidden'}><summary>Adjust Stealth mode power</summary>

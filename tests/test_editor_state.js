@@ -12,6 +12,13 @@ const handlers={}, elements={
 const context=vm.createContext({BuildLibrary:lib,$:id=>elements[id],busy:false,
   showShare:async entry=>{context.shared=entry;}});
 vm.runInContext(fs.readFileSync('citizensolver/static/editor.js','utf8'),context);
+context.number=require('../citizensolver/static/ship-ui.js').number;
+const detection=context.passiveDetectionHTML({metrics:{em:800,ir:1000},stealth:{axes:{X:50000}}},
+  {1:{em:.8,ir:.4},2:{em:.6,ir:.9}});
+assert.match(detection,/S1<\/th><td>640 m/);
+assert.match(detection,/S2<\/th><td>900 m/);
+assert.match(detection,/S3<\/th><td>Unavailable/);
+assert.doesNotMatch(context.passiveDetectionHTML({metrics:{em:800,ir:null}},{}),/<table/);
 context.result={ship:{id:'TEST'},data:{revision:'a'.repeat(40)},model_version:'scm-estimate-7',
   equipment:{m:'laser'},mounts:{m:'fixed'},loadout:[{port:'m',id:'laser'}],power:{allocation:{weapons:3}},
   metrics:{duration_dps:100},scenario:{duration_seconds:120,power_profile:'damage'}};
