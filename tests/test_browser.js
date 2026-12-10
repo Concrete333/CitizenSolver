@@ -164,6 +164,16 @@ const root=path.resolve(__dirname,'..');
     await page.locator('[data-editor-action="share"]').click();
     const draftShare=await page.locator('#build-share input').inputValue();
     assert.deepEqual(await page.evaluate(async link=>(await BuildLibrary.readShare(link)).locks,draftShare),{});
+    const recipient=await browser.newPage();
+    await recipient.route(/^https:\/\//,route=>route.abort());
+    await recipient.route('**/saved.js',async route=>{
+      await new Promise(resolve=>setTimeout(resolve,600));
+      await route.continue();
+    });
+    await recipient.goto(draftShare);
+    await recipient.locator('#save-status').getByText('Shared build opened. Press Save to keep it.',{exact:true}).waitFor();
+    assert.equal(await recipient.locator('#ship').inputValue(),original.result.ship.id);
+    await recipient.close();
     await page.locator('[data-editor-action="apply"]').click();
     await page.waitForFunction(()=>document.getElementById('editor-status').textContent.startsWith('Parts changed'));
     assert.equal(await page.locator('#component-0').inputValue(),'cannon');

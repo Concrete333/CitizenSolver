@@ -869,7 +869,7 @@ window.addEventListener('load',()=>{
     typeof BuildRanking!=='undefined' && typeof SessionPicks!=='undefined' && typeof chooseFit==='function' && typeof renderLibrary==='function')
     $('startup-error').hidden=true;
 });
-initialise();
+window.addEventListener('DOMContentLoaded',initialise,{once:true});
 $('retry').addEventListener('click',()=>retryAction?.());
 
 // ---------- Find a ship: five questions about a normal session ----------
