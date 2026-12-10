@@ -30,6 +30,7 @@ The 4.10.3 target picker contained 252 selectable ships. Of those, 240 could be 
 ### Remaining follow-up
 
 - Group the changed parts in a saved or recommended fit by station. Show the lowest recorded total, the fewest-stop alternative and the dated quotes behind both. For hauling, show the credits left to buy cargo.
+- The stock F7A Mk II capacitor calculation was checked on 4.10.3-LIVE.13165946. At six and four weapon pips, each Omnisky IX fires 24 and 16 shots respectively and takes 8.77 s to recover at both settings. Erkul showed the same figures to display precision on the later 13220821 hotfix. The public export leaves runtime weapon-to-pool assignment unspecified. [Omnisky record](https://github.com/StarCitizenWiki/scunpacked-data/blob/1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0/items/amrs_lasercannon_s3.json) · [Hornet record](https://github.com/StarCitizenWiki/scunpacked-data/blob/1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0/items/anvl_hornet_f7a_mk2.json)
 - Replace the legacy Finder duel-win and bounty-time rankings with equipment comparisons based on available weapon stations, firing cycles, defenses and target armor. Those existing rankings depend on assumed dodging, turns and time between passes.
 - Surface source build and date beside patch-sensitive figures. Preserve the original exact fit when offering a migration. Exercise the Gladius/Revenant incompatibility through the recommended-fit replay path.
 
