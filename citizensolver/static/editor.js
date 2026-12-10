@@ -105,6 +105,7 @@ function renderChosen(editorOpen = false) {
     : 'This build uses older game data. To change it, open Saved builds and press Update to new game data.';
   const miner=options.activities.mining?.roles.includes(b.ship.role);
   const roleFacts=options.ships.find(ship=>ship.id===b.ship.id)?.role_facts || [];
+  const installation=view==='owned' ? ShipUI.installationHTML(b,componentOptions.ports) : '';
   const rows = (editable ? componentOptions.ports : []).map((port,index) => {
     const fitted = b.loadout.find(i=>i.port===port.port);
     const portName = ShipUI.portLabel(fitted) || fitted.port;
@@ -115,7 +116,7 @@ function renderChosen(editorOpen = false) {
     <div class="save-controls"><label for="build-name">Build name</label><input id="build-name" maxlength="120" value="${escapeHTML(chosenName || b.ship.name + ' build')}"><div class="editor-actions"><button class="quiet" type="button" data-editor-action="save">Save</button><button class="quiet" type="button" data-editor-action="export">Download</button><button class="quiet" type="button" data-editor-action="share">Share link</button><button class="quiet" type="button" data-editor-action="compare">Compare</button><button class="quiet" type="button" data-editor-action="undo" ${buildHistory.length?'':'disabled'} ${editable?'':'hidden'}>Undo</button>${editable?'<button class="quiet" type="button" data-editor-action="reset">Back to how it opened</button>':''}${options.local_api===false?'<button class="quiet" type="button" data-editor-action="continue-local">Open on my computer</button>':''}</div><div id="build-share" hidden></div><p id="save-status" tabindex="-1" class="status" role="status"></p>${compatibility?`<p class="status dirty">${archiveNotice}</p>`:''}</div>
     ${options.local_api===false?'<p class="hint">To change parts, open CitizenSolver on your computer.</p>':''}
     ${view==='owned' && !compatibility && b.feasible && b.equipment && Array.isArray(b.loadout)?'<div class="editor-actions"><button class="quiet" type="button" data-editor-action="starting-fit">I have these parts fitted</button></div>':''}
-    <details class="fit-details" ${b.shopping?.items?.length?'open':''}><summary>Parts to buy</summary>${ShipUI.shoppingHTML(b,!!chosenEntry &&
+    <details class="fit-details" ${installation || b.shopping?.items?.length?'open':''}><summary>Parts to buy</summary>${installation}${ShipUI.shoppingHTML(b,!!chosenEntry &&
       (!!compatibility || !options.equipment.downloaded_at || b.equipment_source?.downloaded_at!==options.equipment.downloaded_at))}</details>
     ${insightHTML(b)}${referenceDamageHTML(b)}${missileHTML(b.missiles)}${weaponReachHTML(b.weapons, chosenRequest.search.min_range)}${fittedSystemsHTML(b)}
     ${view==='owned' && !compatibility ? quantumPanelHTML(componentOptions.quantum_comparison,b.equipment) : ''}
@@ -141,7 +142,10 @@ function repriceCapturedParts(build) {
     equipment_source:build.equipment_source},build);
 }
 function priceFromStartingFit(build, starting) {
-  build.parts_owned={...starting.equipment};
+  const {ship,data,model_version,equipment,metrics,feasible}=starting;
+  const loadout=starting.loadout.map(({port,id,name,path,hardpoint})=>({port,id,name,path,hardpoint}));
+  build.parts_owned={...equipment};
+  build.stock_comparison={result:{ship,data,model_version,equipment,metrics,feasible,loadout}};
   return repriceCapturedParts(build);
 }
 function chosenLocks() {

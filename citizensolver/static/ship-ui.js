@@ -153,6 +153,39 @@ const ShipUI = (() => {
       .map(part=>SLOT_WORDS.reduce((t,[pattern,word])=>t.replace(pattern,word),part.replace(/^hardpoint_/,'').replaceAll('_',' ').toLowerCase())).join(' › ');
     return text ? text[0].toUpperCase()+text.slice(1) : '';
   }
+  function installationHTML(build, factoryPorts=[]) {
+    const recorded=build.stock_comparison?.result;
+    const baseline=recorded?.ship?.id===build.ship.id && recorded?.data?.revision===build.data?.revision &&
+      recorded?.model_version===build.model_version ? recorded : null;
+    const fitted=new Map((build.loadout || []).map(row=>[row.port,row]));
+    const previous=new Map((baseline?.loadout || []).map(row=>[row.port,row]));
+    const factory=new Map(factoryPorts.map(row=>[row.port,row.stock]));
+    const names=new Map([
+      ...factoryPorts.flatMap(port=>port.choices.map(row=>[row.id,row.name])),
+      ...(build.shopping?.items || []).map(row=>[row.id,row.name]),
+      ...[...previous.values(),...fitted.values()].map(row=>[row.id,row.name])
+    ].filter(([,name])=>name));
+    const changes=[];
+    let incomplete=!build.parts_owned && !baseline?.equipment && !build.swaps &&
+      (!fitted.size || [...fitted.values()].some(row=>typeof row.changed!=='boolean' && !factory.has(row.port)));
+    for(const [port,id] of Object.entries(build.equipment || {})) {
+      const row=fitted.get(port);
+      const before=build.parts_owned ? build.parts_owned[port] :
+        baseline?.equipment?.[port] ?? previous.get(port)?.id ?? factory.get(port);
+      if(before==null) {
+        if(build.parts_owned) incomplete=true;
+        if(build.parts_owned || !(row?.changed || Object.hasOwn(build.swaps || {},port))) continue;
+      } else if(before===id) continue;
+      const slot=portLabel(row) || portLabel(previous.get(port)) || port;
+      const oldName=names.get(before) || (before ? 'Starting part name not recorded' : 'Starting part not recorded');
+      const newName=names.get(id) || 'Fitted part name not recorded';
+      changes.push(`<li data-port="${escapeHTML(port)}"><strong>${escapeHTML(slot)}</strong> · ${escapeHTML(oldName)} → ${escapeHTML(newName)}</li>`);
+    }
+    if(!changes.length && !incomplete) return '';
+    return `<section class="installation-changes" aria-label="Slots to change"><h4>Slots to change</h4>
+      ${changes.length?`<p class="hint">${build.parts_owned?'From the recorded starting fit.':'From the ship’s standard parts.'}</p><ul>${changes.join('')}</ul>`:''}
+      ${incomplete?'<p>Starting parts are missing from this save. Some slot changes can’t be determined.</p>':''}</section>`;
+  }
   const KINDS = {WeaponGun:'Gun', WeaponMining:'Mining laser', PowerPlant:'Power plant', LifeSupportGenerator:'Life support', FlightController:'Flight controller',
     QuantumDrive:'Quantum drive', QuantumInterdictionGenerator:'Quantum snare', MissileLauncher:'Missile rack', Turret:'Turret', TurretBase:'Turret'};
   const partKind = (type,size) => [KINDS[type] || String(type || '').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase()).replace(/ (\w)/g,(m,c)=>' '+c.toLowerCase()),
@@ -404,7 +437,7 @@ const ShipUI = (() => {
     return `<div class="table-wrap"><table class="compare-table"><thead><tr><th scope="col"><span class="sr-only">Fact</span></th>${head}</tr></thead><tbody>${body}<tr><th scope="row">Price</th>${price}</tr></tbody></table></div>`;
   }
   return {combatSummary,escapeHTML,number,round,headlines,reason,metricHTML,cardHTML,miningNote,comparisonRows,comparisonLimits,comparisonMarket,portLabel,partKind,plainAlternative,ammunitionColumns,
-    partsToBuy,usableQuote,shoppingPlans,shoppingHTML,
+    partsToBuy,usableQuote,shoppingPlans,shoppingHTML,installationHTML,
     pickerRows,imageURL,artHTML,previewHTML,responseJSON,sessionCardHTML,plainCompareHTML,factsHTML,money};
 })();
 if (typeof module!=='undefined') module.exports=ShipUI;

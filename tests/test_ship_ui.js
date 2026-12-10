@@ -88,6 +88,28 @@ for(const expected of ['Total incomplete','Known subtotal','No price recorded at
 assert.doesNotMatch(incomplete,/Fewest seller stops|Cheapest basket|800 aUEC|<Cooler>/);
 assert.equal(ui.portLabel({path:['hardpoint_shield_generator_A']}),'Shield generator A');
 assert.equal(ui.portLabel({path:['hardpoint_powerplant_02']}),'Power plant 2');
+const starting={ship:{id:'EXACT'},data:{revision:'patch'},model_version:'model',
+  equipment:{left:'rhada',right:'bulwark',rear:'gun'},
+  loadout:[{port:'left',id:'rhada',name:'Rhada'},{port:'right',id:'bulwark',name:'Bulwark'}]};
+const installation={...starting,equipment:{left:'bulwark',right:'rhada',rear:'gun'},loadout:[
+  {port:'left',id:'bulwark',name:'Bulwark',changed:false,path:['hardpoint_shield_generator_left']},
+  {port:'right',id:'rhada',name:'Rhada',changed:true,path:['hardpoint_shield_generator_right']},
+  {port:'rear',id:'gun',name:'Rear gun',changed:false,path:['hardpoint_rear_turret','hardpoint_weapon_01']}],
+  shopping:{items:[]}};
+const moveHTML=ui.installationHTML({...installation,parts_owned:starting.equipment,stock_comparison:{result:starting}});
+assert.match(moveHTML,/data-port="left"><strong>Shield generator left<\/strong> · Rhada → Bulwark/);
+assert.match(moveHTML,/data-port="right"><strong>Shield generator right<\/strong> · Bulwark → Rhada/);
+assert.doesNotMatch(moveHTML,/Rear gun/);
+assert.match(ui.shoppingHTML(installation),/Nothing to buy/);
+assert.equal(ui.installationHTML({...installation,parts_owned:installation.equipment}),'');
+const factoryHTML=ui.installationHTML(installation,[{port:'right',stock:'bulwark',choices:installation.loadout}]);
+assert.match(factoryHTML,/From the ship’s standard parts/);
+assert.match(factoryHTML,/data-port="right"><strong>Shield generator right<\/strong> · Bulwark → Rhada/);
+assert.doesNotMatch(factoryHTML,/data-port="left"/);
+const archiveHTML=ui.installationHTML({...installation,stock_comparison:{result:{...starting,data:{revision:'other'}}}});
+assert.match(archiveHTML,/Shield generator right<\/strong> · Starting part not recorded → Rhada/);
+assert.doesNotMatch(archiveHTML,/Bulwark/);
+assert.match(ui.installationHTML({...installation,loadout:undefined}),/Starting parts are missing from this save/);
 assert.equal(ui.partKind('WeaponGun',3),'Gun, size 3');
 assert.equal(ui.plainAlternative('Lower purchase budget · 30% less ship price (aUEC) (10 → 7); preference score 5.1% below best'),'Costs less: 30% less price (10 → 7), scores 5.1% lower');
 const ships=[{id:'RSI_Meteor_TEMP_LaserRepeater',name:'RSI Meteor',role:'Medium Fighter',review_status:'unknown'},
