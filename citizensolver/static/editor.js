@@ -96,17 +96,44 @@ function quantumRatingsHTML(fitted, alternative) {
         <td>${delta>0?'+':''}${number(delta,decimals)}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
+function powerPanelHTML(build, local) {
+  const stealth=BuildLibrary.isStealth(build);
+  const hint=stealth ? (chosenScenario.normal_power
+    ? 'Switch off to restore the previous power allocation.'
+    : 'Switching off will calculate a fresh normal allocation for these parts.')
+    : 'Switch on to use a low-power allocation for these parts.';
+  const rows=ShipUI.operatingRows(build).filter(([,value])=>value!=null && value!=='—');
+  return `<section class="fit-details" aria-label="Stealth mode">
+    <div class="editor-actions">${local
+      ? `<button class="quiet" type="button" role="switch" aria-checked="${stealth}" aria-describedby="power-mode-hint" data-editor-action="stealth-mode">Stealth mode</button>`
+      : '<strong>Stealth mode</strong>'}
+      <span class="pip-chip" aria-hidden="true">${stealth?'On':'Off'}</span>
+      ${local?'':`<span class="sr-only">${stealth?'On':'Off'}</span>`}</div>
+    ${local?`<p id="power-mode-hint" class="hint">${hint}</p>`:options.local_api===false?'<p class="hint">Use Open on my computer to change power modes.</p>':''}
+    <p id="power-status" class="status" role="status"></p>
+    <details ${stealth?'open':''}><summary>Operating systems and signatures</summary>
+    <div class="table-wrap"><table aria-label="Operating systems and signatures"><tbody>${rows.map(([label,value])=>
+      `<tr><th scope="row">${label}</th><td>${escapeHTML(value)}</td></tr>`).join('')}</tbody></table></div></details></section>`;
+}
+function powerInputsHTML(build, stealth) {
+  return `<div class="pip-editor">${Object.entries(build.power.bounds || {}).map(([port,[min,max]],i)=>
+    `<label for="pip-${i}">${escapeHTML(build.loadout?.find(r=>r.port===port)?.name || (port==='weapons'?'Guns':port))}
+    <input id="pip-${i}" data-pip="${escapeHTML(port)}" type="number" min="${stealth?0:min}" max="${max}" step="1" value="${Number(build.power.allocation[port])}">
+    <small>${stealth && min>0?'Off at 0 · ':''}${min} to ${max}</small></label>`).join('')}</div>`;
+}
 function renderChosen(editorOpen = false) {
   const b = chosenBuild, shop = chosenRequest.search.equipment_mode !== 'best';
   const compatibility=buildCompatibility(b);
+  const stealth=BuildLibrary.isStealth(b);
   const editable = !compatibility && options.local_api!==false && componentOptions.ports.length>0;
+  const powerEditable=!compatibility && options.local_api!==false && Object.keys(b.power?.bounds || {}).length>0 && b.feasible!==false;
   const archiveNotice=compatibility==='gun_ownership'
     ? 'Gun controls changed for this ship. This build shows its saved figures. To change it, open Saved builds and press Update to new game data.'
     : 'This build uses older game data. To change it, open Saved builds and press Update to new game data.';
   const miner=options.activities.mining?.roles.includes(b.ship.role);
   const roleFacts=options.ships.find(ship=>ship.id===b.ship.id)?.role_facts || [];
   const installation=view==='owned' ? ShipUI.installationHTML(b,componentOptions.ports) : '';
-  const rows = (editable ? componentOptions.ports : []).map((port,index) => {
+  const rows = (editable && !stealth ? componentOptions.ports : []).map((port,index) => {
     const fitted = b.loadout.find(i=>i.port===port.port);
     const portName = ShipUI.portLabel(fitted) || fitted.port;
     const choices = port.choices.map(c=>`<option value="${escapeHTML(c.id)}" ${c.id===fitted.id?'selected':''} ${shop && c.id!==port.stock && !c.offers.length?'disabled':''}>${escapeHTML(c.name)}${c.id===port.stock?' · comes with the ship':c.offers.length?' · sold in game':''}</option>`).join('');
@@ -118,14 +145,19 @@ function renderChosen(editorOpen = false) {
     ${view==='owned' && !compatibility && b.feasible && b.equipment && Array.isArray(b.loadout)?'<div class="editor-actions"><button class="quiet" type="button" data-editor-action="starting-fit">I have these parts fitted</button></div>':''}
     <details class="fit-details" ${installation || b.shopping?.items?.length?'open':''}><summary>Parts to buy</summary>${installation}${ShipUI.shoppingHTML(b,!!chosenEntry &&
       (!!compatibility || !options.equipment.downloaded_at || b.equipment_source?.downloaded_at!==options.equipment.downloaded_at))}</details>
-    ${insightHTML(b)}${referenceDamageHTML(b)}${missileHTML(b.missiles)}${weaponReachHTML(b.weapons, chosenRequest.search.min_range)}${fittedSystemsHTML(b)}
+    ${view==='owned' && (powerEditable || stealth) ? powerPanelHTML(b,powerEditable) : ''}
+    ${insightHTML(b)}${referenceDamageHTML(b)}${missileHTML(b.missiles)}${weaponReachHTML(b.weapons, chosenRequest.search.min_range)}${stealth?'':fittedSystemsHTML(b)}
     ${view==='owned' && !compatibility ? quantumPanelHTML(componentOptions.quantum_comparison,b.equipment) : ''}
-    <details class="fit-details equipment-editor" ${editorOpen?'open':''} ${editable?'':'hidden'}><summary>Change parts</summary>
+    ${stealth?`<details class="fit-details equipment-editor" ${editorOpen?'open':''} ${powerEditable?'':'hidden'}><summary>Adjust Stealth mode power</summary>
+    <p>Set a system to 0 to turn it off. Switch off Stealth mode to change or improve the fitted parts.</p>
+    ${powerInputsHTML(b,true)}<div class="editor-actions"><button class="quiet" type="button" data-editor-action="stealth-pips">Apply power</button></div>
+    <p id="editor-status" class="status" role="status"></p></details>`
+    :`<details class="fit-details equipment-editor" ${editorOpen?'open':''} ${editable?'':'hidden'}><summary>Change parts</summary>
     ${miner?`<p>Mining parts stay as they are here.${roleFacts.length?' It comes with '+escapeHTML(roleFacts.join(', '))+'.':''}</p>`:''}
     <p>Tick Keep on a part to hold on to it when you look for the best parts.</p>
-    <div class="editor-ports">${rows}</div><button class="quiet" type="button" data-editor-action="preferences">Change what to improve</button><label for="edit-profile">Power goes to</label><select id="edit-profile"><option value="damage">Guns</option><option value="balanced">A bit of everything</option><option value="stealth">Staying hidden</option></select><label class="check"><input id="exact-pips" type="checkbox">Set power by hand</label><div class="pip-editor">${Object.entries(b.power.bounds || {}).map(([port, bounds],i)=>`<label for="pip-${i}">${escapeHTML(b.loadout?.find(r=>r.port===port)?.name || (port==='weapons'?'Guns':port))}<input id="pip-${i}" data-pip="${escapeHTML(port)}" type="number" min="${Number(bounds[0])}" max="${Number(bounds[1])}" step="1" value="${Number(b.power.allocation[port])}"><small>${Number(bounds[0])} to ${Number(bounds[1])}</small></label>`).join('')}</div><div class="editor-actions"><button type="button" class="quiet" data-editor-action="apply">Use these parts</button><button type="button" class="quiet" data-editor-action="optimize">Find the best for the rest</button></div><p id="editor-status" class="status" role="status">Pick parts, then press Use these parts.</p></details>
+    <div class="editor-ports">${rows}</div><button class="quiet" type="button" data-editor-action="preferences">Change what to improve</button><label for="edit-profile">Power goes to</label><select id="edit-profile"><option value="damage">Guns</option><option value="balanced">A bit of everything</option><option value="stealth">Staying hidden</option></select><label class="check"><input id="exact-pips" type="checkbox">Set power by hand</label>${powerInputsHTML(b,false)}<div class="editor-actions"><button type="button" class="quiet" data-editor-action="apply">Use these parts</button><button type="button" class="quiet" data-editor-action="optimize">Find the best for the rest</button></div><p id="editor-status" class="status" role="status">Pick parts, then press Use these parts.</p></details>`}
     <details class="fit-details" open ${options.local_api===false || compatibility==='gun_ownership'?'hidden':''}><summary>Weapon calculation</summary><p>Saved builds use these when you compare them.</p><label for="scenario-duration">Calculation time (seconds)</label><input id="scenario-duration" type="number" min="1" max="3600" value="${chosenScenario.duration}"><label for="scenario-hit">Share of shots that hit (0 to 1)</label><input id="scenario-hit" type="number" min="0" max="1" step="any" value="${chosenScenario.hit_fraction}"></details>`;
-  $('edit-profile').value = b.scenario?.power_profile || 'damage';
+  if (!stealth) $('edit-profile').value = b.scenario?.power_profile || 'damage';
   $('selected-fit').hidden = false;
 }
 function editorDraft() {
@@ -136,6 +168,64 @@ function editorDraft() {
     if ($('selected-fit').querySelector(`[data-lock="${index}"]`).checked) locks[port.port] = id;
   });
   return {swaps,locks};
+}
+function editorPips() {
+  return Object.fromEntries([...$('selected-fit').querySelectorAll('[data-pip]')].map(input=>[input.dataset.pip,input.valueAsNumber]));
+}
+function sameFitMap(a,b) {
+  return Object.keys(a).length===Object.keys(b).length && Object.entries(a).every(([key,value])=>b[key]===value);
+}
+async function changePowerMode(action) {
+  const current=chosenBuild, stealth=BuildLibrary.isStealth(current), manual=action==='stealth-pips';
+  const panel=$('selected-fit'), statusId=manual?'editor-status':'power-status';
+  const expanded=panel.querySelector('.equipment-editor').open;
+  const previous=editState(), normal=chosenScenario.normal_power;
+  const profile=manual || !stealth ? BuildLibrary.stealthProfile : normal?.profile || 'damage';
+  const pips=manual ? editorPips() : stealth ? normal?.allocation : undefined;
+  let locks=chosenLocks();
+  try {
+    if (!stealth) {
+      const draft=editorDraft();
+      if (!sameFitMap(draft.swaps,current.swaps || {}) || $('edit-profile').value!==current.scenario.power_profile ||
+          ($('exact-pips').checked && !sameFitMap(editorPips(),current.power.allocation))) {
+        throw Error('Apply or undo your pending edits before switching power modes.');
+      }
+      locks=draft.locks;
+    }
+    if (manual && Object.values(pips).some(value=>!Number.isInteger(value) || value<0)) {
+      throw Error('Enter a whole power value for each system.');
+    }
+    setBusy(true);
+    $(statusId).textContent='Checking power…';
+    const result=await api('/api/evaluate',{ship:current.ship.id,swaps:current.swaps,revision:current.data.revision,
+      model_version:current.model_version,mounts:current.mounts || {},fight_ports:current.fight_ports,
+      profile,pips,duration:current.scenario.duration_seconds,
+      full_flight_power:profile!==BuildLibrary.stealthProfile && !!chosenRequest.search.full_flight_power});
+    if (!result.feasible) throw Error(result.violations.map(plainViolation).join('. ') + '. Your power is unchanged.');
+    if (result.scenario?.power_profile!==profile || !sameFitMap(result.equipment,current.equipment) ||
+        !sameFitMap(result.mounts || {},current.mounts || {}) || JSON.stringify(result.fight_ports)!==JSON.stringify(current.fight_ports) ||
+        (pips && !sameFitMap(result.power.allocation,pips))) throw Error('The exact power change could not be applied. Your build is unchanged.');
+    if (current.parts_owned) {
+      result.parts_owned=current.parts_owned;
+      result.stock_comparison=current.stock_comparison;
+      repriceCapturedParts(result);
+    }
+    buildHistory.push(previous);
+    if (!manual) {
+      if (stealth) delete chosenScenario.normal_power;
+      else chosenScenario.normal_power={profile:current.scenario.power_profile,allocation:current.power.allocation};
+    }
+    chosenBuild=result; chosenEntry=null; lockedPorts=new Set(Object.keys(locks));
+    chosenRequest.search.locks=locks;
+    renderChosen(expanded);
+    $(statusId).textContent=manual ? 'Stealth mode power applied.' : !stealth ? 'Stealth mode is on.'
+      : normal ? 'Previous normal power restored.' : 'Normal power calculated for these parts.';
+  } catch(error) {
+    $(statusId).textContent=error.message; $(statusId).className='status error';
+  } finally {
+    setBusy(false);
+    panel.querySelector(`[data-editor-action="${action}"]`)?.focus({preventScroll:true});
+  }
 }
 function repriceCapturedParts(build) {
   return BuildRanking.reprice({component_prices:Object.fromEntries(build.loadout.map(row=>[row.id,row.purchase?.offers || []])),
@@ -163,7 +253,8 @@ $('selected-fit').addEventListener('change', event => {
     const alternative=comparison.choices.find(drive=>drive.id===event.target.value);
     $('quantum-ratings').innerHTML=quantumRatingsHTML(fitted,alternative);
   }
-  if(event.target.closest('.equipment-editor')) $('editor-status').textContent = 'Press Use these parts to see the change.';
+  if(event.target.closest('.equipment-editor')) $('editor-status').textContent = BuildLibrary.isStealth(chosenBuild)
+    ? 'Press Apply power to use these settings.' : 'Press Use these parts to see the change.';
 });
 $('selected-fit').addEventListener('click', async event => {
   const action = event.target.closest('[data-editor-action]')?.dataset.editorAction;
@@ -195,16 +286,14 @@ $('selected-fit').addEventListener('click', async event => {
       else if (action === 'share') await showShare(entry, $('build-share'));
       else if(action==='continue-local') {
         const url=await BuildLibrary.shareLink(entry,'http://127.0.0.1:8765/');
-        const panel=$('build-share');
-        panel.innerHTML=`<p>Start CitizenSolver on this computer, then open this build there.</p>
-          <a href="${escapeHTML(url)}" target="_blank" rel="noopener">Open this build</a>`;
-        panel.hidden=false; panel.querySelector('a').focus();
+        showLocalBuild(new URL(url).hash,$('build-share'));
       }
       else download(entry, entry.name+'.json');
     } catch(error) {$('save-status').textContent=error.message;}
     return;
   }
   if (buildCompatibility(chosenBuild)) {renderChosen(); return;}
+  if (action==='stealth-mode' || action==='stealth-pips') {await changePowerMode(action); return;}
   if (action === 'undo' || action === 'reset') {
     if (action === 'reset') {buildHistory.push(editState()); restoreEdit(BuildLibrary.clone(openedBuild));}
     else if (buildHistory.length) restoreEdit(buildHistory.pop());
@@ -215,11 +304,10 @@ $('selected-fit').addEventListener('click', async event => {
   setBusy(true); $('editor-status').textContent = action === 'apply' ? 'Checking these parts…' : 'Finding the best parts…';
   try {
     const starting=view==='owned' ? startingFit(chosenBuild.ship.id)?.build : null;
-    const basis=startFields(starting,chosenBuild.mounts);
     if (action === 'apply') {
       const result = await api('/api/evaluate', {ship:chosenBuild.ship.id, swaps:draft.swaps, profile,
         fight_ports:chosenBuild.fight_ports, combat:readRequest('ship').combat, model_version:chosenBuild.model_version, mounts:chosenBuild.mounts || {},
-        pips:$('exact-pips').checked ? Object.fromEntries([...document.querySelectorAll('[data-pip]')].map(input=>[input.dataset.pip, Number(input.value)])) : undefined,
+        pips:$('exact-pips').checked ? editorPips() : undefined,
         duration:chosenBuild.scenario.duration_seconds, revision:componentOptions.revision, full_flight_power:chosenRequest.search.full_flight_power ?? false});
       if (!result.feasible) throw new Error(result.violations.map(plainViolation).join('. ') + '. Your build is unchanged.');
       if(starting) priceFromStartingFit(result,starting);
@@ -237,6 +325,7 @@ $('selected-fit').addEventListener('click', async event => {
         throw Error('Enter a nonnegative parts budget in aUEC, or leave it blank.');
       const current=readRequest('ship');
       if(current.goal==='cargo') throw Error('Choose what to improve first.');
+      const basis=startFields(starting,chosenBuild.mounts);
       const request = {...current, ...(view==='owned'?{upgrade:true,...basis}:{}), ship:chosenBuild.ship.id, revision:componentOptions.revision,
         search:{...current.search, mounts:chosenBuild.mounts || {}, seed_swaps:draft.swaps, locks:draft.locks}};
       const result = await runJob('/api/search', request);

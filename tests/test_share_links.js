@@ -29,5 +29,17 @@ const hash=v=>'#build=v1.'+gzipSync(typeof v==='string'?v:JSON.stringify(v)).toS
   await assert.rejects(lib.readShare(hash('{"__proto__":{}}')),/Invalid share field/);
   await assert.rejects(lib.readShare(hash(' '.repeat(65537))),/size limit/);
   assert.equal(result.metrics.duration_dps,123);
+  assert.equal(lib.isStealth(result),false);
+  const quiet={...result,scenario:{...result.scenario,power_profile:'stealth_mode'},power:{allocation:{weapons:0}}};
+  const normal_power={profile:'stealth',allocation:{weapons:3}};
+  const inStealth=lib.create(entry.name,quiet,entry.request,entry.locks,{...entry.scenario,normal_power},'quiet');
+  const quietShared=await lib.readShare(await lib.shareLink(inStealth,'http://127.0.0.1:8765/'));
+  assert.equal(quietShared.build.profile,'stealth_mode');
+  assert.deepEqual(quietShared.build.pips,{weapons:0});
+  assert.deepEqual(quietShared.scenario.normal_power,normal_power);
+  assert.throws(()=>lib.validate({...inStealth,result}),/invalid/);
+  await assert.rejects(lib.readShare(hash({...quietShared,scenario:{...inStealth.scenario,
+    normal_power:{profile:'stealth_mode',allocation:{weapons:0}}}})),/invalid/);
+  assert.notEqual(lib.fitIdentity(quiet),lib.fitIdentity({...quiet,scenario:result.scenario}));
   console.log('Share links: exact Unicode/settings/mount/lock round trip; malformed, oversized and invalid payloads rejected.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

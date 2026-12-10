@@ -2,6 +2,12 @@
 const BuildLibrary = (() => {
   const key = 'citizensolver-builds-v1';
   const clone = value => JSON.parse(JSON.stringify(value));
+  const stealthProfile = 'stealth_mode';
+  const isStealth = build => build?.scenario?.power_profile === stealthProfile;
+  const validAllocation = pips => pips && typeof pips==='object' && !Array.isArray(pips) &&
+    Object.values(pips).every(v=>Number.isInteger(v) && v>=0);
+  const validNormalPower = power => power && ['damage','balanced','stealth'].includes(power.profile) &&
+    validAllocation(power.allocation);
   const validGunOwnership=value=>value==null || (typeof value==='string' && /^[0-9a-f]+$/i.test(value));
   const ownershipMatches=(saved,expected)=>(saved ?? null)===(expected ?? null);
   function validate(entry) {
@@ -14,7 +20,8 @@ const BuildLibrary = (() => {
     if (!Object.values(b.metrics).every(v=>v===null || numeric(v)) ||
         !validGunOwnership(b.gun_ownership) ||
         !Object.values(b.equipment).every(v=>typeof v==='string') ||
-        !Object.values(b.power.allocation).every(v=>Number.isInteger(v) && v>=0) ||
+        !validAllocation(b.power.allocation) ||
+        (entry.scenario.normal_power!=null && (!isStealth(b) || !validNormalPower(entry.scenario.normal_power))) ||
         !numeric(entry.scenario.duration) || entry.scenario.duration<1 || entry.scenario.duration>3600 ||
         !numeric(entry.scenario.hit_fraction) || entry.scenario.hit_fraction<0 || entry.scenario.hit_fraction>1)
       throw new Error('Saved build values or scenario settings are invalid.');
@@ -78,7 +85,7 @@ const BuildLibrary = (() => {
     const ordered=value=>Object.entries(value || {}).sort(([a],[b])=>a.localeCompare(b));
     const duration=build.scenario?.duration_seconds;
     return JSON.stringify([build.ship.id,build.data?.revision,build.model_version,build.gun_ownership ?? null,build.equipment?null:build.kind || build.id,
-      ordered(build.equipment),build.fight_ports || null,ordered(build.mounts),ordered(build.power?.allocation),
+      ordered(build.equipment),build.fight_ports || null,ordered(build.mounts),ordered(build.power?.allocation),isStealth(build),
       duration,scenario.duration ?? duration,scenario.hit_fraction ?? 1, ordered(scenario.combat || build.combat_outcome)]);
   }
   const shareLimit = 65536;
@@ -93,6 +100,7 @@ const BuildLibrary = (() => {
         !map(value.request,()=>true) || !map(value.request.search,()=>true) ||
         !scenario || !Number.isFinite(scenario.duration) || scenario.duration<1 || scenario.duration>3600 ||
         !Number.isFinite(scenario.hit_fraction) || scenario.hit_fraction<0 || scenario.hit_fraction>1 ||
+        (scenario.normal_power!=null && (s.profile!==stealthProfile || !validNormalPower(scenario.normal_power))) ||
         Object.entries(value.locks).some(([p,id])=>s.equipment[p]!==id))
       throw new Error('Incomplete or invalid CitizenSolver share link.');
     return value;
@@ -185,6 +193,7 @@ const BuildLibrary = (() => {
     }
     return rows;
   }
-  return {create, read, save, rename, remove, duplicate, validate, current, compatibility, ownershipMatches, spec, fitIdentity, differences, fitDifferences, clone, shareLink, readShare};
+  return {create, read, save, rename, remove, duplicate, validate, current, compatibility, ownershipMatches, spec, fitIdentity, differences, fitDifferences, clone, shareLink, readShare,
+    stealthProfile, isStealth};
 })();
 if (typeof module !== 'undefined') module.exports = BuildLibrary;

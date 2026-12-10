@@ -50,6 +50,8 @@ function showUpgradeStart() {
 }
 function startFields(build, mounts) {
   if(!build) return {};
+  if(BuildLibrary.isStealth(build))
+    throw Error('Switch off Stealth mode and set the restored build as your starting fit before looking for upgrades.');
   const original=build.mounts || {}, selected=mounts || {};
   if(Object.keys(original).length!==Object.keys(selected).length || Object.entries(original).some(([id,value])=>selected[id]!==value))
     throw Error('The mounts differ from your starting fit. Set the current fitted loadout as your starting fit, or use standard parts.');
@@ -727,6 +729,9 @@ async function submit(event, moveFocus = true) {
     const start=view==='owned' ? startingFit(request.ship) : null;
     if(view==='owned') {
       request.upgrade=true;
+      if(options.local_api!==false && request.goal!=='cargo' && selectedFitView==='owned' &&
+          chosenBuild?.ship.id===request.ship && BuildLibrary.isStealth(chosenBuild))
+        throw Error('Switch off Stealth mode on the selected build before looking for upgrades.');
       if(start && options.local_api!==false && request.goal!=='cargo') {
         const chosen=selectedFitView==='owned' && chosenBuild?.ship.id===request.ship ? chosenBuild : null;
         const seed=chosen && !buildCompatibility(chosen) ? chosen : start.build;
@@ -965,9 +970,11 @@ function addComparison(build,name=build.ship.name,scenario={}) {
 function renderShipComparison() {
   if(view==='guided') return renderPlainCompare(false);
   const section=$('ship-comparison'); section.hidden=!compareShips.length;
+  const builds=compareShips.map(({build})=>build);
+  const modes=builds.some(BuildLibrary.isStealth) ? builds.map(build=>BuildLibrary.isStealth(build)?'Stealth mode':'Normal') : [];
   const row=(label,cells)=>cells.some(c=>c!=null && c!=='')?`<tr><th scope="row">${label}</th>${cells.map(c=>`<td>${c==null || c===''?'—':c}</td>`).join('')}</tr>`:'';
   section.innerHTML=`<h3>Compare</h3><p class="hint">Add up to four builds.</p><div class="table-wrap"><table><thead><tr><th></th>${compareShips.map(({build,name})=>`<th scope="col">${escapeHTML(name)}<br><small>${Object.keys(build.swaps || {}).length?'New parts':'Standard parts'}</small></th>`).join('')}</tr></thead><tbody>
-    ${ShipUI.comparisonRows(compareShips.map(({build})=>build))}
+    ${ShipUI.comparisonRows(builds,modes)}
     ${row('Ship price in game (aUEC)',compareShips.map(({market})=>market.auec?number(market.auec):null))}
     ${row('Pledge price ($)',compareShips.map(({market})=>market.usd?number(market.usd):null))}
     ${row('Parts to buy (aUEC)',compareShips.map(({build})=>build.shopping?.total!=null?number(build.shopping.total):null))}

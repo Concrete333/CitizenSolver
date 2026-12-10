@@ -5,8 +5,9 @@ const gameVersion = result => 'Star Citizen '+String(result.data?.game_version |
 function libraryStatus(message) {$('library-status').textContent=message;}
 function savedDataLabel(result) {
   const compatibility=options && buildCompatibility(result);
-  if (compatibility==='gun_ownership') return ' · gun controls changed';
-  return compatibility==='older_data' ? ' · older game data' : '';
+  const power=BuildLibrary.isStealth(result) ? ' · Stealth mode' : '';
+  if (compatibility==='gun_ownership') return power+' · gun controls changed';
+  return power+(compatibility==='older_data' ? ' · older game data' : '');
 }
 function comparisonTargets(entries) {
   const ships=options?.local_api===false ? [] : (options?.ships || []).filter(s=>s.review_status==='player' || s.review_status==='variant');
@@ -74,8 +75,10 @@ function fitDifferencesHTML(entries) {
       ${row.values.map(value=>`<td>${escapeHTML(String(display(value,row.kind)))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function comparisonTable(entries) {
+  const builds=entries.map(e=>e.result);
+  const modes=builds.some(BuildLibrary.isStealth) ? builds.map(build=>BuildLibrary.isStealth(build)?'Stealth mode':'Normal') : [];
   return `<div class="table-wrap"><table><thead><tr><th></th>${entries.map(e=>`<th scope="col">${escapeHTML(e.name)}<br><small>${escapeHTML(e.result.ship.name || '')}</small></th>`).join('')}</tr></thead><tbody>
-    ${ShipUI.comparisonRows(entries.map(e=>e.result))}
+    ${ShipUI.comparisonRows(builds,modes)}
     ${entries.some(e=>e.request.combat)?'<tr><th scope="row">Selected fight</th>'+entries.map(e=>'<td>'+escapeHTML(e.request.combat?[e.request.combat.opponent,e.request.combat.people+' aboard',e.request.combat.solo?'useful alone':'',ShipUI.combatSummary(e.result.combat_outcome)].filter(Boolean).join(' · '):'—')+'</td>').join('')+'</tr>':''}
     <tr><th scope="row">Saved damage settings</th>${entries.map(e=>`<td>${number(e.scenario.duration,2)} seconds, ${number(e.scenario.hit_fraction*100,2)}% of shots hit</td>`).join('')}</tr>
     <tr><th scope="row">Parts</th>${entries.map(e=>`<td>${(e.result.loadout || []).map(r=>escapeHTML(r.name)).join(', ') || '—'}</td>`).join('')}</tr></tbody></table></div>`;
@@ -186,6 +189,10 @@ $('saved-builds').addEventListener('click', async event => {
       if (problems.includes('older_data')) panel.insertAdjacentHTML('beforeend','<p>Update older builds to the new game data before comparing weapons.</p>');
       if (problems.includes('gun_ownership')) panel.insertAdjacentHTML('beforeend','<p>Gun controls changed for one of these builds. Use Update to new game data to create an updated copy before comparing weapons.</p>');
       if (problems.some(Boolean)) return;
+      if(tested.some(e=>BuildLibrary.isStealth(e.result))) {
+        panel.insertAdjacentHTML('beforeend','<p>To calculate weapon damage, switch off Stealth mode and save a normal-power copy for comparison.</p>');
+        return;
+      }
       if(options.local_api===false) {panel.insertAdjacentHTML('beforeend','<p>To calculate weapon damage, open CitizenSolver on your computer.</p>'); return;}
       const stock_target=option.value.startsWith('stock:') ? option.value.slice('stock:'.length) : undefined;
       const ranges_m=stock_target ? ['comparison-range-near','comparison-range-far'].map(id=>Number($(id).value)) : undefined;
@@ -229,7 +236,10 @@ $('saved-builds').addEventListener('click', async event => {
     if (action==='recalculate') {
       setBusy(true);
       const result=await api('/api/recalculate', BuildLibrary.spec(entry));
-      const copy=BuildLibrary.create(entry.name+' · updated', result, entry.request, entry.locks, entry.scenario);
+      const {normal_power,...scenario}=entry.scenario;
+      if(BuildLibrary.isStealth(entry.result) && !BuildLibrary.isStealth(result))
+        throw Error('Could not update this build in Stealth mode. The original is kept.');
+      const copy=BuildLibrary.create(entry.name+' · updated', result, entry.request, entry.locks, scenario);
       copy.parent_id=entry.id; copy.previous_version={data:entry.result.data, model_version:entry.result.model_version,
         gun_ownership:entry.result.gun_ownership};
       copy.differences=BuildLibrary.differences(entry.result, result);
@@ -266,6 +276,13 @@ $('saved-builds').addEventListener('keydown',event=>{
 });
 renderLibrary();
 
+function showLocalBuild(fragment, panel) {
+  const url=new URL('http://127.0.0.1:8765/');
+  url.hash=fragment;
+  panel.innerHTML=`<p>Start CitizenSolver on this computer, then open this build there.</p>
+    <a href="${escapeHTML(url.href)}" target="_blank" rel="noopener">Open this build</a>`;
+  panel.hidden=false; panel.querySelector('a').focus();
+}
 async function showShare(entry, panel) {
   const link=await BuildLibrary.shareLink(entry, location.origin + '/');
   panel.hidden=false;
@@ -282,6 +299,13 @@ async function openSharedBuild(link) {
     let result;
     if(options.local_api===false) {
       const source=options, spec=shared.build;
+      if(spec.profile===BuildLibrary.stealthProfile) {
+        const fragment=link.trim().startsWith('#') ? link.trim() : new URL(link.trim()).hash;
+        document.querySelector('.library-panel').hidden=false;
+        showLocalBuild(fragment, $('library-share'));
+        libraryStatus('Open this shared Stealth mode build on your computer.');
+        return;
+      }
       if (spec.revision===source.data.revision && spec.model_version===source.model_version &&
           !BuildLibrary.ownershipMatches(spec.gun_ownership,gunOwnership(spec.ship,source)))
         throw Error('Gun controls changed for this ship. If you have the original saved build, open CitizenSolver and use Update to new game data.');
@@ -289,6 +313,11 @@ async function openSharedBuild(link) {
       if(!entry) throw Error("This ship isn't in the current game data.");
       result=stampBankBuild(BuildRanking.replay(index,await loadShipDetail(index,entry),spec),source);
     } else result=await api('/api/replay', shared.build);
+    if(shared.build.profile===BuildLibrary.stealthProfile && (!BuildLibrary.isStealth(result) ||
+        !sameFitMap(result.power.allocation,shared.build.pips) || !sameFitMap(result.equipment,shared.build.equipment) ||
+        !sameFitMap(result.mounts || {},shared.build.mounts || {}) ||
+        JSON.stringify(result.fight_ports)!==JSON.stringify(shared.build.fight_ports)))
+      throw Error('Could not restore this exact Stealth mode allocation.');
     const search={...shared.request.search, mounts:result.mounts, locks:shared.locks, seed_swaps:result.swaps};
     const entry=BuildLibrary.create(shared.name, result, {...shared.request,scope:'ship',ship:result.ship.id,search}, shared.locks, shared.scenario);
     if(!await openEntry(entry)) return;

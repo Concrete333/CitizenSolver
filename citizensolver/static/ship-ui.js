@@ -136,15 +136,41 @@ const ShipUI = (() => {
     }
     return {};
   }
-  function comparisonRows(builds) {
+  function operatingRows(build) {
+    const power=build.power?.allocation || {};
+    const state=points=>points==null ? null : points===0 ? 'Off' : `On (${number(points)} power)`;
+    const systems=type=>(build.loadout || []).filter(row=>row.type===type && Object.hasOwn(power,row.port));
+    const fitted=type=>systems(type).map(row=>`${row.name} · ${state(power[row.port])}`).join(', ') || null;
+    const powered=type=>{
+      const parts=systems(type);
+      const spares=type==='Shield' ? build.shield_configuration?.spares?.length || 0 : 0;
+      return parts.length ? `${parts.filter(row=>power[row.port]>0).length} of ${parts.length+spares} on` : null;
+    };
+    const {demand,available}=build.cooling || {};
+    const cooling=Number.isFinite(demand) && Number.isFinite(available)
+      ? `${available>0 ? number(100*demand/available)+'% · ' : ''}${number(demand,1)} of ${number(available,1)}` : null;
+    return [['Guns',state(power.weapons)],['Radar',fitted('Radar')],['Scanner',fitted('Scanner')],
+      ['Life support',fitted('LifeSupportGenerator')],['Engines',fitted('FlightController')],
+      ['Shields',powered('Shield')],['Shield strength',number(build.metrics?.shield_hp)],
+      ['Shield recharge a second',number(build.metrics?.shield_regen,1)],
+      ['Coolers',powered('Cooler')],['Cooling used',cooling],
+      ['Power signature (EM)',number(build.metrics?.em,1)],['Heat signature (IR)',number(build.metrics?.ir,1)],
+      ...['X','Y','Z'].map(axis=>[`Radar cross-section (${axis})`,number(build.stealth?.axes?.[axis],1)])];
+  }
+  function comparisonRows(builds, modes = []) {
     const metrics=[
       ['reference_duration_dps','Average damage per second across three target sizes'],['duration_dps','Gun damage per second, before armor'],
       ['shield_hp','Shield strength'],['shield_regen','Shield recharge a second'],
       ['em','Power signature'],['ir','Heat signature'],['signature','Radar signature'],
       ['cargo_scu','Cargo (SCU)'],['max_speed','Top speed (m/s)'],['maneuverability_score','Handling (out of 100)',100],
     ];
-    return metrics.filter(([key])=>builds.some(b=>b.metrics?.[key]!=null)).map(([key,label,scale=1])=>
-      `<tr><th scope="row">${label}</th>${builds.map(b=>`<td>${b.metrics?.[key]==null?'—':round(b.metrics[key]*scale)}</td>`).join('')}</tr>`).join('');
+    const figures=metrics.filter(([key])=>!(modes.length && ['em','ir','shield_hp','shield_regen'].includes(key)) && builds.some(b=>b.metrics?.[key]!=null))
+      .map(([key,label,scale=1])=>`<tr><th scope="row">${label}</th>${builds.map(b=>`<td>${b.metrics?.[key]==null?'—':round(b.metrics[key]*scale)}</td>`).join('')}</tr>`).join('');
+    if (!modes.length) return figures;
+    const operating=builds.map(build=>new Map(operatingRows(build)));
+    const rows=[['Power mode',modes],...Array.from(operating[0].keys(),label=>[label,operating.map(values=>values.get(label))])];
+    return rows.filter(([,cells])=>cells.some(cell=>cell!=null && cell!=='—')).map(([label,cells])=>
+      `<tr><th scope="row">${label}</th>${cells.map(value=>`<td>${escapeHTML(value ?? '—')}</td>`).join('')}</tr>`).join('')+figures;
   }
   const SLOT_WORDS = [[/\bpowerplant\b/g,'power plant'],[/\blifesupport\b/g,'life support'],[/\bcontroller flight\b/g,'flight controller'],
     [/\bquantumdrive\b/g,'quantum drive'],[/\bmissilerack\b/g,'missile rack'],[/\b0+(\d)/g,'$1'],[/\bs(\d+)\b/g,'size $1'],[/\b([a-z])\b/g,c=>c.toUpperCase()]];
@@ -436,7 +462,7 @@ const ShipUI = (() => {
     const price=rows.map(row=>`<td>${money(row.market,{}).map(escapeHTML).join('<br>') || '—'}</td>`).join('');
     return `<div class="table-wrap"><table class="compare-table"><thead><tr><th scope="col"><span class="sr-only">Fact</span></th>${head}</tr></thead><tbody>${body}<tr><th scope="row">Price</th>${price}</tr></tbody></table></div>`;
   }
-  return {combatSummary,escapeHTML,number,round,headlines,reason,metricHTML,cardHTML,miningNote,comparisonRows,comparisonLimits,comparisonMarket,portLabel,partKind,plainAlternative,ammunitionColumns,
+  return {combatSummary,escapeHTML,number,round,headlines,reason,metricHTML,cardHTML,miningNote,comparisonRows,operatingRows,comparisonLimits,comparisonMarket,portLabel,partKind,plainAlternative,ammunitionColumns,
     partsToBuy,usableQuote,shoppingPlans,shoppingHTML,installationHTML,
     pickerRows,imageURL,artHTML,previewHTML,responseJSON,sessionCardHTML,plainCompareHTML,factsHTML,money};
 })();

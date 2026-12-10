@@ -311,8 +311,101 @@ const root=path.resolve(__dirname,'..');
     const savedRevision=await page.evaluate(()=>BuildLibrary.read(localStorage).at(-1));
     assert.equal(savedRevision.result.equipment.p0,'cannon');
     assert.deepEqual(await page.evaluate(()=>BuildLibrary.read(localStorage)[0]),{...original,name:'Renamed original'});
+
+    // Isolate the UI protocol from catalogue physics. The normal restore uses the actual test API.
+    if (!await page.locator('#exact-pips').isVisible()) await page.locator('.equipment-editor summary').click();
+    await page.locator('#exact-pips').check();
+    const shieldPower=page.locator('[data-pip="p3"]');
+    const normalShield=(await shieldPower.inputValue())==='2' ? '1' : '2';
+    await shieldPower.fill(normalShield);
+    await page.locator('[data-editor-action="apply"]').click();
+    await page.getByText('Parts changed.',{exact:true}).waitFor();
+    await page.locator('#build-name').fill('Owner manual power');
+    await page.locator('[data-editor-action="save"]').click();
+    await page.getByText('Saved “Owner manual power” in this browser.',{exact:true}).waitFor();
+    const normal=await page.evaluate(()=>BuildLibrary.read(localStorage).at(-1));
+    const requests=[];
+    await page.route('**/api/evaluate',route=>{
+      const spec=route.request().postDataJSON();
+      requests.push(spec);
+      if(spec.profile!=='stealth_mode') return route.continue();
+      const b=normal.result;
+      return route.fulfill({json:{...b,scenario:{...b.scenario,power_profile:spec.profile},
+        power:{...b.power,allocation:spec.pips || {...b.power.allocation,weapons:0,p3:1,p4:1}},
+        cooling:{demand:8,available:14},metrics:{...b.metrics,em:731.8,ir:302.2,duration_dps:0,reference_duration_dps:0},
+        weapons:[]}});
+    });
+    const stealthSwitch=page.getByRole('switch',{name:'Stealth mode',exact:true});
+    await stealthSwitch.click();
+    await page.getByText('Stealth mode is on.',{exact:true}).waitFor();
+    assert.equal(await stealthSwitch.getAttribute('aria-checked'),'true');
+    assert.equal(Object.hasOwn(requests.at(-1),'pips'),false);
+    const operating=page.getByRole('table',{name:'Operating systems and signatures'});
+    assert.match(await operating.getByRole('row',{name:/^Cooling used/}).innerText(),/57%/);
+    assert.match(await operating.getByRole('row',{name:/^Guns/}).innerText(),/Off/);
+    if (!await page.locator('[data-pip="p4"]').isVisible()) await page.getByText('Adjust Stealth mode power',{exact:true}).click();
+    await page.locator('[data-pip="p4"]').fill('2');
+    await page.getByRole('button',{name:'Apply power',exact:true}).click();
+    await page.getByText('Stealth mode power applied.',{exact:true}).waitFor();
+    assert.equal(requests.at(-1).profile,'stealth_mode');
+    assert.equal(requests.at(-1).pips.weapons,0);
+    assert.equal(requests.at(-1).pips.p4,2);
+    await page.locator('#build-name').fill('Owner Stealth mode');
+    await page.locator('[data-editor-action="save"]').click();
+    await page.getByText('Saved “Owner Stealth mode” in this browser.',{exact:true}).waitFor();
+    const quietFit=await page.evaluate(()=>BuildLibrary.read(localStorage).at(-1));
+    assert.deepEqual(quietFit.scenario.normal_power.allocation,normal.result.power.allocation);
+    await page.locator('[data-library-action="open"]').last().click();
+    await page.waitForFunction(()=>!document.getElementById('solve').disabled);
+    await operating.getByRole('row',{name:/^Guns/}).waitFor();
+    assert.equal(await stealthSwitch.getAttribute('aria-checked'),'true');
+    await page.locator('[data-editor-action="share"]').click();
+    const quietLink=await page.getByLabel('Build share link',{exact:true}).inputValue();
+    const staticPage=await browser.newPage();
+    await staticPage.route(/^https:\/\//,route=>route.abort());
+    await staticPage.route('**/options.json',route=>route.fulfill({json:{...options,local_api:false}}));
+    await staticPage.goto(quietLink);
+    const localLink=staticPage.getByRole('link',{name:'Open this build',exact:true});
+    await localLink.waitFor();
+    assert.equal(await localLink.getAttribute('href'),'http://127.0.0.1:8765/'+new URL(quietLink).hash);
+
+    // A prepared normal result can match the same parts, duration, mounts and pips.
+    const collision=await page.evaluate(async entry=>{
+      const b=entry.result;
+      const stealth={...entry,result:{...b,scenario:{...b.scenario,power_profile:'stealth_mode'}}};
+      return {normal:BuildLibrary.spec(entry),stealth:BuildLibrary.spec(stealth),
+        link:await BuildLibrary.shareLink(stealth,location.origin)};
+    },normal);
+    assert.notEqual(collision.normal.profile,collision.stealth.profile);
+    assert.deepEqual({...collision.normal,profile:'stealth_mode'},collision.stealth);
+    await staticPage.goto(collision.link);
+    const exactHandoff='http://127.0.0.1:8765/'+new URL(collision.link).hash;
+    await staticPage.waitForFunction(url=>document.querySelector('#library-share a')?.href===url,exactHandoff);
+    await staticPage.locator('#import-build').setInputFiles({name:'stealth.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify(quietFit))});
+    await staticPage.getByText('Imported as a new copy.',{exact:true}).waitFor();
+    await staticPage.locator('[data-library-action="open"]').click();
+    const readOnly=staticPage.getByRole('table',{name:'Operating systems and signatures'});
+    await readOnly.getByRole('row',{name:/^Guns/}).waitFor();
+    assert.match(await readOnly.getByRole('row',{name:/^Heat signature/}).innerText(),/302\.2/);
+    assert.equal(await staticPage.getByRole('switch',{name:'Stealth mode',exact:true}).count(),0);
+    await staticPage.close();
+    await stealthSwitch.click();
+    await page.getByText('Previous normal power restored.',{exact:true}).waitFor();
+    assert.equal(await stealthSwitch.getAttribute('aria-checked'),'false');
+    assert.deepEqual(requests.at(-1).pips,normal.result.power.allocation);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+    for (const box of await page.locator('[data-compare-id]').all()) await box.uncheck();
+    await page.getByRole('checkbox',{name:'Owner manual power',exact:true}).check();
+    await page.getByRole('checkbox',{name:'Owner Stealth mode',exact:true}).check();
+    await page.locator('#compare-saved').click();
+    const savedComparison=page.locator('#comparison');
+    assert.deepEqual(await savedComparison.getByRole('row',{name:/^Power mode/}).getByRole('cell').allTextContents(),
+      ['Normal','Stealth mode']);
+    await savedComparison.getByText(/switch off Stealth mode and save a normal-power copy/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>BuildLibrary.read(localStorage).at(-1)),quietFit);
     assert.deepEqual(errors,[]);
-    console.log('Browser journeys passed: guided search, exact save/reopen, preferences, duplicate, apply/undo/reset, saved and stock target comparisons, recalculated copy, archived import, keyboard, 390px mobile.');
+    console.log('Browser journeys passed: guided search, saved fits and comparisons, archived import, keyboard, 390px mobile, Stealth mode save/share and exact power restore.');
   } finally {
     if(browser) await browser.close();
     server.stdin.end('stop\n');
