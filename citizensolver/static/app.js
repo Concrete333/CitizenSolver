@@ -510,10 +510,14 @@ function shipMarketHTML(market) {
 }
 function resultDetailsHTML(r,report) {
   const m=r.metrics, market=r.market || {}, cargoOnly=r.kind==='ship';
-  const changedPorts=Object.keys(r.swaps || {}).length;
+  const rows=r.loadout || [];
+  const changed=row=>r.parts_owned ? r.parts_owned[row.port]!==row.id : row.changed;
+  const changedPorts=rows.filter(changed).length;
+  const changeLabel=r.parts_owned?'changed':'new';
+  const changeSummary=r.parts_owned?`${changedPorts} ${changedPorts===1?'slot':'slots'} changed`:`${changedPorts} new`;
   const baseline=r.stock_comparison?.result || (report.baseline?.ship.id===r.ship.id ? report.baseline:null);
   const pips=r.power?.allocation || {};
-  const loadout=(r.loadout || []).map(i=>`<tr><td>${escapeHTML(ShipUI.portLabel(i))}</td><td class="${i.changed?'changed':''}">${escapeHTML(i.name)}${i.changed?' · new':''}</td><td>${escapeHTML(ShipUI.partKind(i.type,i.size))}</td><td>${pips[i.port] ?? (i.type==='WeaponGun'?'Shared':'')}</td></tr>`).join('');
+  const loadout=rows.map(i=>`<tr><td>${escapeHTML(ShipUI.portLabel(i))}</td><td class="${changed(i)?'changed':''}">${escapeHTML(i.name)}${changed(i)?' · '+changeLabel:''}</td><td>${escapeHTML(ShipUI.partKind(i.type,i.size))}</td><td>${pips[i.port] ?? (i.type==='WeaponGun'?'Shared':'')}</td></tr>`).join('');
   const extraStats=[...displayMetrics,['signature','Radar signature','',true],['maneuverability_score','Handling','/ 100',false,100],['max_speed','Top speed','m/s'],['scm_speed','Combat speed','m/s'],['roll','Roll speed','° a second'],['sustained_dps','Gun damage per second, steady',''],['burst_dps','Gun damage per second, first seconds',''],['hull_hp','Hull strength',''],['armor_hp','Armor strength','']];
   const weights=report.request.search.weights || {};
   return `${shipMarketHTML(market)}
@@ -521,7 +525,7 @@ function resultDetailsHTML(r,report) {
     <div class="metric-grid">${extraStats.map(s=>metricHTML(m,s,baseline,r.parts_owned?'your starting fit':'standard parts')).join('')}</div>
     ${referenceDamageHTML(r)}${missileHTML(r.missiles)}
     ${cargoOnly?'':weaponReachHTML(r.weapons,report.request.search.min_range)+fittedSystemsHTML(r)}
-    ${cargoOnly || !r.loadout?.length?'':`<details class="fit-details"><summary>Parts and power${changedPorts?` · ${changedPorts} new`:''}</summary>${r.power?`<p>Power used: ${number(r.power.used)} of ${number(r.power.available)}.${r.cooling?` Cooling used: ${round(r.cooling.demand)} of ${round(r.cooling.available)}.`:''}</p>`:''}<div class="table-wrap"><table><thead><tr><th>Slot</th><th>Part</th><th>Kind</th><th>Power</th></tr></thead><tbody>${loadout}</tbody></table></div>${pips.weapons?`<p>Power for the guns: ${number(pips.weapons)}.</p>`:''}</details>`}
+    ${cargoOnly || !rows.length?'':`<details class="fit-details"><summary>Parts and power${changedPorts?' · '+changeSummary:''}</summary>${r.power?`<p>Power used: ${number(r.power.used)} of ${number(r.power.available)}.${r.cooling?` Cooling used: ${round(r.cooling.demand)} of ${round(r.cooling.available)}.`:''}</p>`:''}<div class="table-wrap"><table><thead><tr><th>Slot</th><th>Part</th><th>Kind</th><th>Power</th></tr></thead><tbody>${loadout}</tbody></table></div>${pips.weapons?`<p>Power for the guns: ${number(pips.weapons)}.</p>`:''}</details>`}
     ${r.priority_scores?`<details class="fit-details"><summary>Why it ranks here</summary><div class="table-wrap"><table><thead><tr><th>What matters</th><th>Your share</th><th>Its score out of 100</th><th>Points</th></tr></thead><tbody>${Object.entries(r.priority_scores).map(([k,v])=>`<tr><td>${definitions[k][0]}</td><td>${weights[k]}%</td><td>${round(v)}</td><td>${round(v*weights[k]/100)}</td></tr>`).join('')}</tbody></table></div></details>`:''}`;
 }
 function stockDetail(panel,report,row) {
@@ -723,12 +727,14 @@ async function submit(event, moveFocus = true) {
         const seed=chosen && !buildCompatibility(chosen) ? chosen : start.build;
         request.search.seed_swaps={...seed.swaps};
         request.search.mounts={...seed.mounts};
-        if(seed===chosen) request.search.locks=Object.fromEntries([...lockedPorts].map(port=>[port,seed.equipment[port]]));
+        request.search.locks=seed===chosen ? chosenLocks() : start.locks;
         Object.assign(request,startFields(start.build,request.search.mounts));
       }
       if(start && options.local_api===false && request.goal!=='cargo') {
         clearResults();
-        if(!await chooseFit(start.build,start.request)) return;
+        const handoff=BuildLibrary.create(start.name,start.build,{...request,people:Number($('fight-people').value) || 1},
+          start.locks,start.scenario);
+        if(!await chooseFit(handoff.result,handoff.request,handoff)) return;
         setStatus('To compare from your fitted parts, use Open on my computer on this build and set it as your starting fit there.');
         if(moveFocus) focusSection($('search-status'));
         return;

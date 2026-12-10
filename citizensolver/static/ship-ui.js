@@ -5,7 +5,16 @@ const ShipUI = (() => {
   const number = (value, decimals=0) => value == null ? '—' : Number(value).toLocaleString(undefined,{maximumFractionDigits:decimals});
   const text = value => typeof value==='string' ? value.trim() : '';
   const usableQuote = offer => text(offer?.shop) && Number.isFinite(offer.price) && offer.price>0;
-  const needsPart = (build, row) => build.parts_owned ? row.id!==build.parts_owned[row.port] : !!row.changed;
+  function partsToBuy(build) {
+    const quantities=new Map();
+    const parts=build.parts_owned ? Object.values(build.equipment) : (build.loadout || []).filter(row=>row.changed).map(row=>row.id);
+    for(const id of parts) quantities.set(id,(quantities.get(id) || 0)+1);
+    for(const id of Object.values(build.parts_owned || {})) {
+      if(quantities.get(id)>1) quantities.set(id,quantities.get(id)-1);
+      else quantities.delete(id);
+    }
+    return quantities;
+  }
   const quoteDate = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   function quoteTime(value) {
     const time = typeof value==='number' || /^\d+$/.test(text(value)) ? Number(value)*1000 : Date.parse(value);
@@ -391,7 +400,7 @@ const ShipUI = (() => {
     return `<div class="table-wrap"><table class="compare-table"><thead><tr><th scope="col"><span class="sr-only">Fact</span></th>${head}</tr></thead><tbody>${body}<tr><th scope="row">Price</th>${price}</tr></tbody></table></div>`;
   }
   return {combatSummary,escapeHTML,number,round,headlines,reason,metricHTML,cardHTML,miningNote,comparisonRows,comparisonLimits,comparisonMarket,portLabel,partKind,plainAlternative,ammunitionColumns,
-    needsPart,usableQuote,shoppingPlans,shoppingHTML,
+    partsToBuy,usableQuote,shoppingPlans,shoppingHTML,
     pickerRows,imageURL,artHTML,previewHTML,responseJSON,sessionCardHTML,plainCompareHTML,factsHTML,money};
 })();
 if (typeof module!=='undefined') module.exports=ShipUI;

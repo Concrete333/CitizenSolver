@@ -119,6 +119,32 @@ class Workbench(unittest.TestCase):
         with self.assertRaises(ValueError):
             limits({"max_usd":float('nan')})
 
+    def test_owned_shield_reused_in_another_socket_without_rebuying(self):
+        self.catalogue.items['flight']['Ifcs']['MaxSpeed'] = 1010
+        strong = copy.deepcopy(self.catalogue.items['shield'])
+        strong.update(ClassName='strong', UUID='strong')
+        strong['Shield']['MaxShieldHealth'] = 3000
+        self.catalogue.items['strong'] = strong
+        self.catalogue.by_type['Shield'].append(strong)
+        socket = next(row for row in self.ship['Loadout'] if row['PortId'] == 'p3')
+        self.ship['Loadout'].append({**socket, 'PortId':'p5', 'HardpointName':'slot5'})
+        market = {'downloaded_at':'fixture', 'items':{'strong':{'offers':[
+            {'shop':'Fixture seller', 'price':15000}, {'shop':None, 'price':1}]}}}
+        locks = {'p5':'strong'}
+        request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'speed', 'upgrade':True,
+                   'base_swaps':{'p3':'strong'},
+                   'search':{'equipment_mode':'shop', 'locks':locks, 'full_flight_power':True}}
+        [moved] = search_workbench(self.catalogue, request, component_market=market)['results']
+        self.assertEqual(moved['equipment']['p3'], 'shield')
+        self.assertEqual(moved['equipment']['p5'], 'strong')
+        self.assertEqual(moved['shopping']['total'], 0)
+        self.assertEqual(moved['shopping']['items'], [])
+
+        locks['p3'] = 'strong'
+        [extra] = search_workbench(self.catalogue, request, component_market=market)['results']
+        self.assertEqual(extra['shopping']['total'], 15000)
+        self.assertEqual([(row['id'], row['quantity']) for row in extra['shopping']['items']], [('strong', 1)])
+
     def test_filters_apply_to_specific_ship_and_class(self):
         market = {"ships":{"test_ship":{"usd":100,"auec":1000,"hangar":"Small","in_game_listing":True}}}
         for scope in ("ship", "class"):

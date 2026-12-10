@@ -1,4 +1,5 @@
 """Recorded NPC component sellers, joined to game items by UUID, never by name."""
+from collections import Counter
 from datetime import datetime, timezone
 import math
 from pathlib import Path
@@ -72,24 +73,26 @@ def offers_for(item, market):
 
 
 def reported_unit_price(offers):
-    return min((o['price'] for o in offers if isinstance(o.get('price'), (int, float))), default=None)
+    return min((o['price'] for o in offers if isinstance(o.get('shop'), str) and o['shop'].strip()
+                and type(o.get('price')) in (int, float) and math.isfinite(o['price']) and o['price'] > 0), default=None)
+
+
+def parts_to_buy(equipment, owned):
+    return Counter(equipment.values()) - Counter(owned.values())
 
 
 def annotate_equipment(result, catalogue, market):
+    loadout = result.get('loadout', [])
+    needed = (parts_to_buy(result['equipment'], result['parts_owned']) if 'parts_owned' in result
+              else Counter(row['id'] for row in loadout if row['changed']))
     shopping = {}
-    for row in result.get("loadout", []):
+    for row in loadout:
         offers = offers_for(catalogue.items[row["id"]], market)
         row["purchase"] = {"status": "stock" if not row["changed"] else "listed" if offers else "unknown",
                            "offers": offers}
-        needs_part = row['id'] != result['parts_owned'].get(row['port']) if 'parts_owned' in result else row['changed']
-        if needs_part:
-            if row['id'] not in shopping:
-                prices = [o['price'] for o in offers if isinstance(o.get('shop'), str) and o['shop'].strip()
-                          and type(o.get('price')) in (int, float) and math.isfinite(o['price']) and o['price'] > 0]
-                shopping[row['id']] = {'id': row['id'], 'name': row['name'], 'quantity': 0, 'offers': offers,
-                                       'unit_price': min(prices, default=None)}
-            group = shopping[row['id']]
-            group['quantity'] += 1
+        if needed[row['id']] and row['id'] not in shopping:
+            shopping[row['id']] = {'id': row['id'], 'name': row['name'], 'quantity': needed[row['id']],
+                                   'offers': offers, 'unit_price': reported_unit_price(offers)}
     rows = list(shopping.values())
     for row in rows:
         row['subtotal'] = row['unit_price'] * row['quantity'] if row['unit_price'] is not None else None

@@ -29,7 +29,7 @@ async function chooseFit(build, request, entry = null) {
   try {
     const current = buildCompatibility(build)===null;
     const hasLoadout=Array.isArray(build.loadout) && build.power.bounds && Number.isFinite(build.scenario?.duration_seconds);
-    const quoteItems=hasLoadout ? [...new Set(build.loadout.filter(row=>ShipUI.needsPart(build,row)).map(row=>row.id))] : [];
+    const quoteItems=hasLoadout ? [...ShipUI.partsToBuy(build).keys()] : [];
     const params=new URLSearchParams({ship:build.ship.id,mounts:JSON.stringify(build.mounts || {}),fight_ports:JSON.stringify(build.fight_ports || null)});
     if(quoteItems.length) params.set('quote_items',JSON.stringify(quoteItems));
     const components = hasLoadout && current && options.local_api!==false ? await api('/api/components?'+params) : {ports:[], revision:build.data.revision};
@@ -44,6 +44,8 @@ async function chooseFit(build, request, entry = null) {
     }
     if(quoteItems.length && quotes.equipment_source?.downloaded_at) {
       build=BuildRanking.reprice(quotes,BuildLibrary.clone(build),quoteItems);
+    } else if(current && hasLoadout && build.parts_owned) {
+      build=repriceCapturedParts(BuildLibrary.clone(build));
     }
     const previous=chosenBuild?editState():null;
     chosenBuild = build; chosenRequest = structuredClone(request); componentOptions = components;
@@ -103,10 +105,16 @@ function editorDraft() {
   });
   return {swaps,locks};
 }
-function priceFromStartingFit(build, starting) {
-  build.parts_owned={...starting.equipment};
+function repriceCapturedParts(build) {
   return BuildRanking.reprice({component_prices:Object.fromEntries(build.loadout.map(row=>[row.id,row.purchase?.offers || []])),
     equipment_source:build.equipment_source},build);
+}
+function priceFromStartingFit(build, starting) {
+  build.parts_owned={...starting.equipment};
+  return repriceCapturedParts(build);
+}
+function chosenLocks() {
+  return Object.fromEntries(Object.entries(chosenBuild.equipment).filter(([port])=>lockedPorts.has(port)));
 }
 $('selected-fit').addEventListener('input', event => {
   if (event.target.id === 'build-name') chosenName=event.target.value;
@@ -121,7 +129,8 @@ $('selected-fit').addEventListener('click', async event => {
   if (!action || busy) return;
   if(action==='starting-fit') {
     chosenBuild=priceFromStartingFit(BuildLibrary.clone(chosenBuild),chosenBuild);
-    declaredStart={build:BuildLibrary.clone(chosenBuild),request:BuildLibrary.clone(chosenRequest),name:chosenName};
+    declaredStart={build:BuildLibrary.clone(chosenBuild),name:chosenName.trim() || chosenBuild.ship.name+' build',
+      locks:chosenLocks(),scenario:BuildLibrary.clone(chosenScenario)};
     showUpgradeStart();
     markDirty();
     renderChosen($('selected-fit').querySelector('.equipment-editor').open);

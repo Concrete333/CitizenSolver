@@ -29,7 +29,7 @@ const repriced=Ranking.hydrate(trading,ranked,{ship:changed}).results[0];
 assert.equal(repriced.shopping.total,150,'Use current prices, never cached detail prices');
 assert.equal(repriced.loadout[0].purchase.offers[0].shop,'New shop');
 assert.equal(changed.builds.build.shopping.total,10,'Do not mutate saved physical build');
-const existing={parts_owned:{a:'gun',b:'obsolete'},loadout:[
+const existing={parts_owned:{a:'gun',b:'obsolete'},equipment:{a:'gun',b:'stock',c:'radar'},loadout:[
   {port:'a',id:'gun',name:'Gun',changed:true},{port:'b',id:'stock',name:'Stock part',changed:false},
   {port:'c',id:'radar',name:'Radar',changed:false,purchase:{offers:[]}}]};
 Ranking.reprice({component_prices:{stock:[{price:12,shop:null},{price:null,shop:'Test shop'}],
@@ -37,6 +37,15 @@ Ranking.reprice({component_prices:{stock:[{price:12,shop:null},{price:null,shop:
 assert.deepEqual(existing.shopping.items.map(row=>[row.id,row.quantity,row.unit_price]),[['stock',1,null],['radar',1,50]]);
 assert.equal(existing.shopping.total,null);
 assert.equal(existing.shopping.known_subtotal,50);
+const moved={parts_owned:{a:'gun',b:'shield',c:'gun'},equipment:{a:'shield',b:'gun',c:'gun'},loadout:[
+  {port:'a',id:'shield',name:'Shield',changed:false},{port:'b',id:'gun',name:'Gun',changed:true}]};
+Ranking.reprice(trading,moved);
+assert.equal(moved.shopping.total,0,'Moving exact parts between sockets needs no purchases');
+moved.equipment.a='gun';
+moved.loadout[0]={port:'a',id:'gun',name:'Gun',changed:true};
+Ranking.reprice(trading,moved);
+assert.deepEqual(moved.shopping.items.map(row=>[row.id,row.quantity]),[['gun',1]]);
+assert.equal(moved.shopping.total,75,'Count the gun that remains fitted at the unmodeled socket');
 assert.equal(Ranking.rank({...trading,component_prices:{}},{...body,search:{...body.search,equipment_mode:'shop'}}).results.length,0,'A removed seller cannot remain eligible while rebuilding');
 trading.ships[0].quantum_drive=false;
 ranked=Ranking.rank(trading,body);
