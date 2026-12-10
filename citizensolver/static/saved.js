@@ -29,7 +29,8 @@ function renderLibrary() {
     const rangeOptions=selected=>(options?.fight_ranges_m || []).map(range=>`<option value="${range}" ${String(range)===selected?'selected':''}>${number(range)} m</option>`).join('');
     const near=$('comparison-range-near')?.value || '500', far=$('comparison-range-far')?.value || '1000';
     $('saved-builds').innerHTML = entries.length ? entries.map(e=>`<article class="saved-row"><label class="check"><input type="checkbox" data-compare-id="${escapeHTML(e.id)}" ${checked.has(e.id)?'checked':''}>${escapeHTML(e.name)}</label><p>${escapeHTML(e.result.ship.name || '')} · ${escapeHTML(gameVersion(e.result))}${savedDataLabel(e.result)}</p><div class="editor-actions">${['open','duplicate','export','share','recalculate','rename','remove'].map(a=>`<button type="button" class="quiet" data-library-action="${a}" ${a==='recalculate' && options?.local_api===false?'disabled title="Needs CitizenSolver open on your computer"':''} data-id="${escapeHTML(e.id)}">${{open:'Open',duplicate:'Duplicate',export:'Download',share:'Share link',recalculate:'Update to new game data',rename:'Rename',remove:'Remove'}[a]}</button>`).join('')}</div><div class="rename-build" hidden><label>Build name<input type="text" maxlength="120" value="${escapeHTML(e.name)}"></label><button type="button" class="quiet" data-library-action="save-name" data-id="${escapeHTML(e.id)}">Save name</button></div></article>`).join('') +
-      `<div ${options?.local_api===false?'hidden':''}><label for="compare-duration">Calculation time (seconds)</label><input id="compare-duration" type="number" min="1" max="3600" value="${escapeHTML(duration)}">
+      `<div ${options?.local_api===false?'hidden':''}><p class="hint">The same calculation time and hit share apply to every selected build.</p>
+      <label for="compare-duration">Calculation time (seconds)</label><input id="compare-duration" type="number" min="1" max="3600" value="${escapeHTML(duration)}">
       <label for="compare-hit">Assumed share of shots that hit (0 to 1)</label><input id="compare-hit" type="number" min="0" max="1" step="any" value="${escapeHTML(hit)}">
       <label for="comparison-target">Target ship (optional)</label><select id="comparison-target">${comparisonTargets(entries)}</select>
       <details id="comparison-ranges" hidden><summary>Comparison distances</summary><label for="comparison-range-near">First range</label><select id="comparison-range-near">${rangeOptions(near)}</select>
@@ -53,20 +54,39 @@ async function openEntry(entry) {
   if (entry.differences) $('save-status').textContent = `Updated copy. ${entry.differences.length} ${entry.differences.length===1?'change':'changes'} recorded.`;
   return true;
 }
+function fitDifferencesHTML(entries) {
+  const rows=BuildLibrary.fitDifferences(entries);
+  if (!rows.length) return '';
+  const label=({kind,port,slot})=>{
+    const name=ShipUI.portLabel(slot) || port;
+    if (kind==='crew') return 'Crew aboard';
+    if (kind==='power') return port==='weapons' ? 'Gun power' : `${name} power`;
+    return kind==='station' ? `${name} firing station` : name;
+  };
+  const display=(value,kind)=>{
+    if (value==null) return '—';
+    if (kind==='station') return value ? 'Active' : 'Inactive';
+    return kind==='power' ? `${number(value)} points` : value;
+  };
+  return `<h4>Recorded fit differences</h4><div class="table-wrap"><table aria-label="Recorded fit differences">
+    <thead><tr><th scope="col">Slot or setting</th>${entries.map(e=>`<th scope="col">${escapeHTML(e.name)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(row=>`<tr><th scope="row">${escapeHTML(label(row))}</th>
+      ${row.values.map(value=>`<td>${escapeHTML(String(display(value,row.kind)))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
 function comparisonTable(entries) {
   return `<div class="table-wrap"><table><thead><tr><th></th>${entries.map(e=>`<th scope="col">${escapeHTML(e.name)}<br><small>${escapeHTML(e.result.ship.name || '')}</small></th>`).join('')}</tr></thead><tbody>
     ${ShipUI.comparisonRows(entries.map(e=>e.result))}
     ${entries.some(e=>e.request.combat)?'<tr><th scope="row">Selected fight</th>'+entries.map(e=>'<td>'+escapeHTML(e.request.combat?[e.request.combat.opponent,e.request.combat.people+' aboard',e.request.combat.solo?'useful alone':'',ShipUI.combatSummary(e.result.combat_outcome)].filter(Boolean).join(' · '):'—')+'</td>').join('')+'</tr>':''}
-    <tr><th scope="row">Weapon calculation</th>${entries.map(e=>`<td>${number(e.scenario.duration)} seconds, ${number(e.scenario.hit_fraction*100)}% of shots hit</td>`).join('')}</tr>
+    <tr><th scope="row">Saved damage settings</th>${entries.map(e=>`<td>${number(e.scenario.duration,2)} seconds, ${number(e.scenario.hit_fraction*100,2)}% of shots hit</td>`).join('')}</tr>
     <tr><th scope="row">Parts</th>${entries.map(e=>`<td>${(e.result.loadout || []).map(r=>escapeHTML(r.name)).join(', ') || '—'}</td>`).join('')}</tr></tbody></table></div>`;
 }
 function timelineHTML(report, entries) {
   const final=report.results.map(r=>r.timeline.at(-1));
   const types=[['Physical','Physical'],['Energy','Energy'],['Thermal','Heat'],['Distortion','Distortion']];
   const ammo=report.results.map((r,i)=>ShipUI.ammunitionColumns(final[i].ammunition_remaining,r.weapons,entries[i].result.loadout));
-  return `<p>Over ${number(report.scenario.duration)} seconds, with ${number(report.scenario.hit_fraction*100)}% of shots hitting, from ${report.scenario.crew==='pilot guns only'?"the pilot's guns":"the guns on the selected stations"}.</p>
+  return `<p>Every build uses ${number(report.scenario.duration,2)} seconds for this outgoing damage calculation, with ${number(report.scenario.hit_fraction*100,2)}% of shots hitting, from ${report.scenario.crew==='pilot guns only'?"the pilot's guns":"the guns on the selected stations"}.</p>
     ${report.target_defense ? `<p>The ${escapeHTML(report.target_defense.ship.name)} has ${number(report.target_defense.shield_hp)} shield strength and recharges ${number(report.target_defense.nominal_regen_per_second)} a second.</p>` : ''}
-    <div class="table-wrap"><table><thead><tr><th>Damage over ${number(report.scenario.duration)} seconds</th>${entries.map(e=>`<th scope="col">${escapeHTML(e.name)}</th>`).join('')}</tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>Damage over ${number(report.scenario.duration,2)} seconds</th>${entries.map(e=>`<th scope="col">${escapeHTML(e.name)}</th>`).join('')}</tr></thead><tbody>
     ${types.map(([t,label])=>`<tr><th scope="row">${label}</th>${final.map(f=>`<td>${number(f.potential_damage[t])}</td>`).join('')}</tr>`).join('')}
     <tr><th scope="row">Shots left</th>${final.map((f,i)=>`<td>${ammo[i].map(({port,label})=>`${escapeHTML(label)} · ${number(f.ammunition_remaining[port])}`).join('<br>') || 'No guns that run out'}</td>`).join('')}</tr></tbody></table></div>
     <details><summary>Damage over time</summary>${report.results.map((r,i)=>`<h3>${escapeHTML(entries[i].name)}</h3>
@@ -157,7 +177,7 @@ $('saved-builds').addEventListener('click', async event => {
       const selected=entries.filter(e=>ids.has(e.id));
       if (!selected.length || selected.length>4) throw new Error('Select one to four saved builds.');
       const panel=$('comparison'); panel.hidden=false;
-      panel.innerHTML='<h3>Saved builds side by side</h3>'+comparisonTable(selected);
+      panel.innerHTML='<h3>Saved builds side by side</h3>'+fitDifferencesHTML(selected)+comparisonTable(selected);
       focusSection(panel.querySelector('h3'));
       const picker=$('comparison-target'), option=picker.selectedOptions[0];
       const target=entries.find(e=>`saved:${e.id}`===option.value);
