@@ -43,13 +43,15 @@ const SessionPicks = (() => {
     const pick = (value, allowed) => allowed.includes(value) ? value : null;
     const activities = [...new Set(Array.isArray(answers.activities) ? answers.activities : [])]
       .filter(id => CHOICES.some(([choice]) => choice===id)).slice(0,2);
+    const carry = Array.isArray(answers.companion) ? answers.companion : [answers.companion];
+    const companion = [...new Set(carry)].filter(id=>QUESTIONS.companion[1].some(([choice])=>choice===id));
     const who = pick(answers.who,['alone','friend','group']);
     return {who, ...(who && who!=='alone' && answers.jobs==='passengers'?{jobs:'passengers'}:{}), ...(who==='group' && Number.isInteger(answers.people) && answers.people>=3 ? {people:answers.people}:{}),
       solo: who && who!=='alone' ? pick(answers.solo,['yes','no']) : null,
       activities, focus: pick(answers.focus,['everything','one_job']),
-      companion: QUESTIONS.companion[1].find(([id])=>id===answers.companion)?.[0] || null};
+      companion};
   }
-  const hasPreference = (a, base) => !!(a.activities.length || a.who || a.focus || a.companion ||
+  const hasPreference = (a, base) => !!(a.activities.length || a.who || a.focus || a.companion.length ||
     base.max_auec!=null || base.max_usd!=null);
   const friends = a => a.who==='friend' ? 1 : a.who==='group' ? (a.people || 3)-1 : 0;
   // A seat that needs a second person adds nothing when the ship must work alone.
@@ -93,7 +95,7 @@ const SessionPicks = (() => {
   }
   function passes(row, activity, a) {
     const p = profile(row);
-    if(a.companion && !fitsAboard(row.ship).some(f=>f.categories?.includes(a.companion))) return false;
+    if(a.companion.length && !matchCarry(row.ship,a.companion).length) return false;
     if(friends(a) && a.activities.includes('exploration')) {
       const aboard=1+friends(a);
       if((p.travel_seats ?? p.seats ?? row.ship.crew ?? 0)<aboard) return false;
@@ -167,7 +169,7 @@ const SessionPicks = (() => {
     const lists = {}, reports = [], requests = {};
     for(const activity of chosen) {
       const req=request(base,activity,index);
-      if(a.companion && !a.activities.length) {
+      if(a.companion.length && !a.activities.length) {
         req.role_first=false;
         req.goal='catalogue';
       }
@@ -267,6 +269,28 @@ const SessionPicks = (() => {
     return [`${has} If you die within ${reach(m.reach_km)}, you wake up on board, ${returns(m.returns)} per refill.`, 2];
   }
   const fitsAboard = ship => (ship.profile?.fits_inside || []).filter(f=>f.fits!==false && ['vehicle','ship'].includes(f.kind));
+  function assignCarry([choice,...rest], fits) {
+    if(!choice) return [];
+    for(const fit of fits) {
+      if(!fit.categories?.includes(choice)) continue;
+      const assigned = assignCarry(rest,fits.filter(item=>item!==fit));
+      if(assigned) return [fit,...assigned];
+    }
+    return null;
+  }
+  function matchCarry(ship, choices=[]) {
+    if(!choices.length) return [];
+    const fits=fitsAboard(ship);
+    if(choices.length===1) return fits.filter(f=>f.categories?.includes(choices[0]));
+    for(const load of ship.profile?.fits_together || []) {
+      if(load.items.length<choices.length) continue;
+      const items=load.items.map(name=>fits.find(f=>f.what===name));
+      if(items.some(item=>!item)) continue;
+      const match=assignCarry(choices,items);
+      if(match) return match;
+    }
+    return [];
+  }
   function doing(row, a, activity) {
     const p = profile(row), out = [];   // [sentence, sentence count, priority]
     const crew = friends(a), seats = p.jobs || {};
@@ -431,6 +455,6 @@ const SessionPicks = (() => {
       && price(row,currency)<=price(lead,currency)*.9) return 'A cheaper start';
     return {best:'Best fit', other:'The other choice', cheaper:'A cheaper start'}[row.pick] || 'Also fits';
   }
-  return {CHOICES, QUESTIONS, normal, hasPreference, rank, reason, three, seven, fitsAboard, label, shortName, maker, otherChoice};
+  return {CHOICES, QUESTIONS, normal, hasPreference, rank, reason, three, seven, fitsAboard, matchCarry, label, shortName, maker, otherChoice};
 })();
 if(typeof module!=='undefined') module.exports=SessionPicks;

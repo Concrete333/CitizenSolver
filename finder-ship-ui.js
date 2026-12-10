@@ -5,7 +5,16 @@ const ShipUI = (() => {
   const number = (value, decimals=0) => value == null ? '—' : Number(value).toLocaleString(undefined,{maximumFractionDigits:decimals});
   const text = value => typeof value==='string' ? value.trim() : '';
   const usableQuote = offer => text(offer?.shop) && Number.isFinite(offer.price) && offer.price>0;
-  const needsPart = (build, row) => build.parts_owned ? row.id!==build.parts_owned[row.port] : !!row.changed;
+  function partsToBuy(build) {
+    const quantities=new Map();
+    const parts=build.parts_owned ? Object.values(build.equipment) : (build.loadout || []).filter(row=>row.changed).map(row=>row.id);
+    for(const id of parts) quantities.set(id,(quantities.get(id) || 0)+1);
+    for(const id of Object.values(build.parts_owned || {})) {
+      if(quantities.get(id)>1) quantities.set(id,quantities.get(id)-1);
+      else quantities.delete(id);
+    }
+    return quantities;
+  }
   const quoteDate = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   function quoteTime(value) {
     const time = typeof value==='number' || /^\d+$/.test(text(value)) ? Number(value)*1000 : Date.parse(value);
@@ -85,7 +94,7 @@ const ShipUI = (() => {
   function shoppingHTML(build, savedQuotes=false) {
     const items=build.shopping?.items;
     if(!Array.isArray(items)) return '<p>No shopping list was recorded for this build.</p>';
-    if(!items.length) return '<p>Nothing to buy for this fit.</p>';
+    if(!items.length) return build.parts_owned ? '<p>Nothing to buy from your starting fit.</p>' : '<p>Nothing to buy for this fit.</p>';
     const {cheapest,fewer,missing}=shoppingPlans(items);
     const money=value=>number(value,2)+' aUEC';
     function missingReason({sellers,hasPrice,missingQuantity}) {
@@ -101,6 +110,7 @@ const ShipUI = (() => {
         <tbody>${stop.lines.map(({part,offer,subtotal})=>`<tr><td>${number(part.quantity)} × ${escapeHTML(part.name)}</td><td>${money(offer.price)}</td><td>${money(subtotal)}</td>
           <td>${quoteTime(offer.reported_at)?quoteDate.format(quoteTime(offer.reported_at)):'Date not recorded'}${offer.game_version?`<br><small>Patch ${escapeHTML(offer.game_version)}</small>`:''}</td></tr>`).join('')}</tbody></table></div>`).join('')}</section>` : '';
     return `<div class="shopping-list">${savedQuotes?'<p class="hint">Quotes kept with this build.</p>':''}
+      <p class="hint">${build.parts_owned?'Parts needed from your starting fit.':'Parts needed from the standard fit.'}</p>
       ${missing.length?`<p><strong>Total incomplete.</strong></p><ul>${missing.map(row=>`
         <li>${row.missingQuantity?'':number(row.part.quantity)+' × '}${escapeHTML(row.part.name)} · ${escapeHTML(missingReason(row))}</li>`).join('')}</ul>`:''}
       ${route(missing.length?'Known subtotal':'Cheapest basket',cheapest)}${route('Fewest seller stops',fewer)}
@@ -184,13 +194,13 @@ const ShipUI = (() => {
     if(value==null) return '';
     return report.goal==='custom' && contributions.length ? `Its strongest point for you: ${tuple[1].toLowerCase()}, ${value}.` : `${tuple[1]}: ${value}.`;
   }
-  function metricHTML(metrics,[key,label,unit,lower,scale=1],baseline) {
+  function metricHTML(metrics,[key,label,unit,lower,scale=1],baseline,starting='standard parts') {
     const value=metrics?.[key], base=baseline?.metrics[key];
     if(value==null) return '';
     let delta='';
     if (base!=null) {
       const difference=(value-base)*scale;
-      delta=Math.abs(difference)<.005 ? '<span class="delta">Same as standard parts</span>' : `<span class="delta ${(lower?difference<0:difference>0)?'up':'down'}">${difference>0?'+':'−'}${round(Math.abs(difference))} vs standard parts</span>`;
+      delta=Math.abs(difference)<.005 ? `<span class="delta">Same as ${starting}</span>` : `<span class="delta ${(lower?difference<0:difference>0)?'up':'down'}">${difference>0?'+':'−'}${round(Math.abs(difference))} vs ${starting}</span>`;
     }
     return `<div class="metric"><label>${label}</label><strong>${round(value*scale)}<span class="unit">${unit}</span></strong>${delta}</div>`;
   }
@@ -226,7 +236,7 @@ const ShipUI = (() => {
     const before=baseline?.feasible===false?null:baseline?.metrics.reference_medium_duration_dps;
     const duration=reference.duration;
     const damage=number(dps*duration)+' gun damage in '+duration+' seconds against '+target+' armor';
-    const delta=before==null ? '' : ' · '+number(before*duration)+' with starting parts';
+    const delta=before==null ? '' : ' · '+number(before*duration)+' with '+(build.parts_owned?'your starting fit':'standard parts');
     return `<p class="card-reason"><strong>${escapeHTML(damage)}</strong>${escapeHTML(delta)}.<br>${number(fit.guns)} fitted guns firing${fit.gunners?' with '+number(fit.gunners)+' '+(fit.gunners===1?'gunner':'gunners'):' from the pilot seat'}. All hits, shields down, full armor.</p>`;
   }
   function cardHTML(build,index,report,details) {
@@ -234,6 +244,7 @@ const ShipUI = (() => {
     const baseline=build.stock_comparison?.result || (report.baseline?.ship.id===build.ship.id ? report.baseline:null);
     const goal=headlines(report)[0], label=goal[1];
     const owned=report.request?.upgrade, mixed=['custom','balanced','pve','pvp'].includes(report.goal);
+    const starting=build.parts_owned?'your starting fit':'standard parts';
     const fixedGoal=['speed','scm_speed','handling','cargo'].includes(report.goal);
     const sameGoal=build.upgrade_improves_stock===false;
     const changedPorts=build.shopping?.items?.reduce((n,r)=>n+r.quantity,0) ?? Object.keys(build.swaps || {}).length;
@@ -241,10 +252,11 @@ const ShipUI = (() => {
     const score=value=>value==null?null:number(value*percent,report.goal==='custom'?0:2);
     const before=mixed ? score(build.upgrade_baseline_score) : shown(baseline?.metrics,goal), after=mixed ? score(build.score) : shown(build.metrics,goal);
     const combat=build.combat_outcome, fitted=report.goal==='fitted_combat';
-    const change=combat || fitted ? '' : owned ? (after==null || before===after ? '' : before!=null ? `${mixed?'Match':label}: ${before} with standard parts, ${after} with these.` : `${mixed?'Match':label}: ${after}.`)
+    const change=combat || fitted ? '' : owned ? (after==null || before===after ? '' : before!=null ? `${mixed?'Match':label}: ${before} with ${starting}, ${after} with these.` : `${mixed?'Match':label}: ${after}.`)
       : (baseline && build.metrics.reference_duration_dps!=null ? `Damage per second: ${round(baseline.metrics.reference_duration_dps)} with standard parts, ${round(build.metrics.reference_duration_dps)} with these.` : '');
     let summary=combat ? combatSummary(combat) : reason(build,index,report);
-    if(!combat && owned && sameGoal && build.shopping?.total===0) summary='The parts it comes with are already the best for this.';
+    if(!combat && owned && sameGoal && build.shopping?.total===0)
+      summary=build.parts_owned?'Your starting fit already reaches the best result found.':'The parts it comes with are already the best for this.';
     if(owned && cargo) summary=`${number(build.metrics.cargo_scu)} SCU of cargo. Parts can't add more, so look at another ship for more room.`;
     if(build.upgrade_offer && index) {
       const less=report.results[0], prices=build.shopping?.total, low=less.shopping?.total;
@@ -255,16 +267,18 @@ const ShipUI = (() => {
       }).join(', ');
       if(extra && prices!=null && low!=null) summary=`Adds ${extra} for ${number(prices-low)} aUEC more, with the same ${mixed?'match':label.toLowerCase()}.`;
     }
-    const fittedParts=fitted && build.shopping?.items.map(r=>r.quantity===1?r.name:r.quantity+' × '+r.name).join(', ');
-    const parts=changedPorts ? `Parts to buy: ${fittedParts || changedPorts}${build.shopping?.total!=null?' · '+number(build.shopping.total)+' aUEC':' · total incomplete'}` : 'Nothing to buy.';
+    const namedParts=(fitted || owned) && build.shopping?.items.map(r=>r.quantity===1?r.name:r.quantity+' × '+r.name).join(', ');
+    const parts=changedPorts ? `Parts to buy: ${namedParts || changedPorts}${build.shopping?.total!=null?' · '+number(build.shopping.total)+' aUEC':' · total incomplete'}` : 'Nothing to buy.';
     const targets=build.reference_damage?.targets || {};
     const strip=['small','medium','large'].filter(b=>targets[b]?.duration_dps!=null);
     const prices=[m.auec?number(m.auec)+' aUEC in game':'', m.usd?'$'+number(m.usd)+' pledge':'', m.rental_auec_per_day?'Rent for '+number(m.rental_auec_per_day)+' aUEC a day':''].filter(Boolean);
     const role=[build.ship.role, sizeWord(build.ship.size)].filter(Boolean).join(' · ');
-    return `<article class="panel fit-card"><div class="fit-top"><div><p class="eyebrow">${escapeHTML(OFFERS[build.upgrade_offer] || build.upgrade_offer || (index?'Another option':'Best match'))}</p><h3>${escapeHTML(build.ship.name)}</h3>${role?`<div class="role">${escapeHTML(role)}</div>`:''}</div>${report.goal==='custom' && build.score!=null?`<div class="fit-score"><strong>${number(build.score*100)}</strong><span>MATCH / 100</span></div>`:''}</div>
+    const offer=build.parts_owned && sameGoal && build.shopping?.total===0 ? 'Keep your parts' :
+      OFFERS[build.upgrade_offer] || build.upgrade_offer || (index?'Another option':'Best match');
+    return `<article class="panel fit-card"><div class="fit-top"><div><p class="eyebrow">${escapeHTML(offer)}</p><h3>${escapeHTML(build.ship.name)}</h3>${role?`<div class="role">${escapeHTML(role)}</div>`:''}</div>${report.goal==='custom' && build.score!=null?`<div class="fit-score"><strong>${number(build.score*100)}</strong><span>MATCH / 100</span></div>`:''}</div>
       ${fitted?fittedDamage(build,report.fitted_reference,baseline):summary?`<p class="card-reason">${escapeHTML(summary)}</p>`:''}
       ${!cargo?`<p class="upgrade-cost">${change?`${escapeHTML(change)}<br>`:''}${escapeHTML(parts)}</p>`:''}
-      <div class="metric-grid headline-metrics">${headlines(report).map(s=>metricHTML(build.metrics,s,baseline)).join('')}</div>
+      <div class="metric-grid headline-metrics">${headlines(report).map(s=>metricHTML(build.metrics,s,baseline,starting)).join('')}</div>
       ${strip.length && !fitted?`<div class="reference-strip" aria-label="Damage per second against ships"><span>Damage per second against</span>${strip.map(b=>`<span>${b[0].toUpperCase()+b.slice(1)} ships <strong>${round(targets[b].duration_dps)}</strong></span>`).join('')}</div>`:''}
       ${prices.length?`<div class="price-strip">${prices.map(p=>`<span>${escapeHTML(p)}</span>`).join('')}</div>`:''}
       <details class="card-details"><summary>${cargo?'Prices and facts':'Parts, prices and all numbers'}</summary>${details}</details>
@@ -319,7 +333,7 @@ const ShipUI = (() => {
   }
   const Session=()=>typeof SessionPicks!=='undefined'?SessionPicks:require('./session.js');
   const ICONS={size:'size',fly:'crew',job:'guns',alone:'crew',friends:'turret',claim:'speed',medical:'shield',fits:'hull',hangar:'size',cargo:'cargo'};
-  const icon=key=>``;
+  const icon=key=>`<img class="spec-ico" src="/brand/spec-${ICONS[key]}.webp" width="20" height="20" alt="">`;
   function money(market,request={}) {
     const m=market || {}, out=[];
     const pledge=m.usd?`$${number(m.usd)} pledge${m.pledge_on_sale===true?' · on sale now':''}`:null;
@@ -342,12 +356,13 @@ const ShipUI = (() => {
     return `<dl class="facts">${facts.map(([key,label,text])=>`<div class="fact fact-${key}"><dt>${icon(key)}${escapeHTML(label)}</dt><dd>${escapeHTML(text)}</dd></div>`).join('')}</dl>`;
   }
   const factsHTML=(ship,market,activities)=>apartHTML(ship,activities)+sevenHTML(Session().seven(ship,market));
-  function fitsAboardHTML(ship, choice) {
+  function fitsAboardHTML(ship, choices=[]) {
     const fits=Session().fitsAboard(ship);
     if(!fits.length) return '';
-    const status=choice && fits.some(f=>f.categories?.includes(choice)) ? '<p class="carry-status">Fit confirmed for the highlighted craft.</p>' : '';
+    const matched=Session().matchCarry(ship,choices);
+    const status=matched.length ? `<p class="carry-status">${choices.length>1?'The highlighted craft have been carried together.':'Fit confirmed for the highlighted craft.'}</p>` : '';
     const groups=[['vehicle','Ground vehicles'],['ship','Ships and snub craft']].map(([kind,label])=>{
-      const items=fits.filter(f=>f.kind===kind).map(f=>`<li${f.categories?.includes(choice)?' class="carry-match"':''}>${escapeHTML([f.what,f.where].filter(Boolean).join(' '))}</li>`);
+      const items=fits.filter(f=>f.kind===kind).map(f=>`<li${matched.includes(f)?' class="carry-match"':''}>${escapeHTML([f.what,f.where].filter(Boolean).join(' '))}</li>`);
       return items.length?`<div class="fact"><dt>${label}</dt><dd><ul>${items.join('')}</ul></dd></div>`:'';
     });
     const notes=fits.some(f=>f.kind==='ship') ? (ship.profile.gives_up || []).filter(f=>f.when==='ship') : [];
@@ -398,7 +413,7 @@ const ShipUI = (() => {
     return `<div class="table-wrap"><table class="compare-table"><thead><tr><th scope="col"><span class="sr-only">Fact</span></th>${head}</tr></thead><tbody>${body}<tr><th scope="row">Price</th>${price}</tr></tbody></table></div>`;
   }
   return {combatSummary,escapeHTML,number,round,headlines,reason,metricHTML,cardHTML,miningNote,comparisonRows,comparisonLimits,comparisonMarket,portLabel,partKind,plainAlternative,ammunitionColumns,
-    needsPart,usableQuote,shoppingPlans,shoppingHTML,
+    partsToBuy,usableQuote,shoppingPlans,shoppingHTML,
     pickerRows,imageURL,artHTML,previewHTML,responseJSON,sessionCardHTML,plainCompareHTML,factsHTML,money};
 })();
 if (typeof module!=='undefined') module.exports=ShipUI;
