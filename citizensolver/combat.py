@@ -20,6 +20,13 @@ def nonnegative(value):
     return type(value) in (int, float) and math.isfinite(value) and value >= 0
 
 
+def clears_deflection(impact, threshold):
+    """Compare damage per projectile, leaving exact equality unresolved."""
+    if math.isclose(impact, threshold, abs_tol=1e-9, rel_tol=0):
+        return None
+    return impact > threshold
+
+
 def reference_targets(ships, reviewed):
     """Pick actual base ships nearest each band's median thresholds; a product policy."""
     targets = {}
@@ -67,10 +74,10 @@ def weapon_references(item, stats, targets):
         alpha = 0.0
         if not reason and tracks:
             track = tracks[0]
-            hit, threshold = impact[track], target['deflection'][track]
-            if math.isclose(hit, threshold, abs_tol=1e-9, rel_tol=0):
+            clears = clears_deflection(impact[track], target['deflection'][track])
+            if clears is None:
                 reason = 'Exact deflection-threshold equality is unverified'
-            elif hit > threshold:
+            elif clears:
                 alpha = stats['alpha'] * target['damage_multipliers'][track]
         factor = alpha / stats['alpha'] if stats['alpha'] else 0
         result[band] = {**{k: None if reason else stats[k] * factor for k in MEASURES}, 'unknown': reason}

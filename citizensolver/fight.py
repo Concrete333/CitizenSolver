@@ -261,7 +261,7 @@ def kill_time(guns, t, shares, *, fired_for=0.0):
     return damage_time(t, windows())
 
 
-def damage_time(t, windows):
+def damage_time(t, windows, *, armor_gate=None):
     """Carry shield, armor and vital HP across successive windows of incoming fire."""
     shield, soak, resist = t['shield'], t['soak'], t['soak_resist']
 
@@ -275,8 +275,9 @@ def damage_time(t, windows):
             if not armored:
                 hull += h * through
                 continue
-            if (through if P['after_shield'] else a) / n <= t['stop'][k]:
-                continue                                         # weaker than the armor's threshold: nothing
+            impact, threshold = (through if P['after_shield'] else a) / n, t['stop'][k]
+            if not (armor_gate(impact, threshold, k) if armor_gate else impact > threshold):
+                continue
             hull += h * through * t['cut'][k]
             armor += h * through * t['wear'][k]
         return hull, armor

@@ -4,6 +4,7 @@ import math
 
 from . import fight
 from .catalogue import walk_ports
+from .combat import clears_deflection
 from .engine import ModelError, ShipModel
 from .fight_loadouts import fitted_defenses, fighting_stations
 from .mounts import configured_ship
@@ -38,21 +39,29 @@ def _duelist(catalogue, measure, build, gunners):
     active = {w['port']: w for w in build['weapons']}
     ship['guns'] = [g for g in ship['guns'] if g['port'] in active]
     guns = measure.fit(ship, friends=gunners)
-    if {g['port'] for g in guns} != active.keys():
-        raise ModelError('The recorded crew and active weapon stations could not be matched.')
+    if {g['port']: g['id'] for g in guns} != {port: w['id'] for port, w in active.items()}:
+        raise ModelError('The recorded guns and active crew stations could not be matched.')
     for g in guns:
-        if not g['w']['speed'] or not g['w']['reach']:
-            raise ModelError(f"Projectile speed or reach is missing for {g['w']['name']}.")
         g['cycle'] = active[g['port']]
         item = catalogue.items[g['id']]
         g['spread'] = item['Weapon']['Modes'][0].get('Spread') or {}
-        ammo = item.get('Ammunition') or {}
-        if ammo.get('ExplosionRadius') or ammo.get('FullDamageRange') is not None:
-            raise ModelError(f"Area or distance-dependent damage is unverified for {g['w']['name']}.")
-        damage = g['cycle']['damage_by_type']
-        if damage['Thermal'] or damage['Distortion'] or (damage['Energy'] and damage['Physical']):
-            raise ModelError(f"The defense response to this damage mix is unverified for {g['w']['name']}.")
+        g['timing_problem'] = _weapon_timing_problem(g, item)
     return ship, guns
+
+
+def _weapon_timing_problem(gun, item):
+    w = gun['w']
+    if w['speed'] <= 0 or w['reach'] <= 0:
+        return f"Projectile speed or reach is missing for {w['name']}."
+    ammo = item.get('Ammunition') or {}
+    if ammo.get('ExplosionRadius'):
+        return f"Area damage is unsupported for {w['name']}."
+    if ammo.get('FullDamageRange') is not None:
+        return f"Distance-dependent damage is unsupported for {w['name']}."
+    damage = gun['cycle']['damage_by_type']
+    if damage['Thermal'] or damage['Distortion'] or (damage['Energy'] and damage['Physical']):
+        return f"The damage mix is unsupported for {w['name']}."
+    return None
 
 
 def _stock(catalogue, equipment, key, gunners, profile='damage', full_flight=False):
@@ -63,24 +72,30 @@ def _stock(catalogue, equipment, key, gunners, profile='damage', full_flight=Fal
 
 
 def _flight_time(weapon, distance):
-    return distance / weapon['speed'] if distance <= weapon['reach'] else None
+    return distance / weapon['speed'] if weapon['speed'] > 0 else None
 
 
 def _guns(guns, ranges):
     return [{'id': g['id'], 'name': g['w']['name'], 'port': g['port'],
              'fire_seconds': g['cycle']['fire_seconds'], 'recovery_seconds': g['cycle']['recovery_seconds'],
              'ammunition': g['cycle']['ammunition_shots'], 'spread': g['spread'],
-             'projectile_speed_m_s': g['w']['speed'], 'reach_m': g['w']['reach'],
-             'flight_seconds': {distance: _flight_time(g['w'], distance) for distance in ranges}} for g in guns]
+             'projectile_speed_m_s': max(0, g['w']['speed']) or None, 'reach_m': max(0, g['w']['reach']) or None,
+             'flight_seconds': {distance: _flight_time(g['w'], distance) if distance <= g['w']['reach'] else None
+                                for distance in ranges}} for g in guns]
 
 
 def _impacts(guns, distance, hit, limit, *, unlimited=False):
     """Accumulate independent firing windows at the target, including projectile travel."""
-    events, exhausted, damage = {}, {}, 0.0
+    events, exhausted, damage, problems = {}, {}, 0.0, set()
     for gun in guns:
         w, cycle = gun['w'], gun['cycle']
+        if not hit or cycle['shots_per_cycle'] == 0 or 0 < w['reach'] < distance:
+            continue
         start = _flight_time(w, distance)
-        if start is None or not hit or cycle['shots_per_cycle'] == 0:
+        if start is not None and start >= limit:
+            continue
+        if problem := gun['timing_problem']:
+            problems.add(problem)
             continue
         remaining = math.inf if unlimited or w['ammo'] is None else w['ammo']
         shots = cycle['shots_per_cycle']
@@ -113,26 +128,54 @@ def _impacts(guns, distance, hit, limit, *, unlimited=False):
                         active.remove(group)
             previous = time
 
-    return windows(), damage / limit, exhausted
+    return windows, damage / limit, exhausted, ' '.join(sorted(problems))
+
+
+def _armor_timing(defender, windows, limit):
+    ties = set()
+
+    def stop_ties(impact, threshold, track):
+        clears = clears_deflection(impact, threshold)
+        if clears is None:
+            ties.add((track, threshold))
+        return clears
+
+    stopped = fight.damage_time(defender, windows(), armor_gate=stop_ties)
+    if ties:
+        passed = fight.damage_time(defender, windows(),
+                                   armor_gate=lambda impact, threshold, _: clears_deflection(impact, threshold) is not False)
+        if min(passed, stopped) <= limit and not math.isclose(passed, stopped, rel_tol=0, abs_tol=1e-9):
+            labels = {'p': 'physical', 'e': 'energy'}
+            amounts = ', '.join(f'{threshold:g} {labels[track]}' for track, threshold in sorted(ties))
+            return None, (f'Per-projectile damage reaching armor equals its deflection threshold ({amounts}). '
+                          'The time depends on whether armor stops those hits.')
+    return stopped if stopped <= limit else None, None
+
+
+def _direction(guns, defender, distance, limit, hit, *, unlimited=False):
+    windows, pressure, exhausted, problem = _impacts(guns, distance, hit, limit, unlimited=unlimited)
+    time, reason = (None, problem) if problem else _armor_timing(defender, windows, limit)
+    return time, reason, pressure, exhausted
 
 
 def _attack(attacker, target, distance, limit, hit):
-    _, guns = attacker
-    windows, pressure, exhausted = _impacts(guns, distance, hit, limit)
-    dealt = fight.damage_time(target[0], windows)
-    incoming, _, _ = _impacts(target[1], distance, hit, limit)
-    received = fight.damage_time(attacker[0], incoming)
-    output = {'target_seconds': dealt if dealt <= limit else None,
-              'attacker_seconds': received if received <= limit else None}
+    defense, guns = attacker
+    dealt, target_reason, pressure, exhausted = _direction(guns, target[0], distance, limit, hit)
+    received, attacker_reason, _, _ = _direction(target[1], defense, distance, limit, hit)
+    output = {'target_seconds': dealt, 'attacker_seconds': received}
+    if target_reason:
+        output['target_timing_reason'] = target_reason
+    if attacker_reason:
+        output['attacker_timing_reason'] = attacker_reason
     if not guns:
         output['reason'] = 'No guns are active for this crew.'
-    elif all(distance > g['w']['reach'] for g in guns):
+    elif all(0 < g['w']['reach'] < distance for g in guns):
         output['reason'] = 'The active guns are out of range.'
     elif hit == 0:
         output['reason'] = 'The selected hit share is zero.'
-    elif output['target_seconds'] is None and exhausted:
-        extended, _, _ = _impacts(guns, distance, hit, limit, unlimited=True)
-        if (finish := fight.damage_time(target[0], extended)) <= limit:
+    elif dealt is None and not target_reason and exhausted:
+        finish, _, _, _ = _direction(guns, target[0], distance, limit, hit, unlimited=True)
+        if finish is not None:
             dry = sorted({g['w']['name'] for g in guns if exhausted.get(g['port'], math.inf) < finish})
             if dry:
                 output['reason'] = f"Ammunition runs out for {', '.join(dry)}. With unlimited rounds, this fit would finish within the time limit."
@@ -140,6 +183,8 @@ def _attack(attacker, target, distance, limit, hit):
 
 
 def _difference(saved, stock, saved_pressure, stock_pressure, saved_ship, stock_ship):
+    if any(fit.get(k) for fit in (saved, stock) for k in ('target_timing_reason', 'attacker_timing_reason')):
+        return 'Some timing estimates are unavailable at this range.'
     if all(fit[k] is None for fit in (saved, stock) for k in ('target_seconds', 'attacker_seconds')):
         return 'Neither side finishes within the time limit with either fit.'
     if all(saved[k] == stock[k] for k in ('target_seconds', 'attacker_seconds')):
