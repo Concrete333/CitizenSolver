@@ -140,6 +140,51 @@ const BuildLibrary = (() => {
     }
     return changes;
   }
-  return {create, read, save, rename, remove, duplicate, validate, current, compatibility, ownershipMatches, spec, fitIdentity, differences, clone, shareLink, readShare};
+  function fitDifferences(entries) {
+    if (entries.length < 2) return [];
+    const builds=entries.map(e=>e.result);
+    // Port IDs belong to one exact ship layout in one catalogue revision.
+    const layout=b=>JSON.stringify([b.ship.id,b.data.revision,Object.keys(b.equipment).sort(),
+      Object.entries(b.mounts || {}).sort()]);
+    const firstLayout=layout(builds[0]);
+    if (!Object.keys(builds[0].equipment).length || builds.some(b=>layout(b)!==firstLayout)) return [];
+
+    const loadouts=builds.map(b=>new Map((b.loadout || []).map(part=>[part.port,part])));
+    const slot=port=>loadouts.map(parts=>parts.get(port)).find(part=>Array.isArray(part?.path) && part.path.length ||
+      typeof part?.hardpoint==='string' && part.hardpoint);
+    const differs=values=>new Set(values.filter(value=>value!=null)).size>1;
+    const rows=[];
+    for (const port of Object.keys(builds[0].equipment)) {
+      const ids=builds.map(b=>b.equipment[port]);
+      if (!differs(ids)) continue;
+      const names=ids.map((id,i)=>{
+        const part=loadouts[i].get(port);
+        return part?.id===id ? part.name || id : id;
+      });
+      const values=names.map((name,i)=>names.some((other,j)=>other===name && ids[i]!==ids[j])
+        ? `${name} (${ids[i]})` : name);
+      rows.push({kind:'part',port,slot:slot(port),values});
+    }
+    const powerPorts=new Set(builds.flatMap(b=>Object.keys(b.power.allocation)));
+    for (const port of powerPorts) {
+      const values=builds.map(b=>b.power.allocation[port]);
+      if (new Set(values).size>1) rows.push({kind:'power',port,slot:slot(port),values});
+    }
+    const crew=entries.map(({request,result})=>{
+      const people=request.combat?.people ?? request.people ?? (result.scenario?.crew==='pilot only' ? 1 : null);
+      return Number.isInteger(people) && people>0 ? people : null;
+    });
+    if (differs(crew)) rows.push({kind:'crew',values:crew});
+    const active=builds.map(b=>{
+      const ports=Array.isArray(b.fight_ports) ? b.fight_ports : Array.isArray(b.weapons) ? b.weapons.map(w=>w?.port) : null;
+      return ports?.every(p=>typeof p==='string' && Object.hasOwn(b.equipment,p)) ? new Set(ports) : null;
+    });
+    for (const port of Object.keys(builds[0].equipment)) {
+      const values=active.map(ports=>ports?.has(port));
+      if (differs(values)) rows.push({kind:'station',port,slot:slot(port),values});
+    }
+    return rows;
+  }
+  return {create, read, save, rename, remove, duplicate, validate, current, compatibility, ownershipMatches, spec, fitIdentity, differences, fitDifferences, clone, shareLink, readShare};
 })();
 if (typeof module !== 'undefined') module.exports = BuildLibrary;

@@ -194,7 +194,10 @@ const root=path.resolve(__dirname,'..');
     assert.equal(await page.locator('#comparison-ranges').isVisible(),false);
     await page.locator('#compare-saved').click();
     await page.locator('#comparison h3').filter({hasText:'Weapon calculation'}).waitFor();
-    assert.match(await page.locator('#comparison').innerText(),/with 50% of shots hitting/);
+    assert.deepEqual(await page.locator('#comparison').getByRole('row',{name:/^Saved damage settings/})
+      .getByRole('cell').allTextContents(),[original.scenario,original.scenario]
+      .map(({duration,hit_fraction})=>`${duration} seconds, ${hit_fraction*100}% of shots hit`));
+    assert.match(await page.locator('#comparison').innerText(),/Every build uses 60 seconds .* with 50% of shots hitting/);
     assert.match(await page.locator('#comparison').innerText(),/The Test Ship has 1,000 shield strength/);
     assert.equal(await page.locator('#comparison').getByRole('rowheader',{name:'Average damage per second across three target sizes',exact:true}).count(),1);
     assert.equal(await page.locator('#comparison').getByRole('rowheader',{name:'Power signature',exact:true}).count(),1);

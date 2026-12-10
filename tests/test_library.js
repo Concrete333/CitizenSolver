@@ -60,4 +60,48 @@ saveEdit(longName,'long first');
 const longRevision=saveEdit(longName,'long revision').name;
 assert.equal(longRevision.length,120);
 assert.ok(longRevision.endsWith(' · revision'));
-console.log('Build library: exact save/reopen, duplication, version separation, differences, import and quota failure passed.');
+
+const right={port:'p0',path:['hardpoint_rear_turret','turret_right','hardpoint_class_2']};
+const panther=lib.create('Original', {...entry.result,equipment:{p0:'panther',p1:'fixed'},
+  loadout:[{...right,id:'panther',name:'Panther'}],fight_ports:['p0']},{...request,people:2});
+const mantis=lib.duplicate(panther,'Revised');
+mantis.result.equipment.p0='mantis';
+mantis.result.loadout[0]={...right,id:'mantis',name:'Mantis'};
+const rows=entries=>lib.fitDifferences(entries).map(({kind,port,values})=>[kind,port,values]);
+assert.deepEqual(rows([panther,mantis]),[['part','p0',['Panther','Mantis']]]);
+assert.deepEqual(lib.fitDifferences([panther,mantis])[0].slot.path,right.path);
+// The saved port identity still distinguishes guns with the same name or stale display data.
+mantis.result.loadout[0].name='Panther';
+assert.deepEqual(rows([panther,mantis]),[['part','p0',['Panther (panther)','Panther (mantis)']]]);
+mantis.result.loadout[0].id='panther';
+assert.deepEqual(rows([panther,mantis]),[['part','p0',['Panther','mantis']]]);
+
+const six=lib.duplicate(panther,'Six');
+const four=lib.duplicate(panther,'Four');
+six.result.power.allocation.weapons=6;
+four.result.power.allocation.weapons=4;
+assert.deepEqual(rows([six,four]),[['power','weapons',[6,4]]]);
+assert.deepEqual(rows([six,four,six,four]),[['power','weapons',[6,4,6,4]]]);
+four.result.power.allocation.p1=2;
+assert.deepEqual(rows([six,four]),[['power','weapons',[6,4]],['power','p1',[undefined,2]]]);
+delete four.result.power.allocation.p1;
+assert.deepEqual(rows([six]),[]);
+assert.deepEqual(rows([six,six]),[]);
+const solo=lib.duplicate(panther,'Solo');
+solo.request.people=1;
+solo.result.fight_ports=[];
+assert.deepEqual(rows([solo,panther]),[['crew',undefined,[1,2]],['station','p0',[false,true]]]);
+delete solo.result.fight_ports;
+delete solo.request.people;
+assert.deepEqual(rows([solo,panther]),[]);
+solo.result.weapons=[{name:'Unidentified gun'}];
+assert.deepEqual(rows([solo,panther]),[]);
+solo.result.scenario.crew='pilot only';
+solo.result.weapons=[];
+assert.deepEqual(rows([solo,panther]),[['crew',undefined,[1,2]],['station','p0',[false,true]]]);
+for (const changes of [{ship:{id:'OTHER_HULL'}},{data:{revision:'older'}},{mounts:{other:'fixed'}},
+  {equipment:{p0:'panther',other:'fixed'}}]) {
+  assert.deepEqual(rows([six,{...four,result:{...four.result,...changes}}]),[]);
+}
+assert.deepEqual(rows([six,{...four,result:{...four.result,model_version:'older-model'}}]),[['power','weapons',[6,4]]]);
+console.log('Build library: exact save/reopen, duplication, version separation, recorded fit differences, import and quota failure passed.');
