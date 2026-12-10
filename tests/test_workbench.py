@@ -131,7 +131,7 @@ class Workbench(unittest.TestCase):
         market = {'downloaded_at':'fixture', 'items':{'strong':{'offers':[
             {'shop':'Fixture seller', 'price':15000}, {'shop':None, 'price':1}]}}}
         locks = {'p5':'strong'}
-        request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'speed', 'upgrade':True,
+        request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'speed', 'upgrade':True, 'max_parts_auec':0,
                    'base_swaps':{'p3':'strong'},
                    'search':{'equipment_mode':'shop', 'locks':locks, 'full_flight_power':True}}
         [moved] = search_workbench(self.catalogue, request, component_market=market)['results']
@@ -141,9 +141,52 @@ class Workbench(unittest.TestCase):
         self.assertEqual(moved['shopping']['items'], [])
 
         locks['p3'] = 'strong'
+        request['max_parts_auec'] = 15000
         [extra] = search_workbench(self.catalogue, request, component_market=market)['results']
         self.assertEqual(extra['shopping']['total'], 15000)
         self.assertEqual([(row['id'], row['quantity']) for row in extra['shopping']['items']], [('strong', 1)])
+
+    def test_parts_budget_selects_the_best_affordable_fit(self):
+        strong = copy.deepcopy(self.catalogue.items['shield'])
+        strong.update(ClassName='strong', UUID='strong')
+        strong['Shield']['MaxShieldHealth'] = 3000
+        self.catalogue.items['strong'] = strong
+        self.catalogue.by_type['Shield'].append(strong)
+        socket = next(row for row in self.ship['Loadout'] if row['PortId'] == 'p3')
+        self.ship['Loadout'].append({**socket, 'PortId':'p5', 'HardpointName':'slot5'})
+        market = {'downloaded_at':'fixture', 'items':{'strong':{'offers':[
+            {'shop':'Fixture seller', 'price':15000}]}}}
+        request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'shields', 'upgrade':True,
+                   'search':{'equipment_mode':'shop', 'full_flight_power':True, 'beam':3, 'passes':1}}
+        for ceiling, expected_hp, cost in ((0, 2000, 0), (15000, 4000, 15000), (30000, 6000, 30000), (None, 6000, 30000)):
+            with self.subTest(ceiling=ceiling):
+                report = search_workbench(self.catalogue, {**request, 'max_parts_auec':ceiling}, component_market=market)
+                self.assertEqual(report['results'][0]['metrics']['shield_hp'], expected_hp)
+                self.assertEqual(report['results'][0]['shopping']['total'], cost)
+                if ceiling is not None:
+                    self.assertTrue(all(row['shopping']['total'] <= ceiling for row in report['results']))
+
+        owned = search_workbench(self.catalogue, {**request, 'max_parts_auec':15000, 'base_swaps':{'p3':'strong'}},
+                                 component_market=market)
+        self.assertEqual(owned['baseline']['metrics']['shield_hp'], 4000)
+        [best, *_] = owned['results']
+        self.assertEqual(best['metrics']['shield_hp'], 6000)
+        self.assertEqual(best['shopping']['total'], 15000)
+
+        market['items']['strong']['offers'][0]['price'] = None
+        [with_unknown_cost] = search_workbench(self.catalogue, request, component_market=market)['results']
+        self.assertIsNone(with_unknown_cost['shopping']['total'])
+        [known_stock] = search_workbench(self.catalogue, {**request, 'max_parts_auec':30000},
+                                         component_market=market)['results']
+        self.assertEqual(known_stock['metrics']['shield_hp'], 2000)
+        request['search']['min_shield'] = 3000
+        held = search_workbench(self.catalogue, {**request, 'max_parts_auec':30000}, component_market=market)
+        self.assertFalse(held['results'])
+        self.assertIn('parts budget using recorded prices', held['skipped'][0]['reason'])
+        with self.assertRaisesRegex(ValueError, 'finite nonnegative'):
+            search_workbench(self.catalogue, {**request, 'max_parts_auec':-1}, component_market=market)
+        with self.assertRaisesRegex(ValueError, 'only when improving one ship'):
+            search_workbench(self.catalogue, {**request, 'scope':'class', 'max_parts_auec':30000}, component_market=market)
 
     def test_filters_apply_to_specific_ship_and_class(self):
         market = {"ships":{"test_ship":{"usd":100,"auec":1000,"hangar":"Small","in_game_listing":True}}}

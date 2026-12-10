@@ -76,20 +76,22 @@ def crew_model(catalogue, ship, people, mounts=None):
 
 
 def search(catalogue, ship, request, equipment, people, *, purchase=False,
-           base_swaps=None, base_pips=None, base_ports=None):
+           base_swaps=None, base_pips=None, base_ports=None, max_parts_auec=None):
     model, occupied = crew_model(catalogue, ship, min(3, people), request.mounts)
     if model.fight_ports is None and any(port not in model.active for port in (base_swaps or {})):
         model = ShipModel(catalogue, ship, request.mounts, fight_ports=sorted(model.pilot_ports))
     if base_ports != model.fight_ports:
         base_pips = None
     report = optimize(catalogue, ship, request, equipment, purchase=purchase, model=model,
-                      base_swaps=base_swaps, base_pips=base_pips)
+                      base_swaps=base_swaps, base_pips=base_pips, max_parts_auec=max_parts_auec)
     for build in report['results']:
         build['fitted_combat'] = {'people': people, 'gunners': occupied, 'guns': len(build['weapons'])}
     if not report['results']:
         start = report['baseline'] or {}
         reference_row = start.get('reference_damage', {}).get('targets', {}).get(FINDER_BAND, {})
         detail = '; '.join(reference_row.get('unknowns', []))
-        report['message'] = detail or report['baseline_unavailable'] or (
-            'No feasible fit provides positive gun damage against this armor reference with the selected stations.')
+        if detail or report['baseline_unavailable']:
+            report['message'] = detail or report['baseline_unavailable']
+        elif max_parts_auec is None:
+            report['message'] = 'No feasible fit provides positive gun damage against this armor reference with the selected stations.'
     return report

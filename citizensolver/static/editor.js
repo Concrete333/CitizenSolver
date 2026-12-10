@@ -192,6 +192,8 @@ $('selected-fit').addEventListener('click', async event => {
       chosenRequest.search.locks=draft.locks; chosenRequest.search.seed_swaps=draft.swaps; renderChosen(true);
       $('editor-status').textContent = 'Parts changed.';
     } else {
+      if(view==='owned' && !$('parts-budget').validity.valid)
+        throw Error('Enter a nonnegative parts budget in aUEC, or leave it blank.');
       const current=readRequest('ship');
       if(current.goal==='cargo') throw Error('Choose what to improve first.');
       const request = {...current, ...(view==='owned'?{upgrade:true,...basis}:{}), ship:chosenBuild.ship.id, revision:componentOptions.revision,
