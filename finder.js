@@ -21,9 +21,11 @@ const name = ship => escapeHTML(shortName(ship.name));
 const sourceLinks = sources => sources.map(({label, url}) =>
   `<a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(label)}</a>`).join(' · ');
 const fitText = fit => escapeHTML([fit.what, fit.where].filter(Boolean).join(' '));
+const activityLabel = {mining:'Mining craft',salvage:'Salvage craft'};
 
 function displayFits(fits, highlighted, evidence = true) {
   return `<ul class="public-fits">${fits.map(fit => `<li${highlighted.includes(fit) ? ' class="carry-match"' : ''}>${fitText(fit)}${
+    activityLabel[fit.activity] ? ` <small class="fit-evidence">${activityLabel[fit.activity]}</small>` : ''}${
     evidence && fit.evidence.length ? ` <small class="fit-evidence">${sourceLinks(fit.evidence)}</small>` : ''}</li>`).join('')}</ul>`;
 }
 

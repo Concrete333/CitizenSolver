@@ -16,7 +16,7 @@ const SessionPicks = (() => {
     focus: ['One ship for everything, or the best tool for one job?', [['everything','One ship for everything'],['one_job','The best tool for one job']]],
     companion: ['What would you like to carry aboard?', [
       ['small_vehicle','Small ground vehicle / hoverbike'], ['medium_vehicle','Medium ground vehicle'], ['large_vehicle','Large ground vehicle'],
-      ['snub','Small snub craft'], ['small_fighter','Small fighter'], ['medium_fighter','Medium fighter'], ['larger_ship','Larger fighter / utility ship'],
+      ['snub','Small snub craft'], ['small_fighter','Small fighter'], ['medium_fighter','Medium fighter / utility ship'], ['larger_ship','Larger fighter / utility ship'],
     ]],
   };
   const WEIGHTS = {general:{cargo:40,shields:20,speed:20,handling:20}, hauling:{cargo:65,shields:15,speed:15,handling:5}};
@@ -33,6 +33,7 @@ const SessionPicks = (() => {
   const allGuns = n => n===1 ? 'its one gun' : n===2 ? 'both of its guns' : `all ${count(n)} of its guns`;
   // Cargo matters on these trips; a fighter's empty hold is no loss.
   const CARGO_MATTERS = ['ground','medical','general','hauling','exploration'];
+  const INDUSTRIAL = ['mining','salvage'];
 
   function shortName(name='') {
     const maker = MAKERS.find(m => name.startsWith(m+' '));
@@ -112,6 +113,7 @@ const SessionPicks = (() => {
       friends(a) && a.jobs!=='passengers' && ['mining','salvage'].includes(activity) ? Math.min(jobs(row,activity),friends(a)):0,
       activity==='ground' && friends(a) ? Math.min(friends(a),p.medical?.beds || 0):0,
       activity==='hauling' && friends(a) ? p.cargo:0,
+      Number(!row.activity_craft?.[activity]),
       activity==='mining' && !friends(a) ? Number(!!p.pilot_mines):0,
       a.focus==='everything' ? capabilities(row) : a.focus==='one_job' ? Number(row.activities.some(x=>builtFor(row,x,index))) : 0,
       -row.position];
@@ -144,7 +146,7 @@ const SessionPicks = (() => {
   function otherChoice(pick, rows, a, index, currency) {
     const activity = pick.pick_for || pick.activities[0];
     const others = rows.filter(row => row.ship.id!==pick.ship.id && row.activities.includes(activity));
-    if(activity==='combat') return null;
+    if(activity==='combat' || pick.activity_craft?.[activity]) return null;
     const relevant = g => g==='guns' ? ['combat','general','ground'].includes(activity) : g==='solo' ? a.solo==='yes' : g==='medical' ? activity==='ground' : g==='cargo' ? CARGO_MATTERS.includes(activity) || a.focus==='everything' : true;
     const gains = row => ['solo','jobs','medical','cargo','guns','size','price'].filter(g=>relevant(g) && better(row,pick,g,a,activity,currency));
     for(const compared of profile(pick).compare || []) {
@@ -165,6 +167,7 @@ const SessionPicks = (() => {
   }
   function rankChoices(index, base, a, suggest) {
     const chosen = a.activities.length ? a.activities : ['general'];
+    const industrial = chosen.filter(activity=>INDUSTRIAL.includes(activity));
     const currency = base.max_usd!=null ? 'usd' : 'auec';
     const lists = {}, reports = [], requests = {};
     for(const activity of chosen) {
@@ -197,13 +200,33 @@ const SessionPicks = (() => {
         if(activity==='combat') seen.combat_fit=row;
       } else ships.set(row.ship.id, {...row, activities:[activity], position, ...(activity==='combat'?{combat_fit:row}:{})});
     });
+    if(industrial.length) {
+      const carrierShips = index.ships.filter(({ship})=>!ships.has(ship.id) && fitsAboard(ship).some(f=>industrial.includes(f.activity)));
+      if(carrierShips.length) {
+        const req = {...request(base,industrial[0],index), role_first:false, goal:'catalogue'};
+        const carriers = Ranking.rank({...index,ships:carrierShips},req,false).ordered;
+        carriers.forEach((row,position)=>{
+          if(passes(row,'general',a)) ships.set(row.ship.id,{...row,activities:[],position});
+        });
+      }
+      for(const [id,row] of ships) {
+        const needs = industrial.filter(activity=>!row.activities.includes(activity));
+        const plan = needs.length && industrialPlan(row.ship,a.companion,needs);
+        if(plan) {
+          Object.assign(row,plan);
+          row.activities.push(...Object.keys(plan.activity_craft));
+        }
+        if(!row.activities.length) ships.delete(id);
+      }
+    }
     const rows = [...ships.values()];
     const keys = new Map(rows.map(row => [row, key(row,a,index)]));
     rows.sort((x,y)=>ahead(keys.get(x),keys.get(y)));
     const picks = [];
     if(chosen.length>1 && a.focus==='one_job') {
       for(const activity of chosen) {
-        const pool=activity==='combat'?[...rows].sort((x,y)=>(y.combat_fit?.score ?? 0)-(x.combat_fit?.score ?? 0)):rows;
+        const pool=activity==='combat'?[...rows].sort((x,y)=>(y.combat_fit?.score ?? 0)-(x.combat_fit?.score ?? 0))
+          :INDUSTRIAL.includes(activity)?[...rows].sort((x,y)=>Number(!!x.activity_craft?.[activity])-Number(!!y.activity_craft?.[activity])):rows;
         const top = pool.find(row => row.activities.includes(activity) && !picks.includes(row));
         if(top) {top.pick_for=activity; top.pick='best'; picks.push(top);}
       }
@@ -223,8 +246,16 @@ const SessionPicks = (() => {
     const tiers = row => [0,2].map(i=>keys.get(row)[i]).join();
     const cheaper = (!hauling && cheaperRows.find(r=>tiers(r)===tiers(lead))) || cheaperRows[0];
     if(cheaper && other===cheaper) other=cheaperRows[1];
+    const secondary = industrial.length && chosen.find(job=>job!==activity);
+    if(lead && secondary && a.focus!=='one_job' && (!lead.activities.includes(secondary) || !other && !cheaper)) {
+      const options = rows.filter(row=>row!==lead && row.activities.includes(secondary));
+      const specialist = options.find(row=>!row.activity_craft?.[secondary]) || options[0];
+      if(specialist) {
+        specialist.pick='other'; specialist.pick_for=secondary; picks.push(specialist);
+      }
+    }
     if(other && !picks.includes(other) && picks.length<LIMIT-(hauling && cheaper ? 1 : 0)) {other.pick='other'; picks.push(other);}
-    if(cheaper && picks.length<LIMIT) {cheaper.pick='cheaper'; picks.push(cheaper);}
+    if(cheaper && !picks.includes(cheaper) && picks.length<LIMIT) {cheaper.pick='cheaper'; picks.push(cheaper);}
     if(lead && other!==lead.other?.row) lead.other=null;
     const budgetPick=picks.find(r=>r.pick==='cheaper');
     if(budgetPick) lead.cheaper=budgetPick;
@@ -282,16 +313,40 @@ const SessionPicks = (() => {
     if(!choices.length) return [];
     const fits=fitsAboard(ship);
     if(choices.length===1) return fits.filter(f=>f.categories?.includes(choices[0]));
-    for(const load of ship.profile?.fits_together || []) {
-      if(load.items.length<choices.length) continue;
-      const items=load.items.map(name=>fits.find(f=>f.what===name));
-      if(items.some(item=>!item)) continue;
+    for(const items of documentedLoads(ship,fits)) {
       const match=assignCarry(choices,items);
       if(match) return match;
     }
     return [];
   }
+  function documentedLoads(ship, fits) {
+    return (ship.profile?.fits_together || []).map(load=>load.items.map(name=>fits.find(f=>f.what===name)))
+      .filter(items=>items.every(Boolean));
+  }
+  function industrialPlan(ship, choices, needs) {
+    const fits=fitsAboard(ship);
+    if(!fits.some(f=>needs.includes(f.activity))) return null;
+    const loads=documentedLoads(ship,fits);
+    if(choices.length<2) loads.push(...fits.map(f=>[f]));
+    let best=null, high=0;
+    for(const items of loads) {
+      const ordered=[...items].sort((x,y)=>Number(needs.includes(y.activity))-Number(needs.includes(x.activity)));
+      const carry=assignCarry(choices,ordered);
+      if(!carry) continue;
+      const used=[...carry,...ordered];
+      const activityCraft=Object.fromEntries(needs.map(activity=>[activity,used.find(item=>item.activity===activity)])
+        .filter(([,craft])=>craft));
+      const craft=Object.values(activityCraft);
+      const priority=(needs.length+1)*craft.length+craft.filter(item=>carry.includes(item)).length;
+      if(priority>high) {
+        high=priority;
+        best={carry_match:carry,activity_craft:activityCraft};
+      }
+    }
+    return best;
+  }
   function doing(row, a, activity) {
+    if(row.activity_craft?.[activity]) return [];
     const p = profile(row), out = [];   // [sentence, sentence count, priority]
     const crew = friends(a), seats = p.jobs || {};
     if(crew && a.jobs!=='passengers' && ['combat','mining','salvage'].includes(activity) && jobs(row,activity)<crew)
@@ -349,7 +404,7 @@ const SessionPicks = (() => {
     else if(p.cargo===0 && ['general','hauling','exploration'].includes(activity)) out.push('It has no cargo space.');
     if(activity==='combat' && p.pilot_guns===0 && p.crew_guns>0) out.push('The pilot has no guns; its weapons need a crew.');
     else if(p.crew_guns>p.pilot_guns && other?.gains.includes('solo')!==true && (alone(a) || friends(a))) out.push('With just the pilot, most of its guns go unused.');
-    if(friends(a) && a.jobs!=='passengers' && ['combat','mining','salvage'].includes(activity) && !jobs(row,activity)) out.push(a.who==='friend' ? 'Your friend gets no seat with a job, so they ride along.' : 'Your friends get no seat with a job, so they ride along.');
+    if(friends(a) && a.jobs!=='passengers' && ['combat','mining','salvage'].includes(activity) && !row.activity_craft?.[activity] && !jobs(row,activity)) out.push(a.who==='friend' ? 'Your friend gets no seat with a job, so they ride along.' : 'Your friends get no seat with a job, so they ride along.');
     if(['Large','Extra Large'].includes(hangar(row)) && p.claim) out.push(`It needs ${hangar(row)==='Large' ? 'a large' : 'an extra-large'} hangar, and a lost one takes ${minutes(p.claim.minutes)} to come back.`);
     return out;
   }
