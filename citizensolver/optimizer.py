@@ -8,7 +8,7 @@ import time
 from .engine import ModelError, ShipModel, validate_component
 from .catalogue import display_name, kind
 from .combat import FINDER_METRIC
-from .equipment import offers_for, reported_unit_price
+from .equipment import offers_for, parts_to_buy, reported_unit_price
 from .validation import combat_hold
 
 GOALS = ("damage", "burst", "alpha", "stealth", "balanced", "pve", "pvp", "shields", "shield_regen", "handling", "speed", "scm_speed", "custom", "fitted_combat")
@@ -286,7 +286,7 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         if exhausted:
             break
         completed_passes += 1
-    if (request.goal == 'fitted_combat' and purchase and baseline
+    if (purchase and baseline and (request.goal == 'fitted_combat' or base_swaps is not None)
             and all(baseline['equipment'].get(port) == item for port, item in request.locks.items())
             and (request.allow_scatterguns or all(w['pellets_per_shot'] <= 1 or w['port'] in request.locks
                                                 for w in baseline['weapons']))):
@@ -296,19 +296,21 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
     prices = {}
 
     def purchase_cost(state):
-        costs = []
-        for port, name in {**model.stock, **state['swaps']}.items():
-            if name == owned.get(port) or (port not in model.active and port not in model.unoccupied_gun_ports):
-                continue
+        parts = (parts_to_buy(state['swaps'], {}) if base_swaps is None
+                 else parts_to_buy({**model.stock, **state['swaps']}, owned))
+        cost = 0
+        for name, quantity in parts.items():
             if name not in prices:
                 prices[name] = reported_unit_price(offers_for(catalogue.items[name], component_market))
-            costs.append(prices[name])
-        return math.inf if None in costs else sum(costs)
+            if prices[name] is None:
+                return math.inf
+            cost += prices[name] * quantity
+        return cost
 
     selected, best_damage = select_results(archive.values(), request, lambda state: baseline.copy() if state['profile']=='starting' else model.evaluate(
         state["swaps"], profile=state["profile"], duration=request.duration, full_flight_power=request.full_flight_power),
         purchase_cost=purchase_cost if purchase else None, baseline=baseline if purchase else None)
-    if base_swaps:
+    if base_swaps is not None:
         for result in selected:
             result['parts_owned'] = owned
     return {"request": asdict(request), "baseline": baseline, "baseline_unavailable": baseline_unavailable, "results": selected,

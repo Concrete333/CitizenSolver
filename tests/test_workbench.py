@@ -68,15 +68,25 @@ class Workbench(unittest.TestCase):
         sellers = {'downloaded_at':'fixture', 'items':{
             name:{'offers':[{'price': price, 'shop':'Fixture seller'}]}
             for name, price in [('strong_shield', 15000), ('strong_laser', 22500)]}}
-        report = search_workbench(self.catalogue, {'scope':'ship', 'ship':'TEST_Ship', 'goal':'shields',
-            'upgrade':True, 'search':{'equipment_mode':'shop', 'full_flight_power':True, 'beam':3, 'passes':1}},
-            component_market=sellers)
+        request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'shields', 'upgrade':True,
+                   'search':{'equipment_mode':'shop', 'full_flight_power':True, 'beam':3, 'passes':1}}
+        report = search_workbench(self.catalogue, request, component_market=sellers)
         shield_only, with_gun = report['results']
         self.assertEqual(shield_only['metrics']['shield_hp'], with_gun['metrics']['shield_hp'])
         self.assertEqual(shield_only['metrics']['shield_hp'], 3000)
         self.assertEqual(shield_only['shopping']['total'], 15000)
         self.assertEqual(with_gun['shopping']['total'], 37500)
         self.assertGreater(with_gun['metrics']['reference_duration_dps'], shield_only['metrics']['reference_duration_dps'])
+
+        owned = search_workbench(self.catalogue, {**request, 'base_swaps': shield_only['swaps'],
+            'base_pips': shield_only['power']['allocation']}, component_market=sellers)
+        [keep_shield] = owned['results']
+        self.assertEqual(owned['baseline']['metrics']['shield_hp'], 3000)
+        self.assertEqual(owned['baseline']['power']['allocation'], shield_only['power']['allocation'])
+        self.assertEqual(keep_shield['parts_owned'], shield_only['equipment'])
+        self.assertEqual(keep_shield['shopping']['items'], [])
+        self.assertEqual(keep_shield['shopping']['total'], 0)
+        self.assertFalse(keep_shield['upgrade_improves_stock'])
 
         self.catalogue.items['flight']['Ifcs']['MaxSpeed'] = 1010
         speed_request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'speed', 'upgrade':True,
@@ -108,6 +118,32 @@ class Workbench(unittest.TestCase):
         self.assertIsNotNone(exclusion(no_listing, {"require_ingame":True}))
         with self.assertRaises(ValueError):
             limits({"max_usd":float('nan')})
+
+    def test_owned_shield_reused_in_another_socket_without_rebuying(self):
+        self.catalogue.items['flight']['Ifcs']['MaxSpeed'] = 1010
+        strong = copy.deepcopy(self.catalogue.items['shield'])
+        strong.update(ClassName='strong', UUID='strong')
+        strong['Shield']['MaxShieldHealth'] = 3000
+        self.catalogue.items['strong'] = strong
+        self.catalogue.by_type['Shield'].append(strong)
+        socket = next(row for row in self.ship['Loadout'] if row['PortId'] == 'p3')
+        self.ship['Loadout'].append({**socket, 'PortId':'p5', 'HardpointName':'slot5'})
+        market = {'downloaded_at':'fixture', 'items':{'strong':{'offers':[
+            {'shop':'Fixture seller', 'price':15000}, {'shop':None, 'price':1}]}}}
+        locks = {'p5':'strong'}
+        request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'speed', 'upgrade':True,
+                   'base_swaps':{'p3':'strong'},
+                   'search':{'equipment_mode':'shop', 'locks':locks, 'full_flight_power':True}}
+        [moved] = search_workbench(self.catalogue, request, component_market=market)['results']
+        self.assertEqual(moved['equipment']['p3'], 'shield')
+        self.assertEqual(moved['equipment']['p5'], 'strong')
+        self.assertEqual(moved['shopping']['total'], 0)
+        self.assertEqual(moved['shopping']['items'], [])
+
+        locks['p3'] = 'strong'
+        [extra] = search_workbench(self.catalogue, request, component_market=market)['results']
+        self.assertEqual(extra['shopping']['total'], 15000)
+        self.assertEqual([(row['id'], row['quantity']) for row in extra['shopping']['items']], [('strong', 1)])
 
     def test_filters_apply_to_specific_ship_and_class(self):
         market = {"ships":{"test_ship":{"usd":100,"auec":1000,"hangar":"Small","in_game_listing":True}}}

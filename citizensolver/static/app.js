@@ -21,6 +21,7 @@ const presets = {
 let options, lastResult, busy = false, view = 'guided', weights = makeWeights(presets.pve.weights);
 let manualPreparation = false;
 let viewDefaults, retryAction, selectedFitView, answers = {};
+let declaredStart;
 const views = {guided:{}, owned:{}, advanced:{}};
 const budgetControls = ['budget-band','budget-currency','budget','ship-size','crew'];
 const guidedControls = ['budget-band','budget-currency','budget'];
@@ -37,6 +38,22 @@ function scope() {return view==='advanced' ? document.querySelector('input[name=
 function gunOwnership(ship,source=options) {return source.ships.find(row=>row.id===ship)?.gun_ownership;}
 function buildCompatibility(build) {
   return BuildLibrary.compatibility(build,options.data,options.model_version,gunOwnership(build.ship.id));
+}
+function startingFit(ship) {
+  return declaredStart && declaredStart.build.ship.id===ship && !buildCompatibility(declaredStart.build) ? declaredStart : null;
+}
+function showUpgradeStart() {
+  const start=startingFit($('ship').value);
+  $('upgrade-start').hidden=view!=='owned';
+  $('upgrade-start').textContent=start ? 'Starting fit: '+start.name : 'Starting fit: standard parts';
+  $('stock-start').textContent=start ? 'Use standard parts instead' : 'Open its standard parts';
+}
+function startFields(build, mounts) {
+  if(!build) return {};
+  const original=build.mounts || {}, selected=mounts || {};
+  if(Object.keys(original).length!==Object.keys(selected).length || Object.entries(original).some(([id,value])=>selected[id]!==value))
+    throw Error('The mounts differ from your starting fit. Set the current fitted loadout as your starting fit, or use standard parts.');
+  return {base_swaps:build.swaps || {},base_pips:build.power.allocation,base_ports:build.fight_ports};
 }
 function stampBankBuild(build,source) {
   const ownership=gunOwnership(build.ship.id,source);
@@ -235,6 +252,7 @@ function updateScope() {
   $('goal-label').textContent=view==='owned'?'What do you want to improve?':'Rank by';
   $('mining-guide').hidden=scope()!=='ship' || !$('mining-guide').textContent;
   $('stock-start').hidden=view!=='owned';
+  showUpgradeStart();
   for(const name of Object.keys(views)) $(name+'-view').setAttribute('aria-pressed',String(name===view));
   for(const id of ['solve','solve-priorities']) $(id).textContent=busy?'Working…':guided?'Show my ships':
     view==='owned'?'Find upgrades':'Find fits';
@@ -255,6 +273,7 @@ function selectShip(id) {
   shipFacts();
 }
 function shipFacts() {
+  showUpgradeStart();
   const ship=options.ships.find(s=>s.id===$('ship').value);
   const miningGuide=ShipUI.miningNote(ship,options.activities.mining?.roles) || (options.activities.salvage?.roles.includes(ship?.role)?'Salvage equipment: '+(ship.role_facts || []).join(', ')+'. Shield and flight upgrades can be compared here.':'');
   $('mining-guide').textContent=miningGuide;
@@ -394,6 +413,7 @@ async function openStock(report, row) {
     if(lastResult && lastResult.request.ship!==request.ship) clearResults();
     if(report) {setBusy(false);focusSection($('goal'));}
     setStatus('Standard parts opened. Change a part, or choose what to improve.');
+    return true;
   } catch(error) {
     setStatus(error.message,'error',()=>openStock(report,row));
     focusSection($('search-status'));
@@ -490,18 +510,22 @@ function shipMarketHTML(market) {
 }
 function resultDetailsHTML(r,report) {
   const m=r.metrics, market=r.market || {}, cargoOnly=r.kind==='ship';
-  const changedPorts=Object.keys(r.swaps || {}).length;
+  const rows=r.loadout || [];
+  const changed=row=>r.parts_owned ? r.parts_owned[row.port]!==row.id : row.changed;
+  const changedPorts=rows.filter(changed).length;
+  const changeLabel=r.parts_owned?'changed':'new';
+  const changeSummary=r.parts_owned?`${changedPorts} ${changedPorts===1?'slot':'slots'} changed`:`${changedPorts} new`;
   const baseline=r.stock_comparison?.result || (report.baseline?.ship.id===r.ship.id ? report.baseline:null);
   const pips=r.power?.allocation || {};
-  const loadout=(r.loadout || []).map(i=>`<tr><td>${escapeHTML(ShipUI.portLabel(i))}</td><td class="${i.changed?'changed':''}">${escapeHTML(i.name)}${i.changed?' · new':''}</td><td>${escapeHTML(ShipUI.partKind(i.type,i.size))}</td><td>${pips[i.port] ?? (i.type==='WeaponGun'?'Shared':'')}</td></tr>`).join('');
+  const loadout=rows.map(i=>`<tr><td>${escapeHTML(ShipUI.portLabel(i))}</td><td class="${changed(i)?'changed':''}">${escapeHTML(i.name)}${changed(i)?' · '+changeLabel:''}</td><td>${escapeHTML(ShipUI.partKind(i.type,i.size))}</td><td>${pips[i.port] ?? (i.type==='WeaponGun'?'Shared':'')}</td></tr>`).join('');
   const extraStats=[...displayMetrics,['signature','Radar signature','',true],['maneuverability_score','Handling','/ 100',false,100],['max_speed','Top speed','m/s'],['scm_speed','Combat speed','m/s'],['roll','Roll speed','° a second'],['sustained_dps','Gun damage per second, steady',''],['burst_dps','Gun damage per second, first seconds',''],['hull_hp','Hull strength',''],['armor_hp','Armor strength','']];
   const weights=report.request.search.weights || {};
   return `${shipMarketHTML(market)}
     ${r.shopping?.items?.length?`<details class="fit-details"><summary>Parts to buy</summary>${ShipUI.shoppingHTML(r)}</details>`:''}
-    <div class="metric-grid">${extraStats.map(s=>metricHTML(m,s,baseline)).join('')}</div>
+    <div class="metric-grid">${extraStats.map(s=>metricHTML(m,s,baseline,r.parts_owned?'your starting fit':'standard parts')).join('')}</div>
     ${referenceDamageHTML(r)}${missileHTML(r.missiles)}
     ${cargoOnly?'':weaponReachHTML(r.weapons,report.request.search.min_range)+fittedSystemsHTML(r)}
-    ${cargoOnly || !r.loadout?.length?'':`<details class="fit-details"><summary>Parts and power${changedPorts?` · ${changedPorts} new`:''}</summary>${r.power?`<p>Power used: ${number(r.power.used)} of ${number(r.power.available)}.${r.cooling?` Cooling used: ${round(r.cooling.demand)} of ${round(r.cooling.available)}.`:''}</p>`:''}<div class="table-wrap"><table><thead><tr><th>Slot</th><th>Part</th><th>Kind</th><th>Power</th></tr></thead><tbody>${loadout}</tbody></table></div>${pips.weapons?`<p>Power for the guns: ${number(pips.weapons)}.</p>`:''}</details>`}
+    ${cargoOnly || !rows.length?'':`<details class="fit-details"><summary>Parts and power${changedPorts?' · '+changeSummary:''}</summary>${r.power?`<p>Power used: ${number(r.power.used)} of ${number(r.power.available)}.${r.cooling?` Cooling used: ${round(r.cooling.demand)} of ${round(r.cooling.available)}.`:''}</p>`:''}<div class="table-wrap"><table><thead><tr><th>Slot</th><th>Part</th><th>Kind</th><th>Power</th></tr></thead><tbody>${loadout}</tbody></table></div>${pips.weapons?`<p>Power for the guns: ${number(pips.weapons)}.</p>`:''}</details>`}
     ${r.priority_scores?`<details class="fit-details"><summary>Why it ranks here</summary><div class="table-wrap"><table><thead><tr><th>What matters</th><th>Your share</th><th>Its score out of 100</th><th>Points</th></tr></thead><tbody>${Object.entries(r.priority_scores).map(([k,v])=>`<tr><td>${definitions[k][0]}</td><td>${weights[k]}%</td><td>${round(v)}</td><td>${round(v*weights[k]/100)}</td></tr>`).join('')}</tbody></table></div></details>`:''}`;
 }
 function stockDetail(panel,report,row) {
@@ -690,28 +714,43 @@ async function submit(event, moveFocus = true) {
     if(moveFocus) focusSection($('search-status'));
     return;
   }
-  if(view==='owned') {
-    request.upgrade=true;
-    if(request.goal==='fitted_combat' && selectedFitView==='owned' && chosenBuild?.ship.id===request.ship) {
-      if (buildCompatibility(chosenBuild)==='gun_ownership') {
-        setStatus('Gun controls changed for this build. Update it in Saved builds or open standard parts before searching for fight upgrades.','error');
-        return;
-      }
-      request.search.seed_swaps={...chosenBuild.swaps};
-      request.search.mounts={...chosenBuild.mounts};
-      request.search.locks=Object.fromEntries([...lockedPorts].map(port=>[port,chosenBuild.equipment[port]]));
-      request.base_swaps=chosenBuild.swaps;
-      request.base_pips=chosenBuild.power.allocation;
-      request.base_ports=chosenBuild.fight_ports;
-    }
-  }
   storePreferences();
   // Changing an answer refreshes the shortlist in place, without moving the page.
   const quiet=!moveFocus && view==='guided' && stockIndex;
   if(!quiet) {setBusy(true); setStatus(view==='guided'?'Finding your ships…':'Searching…');}
   try {
+    const start=view==='owned' ? startingFit(request.ship) : null;
+    if(view==='owned') {
+      request.upgrade=true;
+      if(start && options.local_api!==false && request.goal!=='cargo') {
+        const chosen=selectedFitView==='owned' && chosenBuild?.ship.id===request.ship ? chosenBuild : null;
+        const seed=chosen && !buildCompatibility(chosen) ? chosen : start.build;
+        request.search.seed_swaps={...seed.swaps};
+        request.search.mounts={...seed.mounts};
+        request.search.locks=seed===chosen ? chosenLocks() : start.locks;
+        Object.assign(request,startFields(start.build,request.search.mounts));
+      }
+      if(start && options.local_api===false && request.goal!=='cargo') {
+        clearResults();
+        const handoff=BuildLibrary.create(start.name,start.build,{...request,people:Number($('fight-people').value) || 1},
+          start.locks,start.scenario);
+        if(!await chooseFit(handoff.result,handoff.request,handoff)) return;
+        setStatus('To compare from your fitted parts, use Open on my computer on this build and set it as your starting fit there.');
+        if(moveFocus) focusSection($('search-status'));
+        return;
+      }
+    }
     const useBank=options.local_api===false || !request.upgrade && $('depth').value==='precomputed' && options.precomputed?.ready;
-    showResults(await (request.role_first ? rankStock(request) : useBank ? rankBuilds(request) : runJob('/api/search', request)));
+    const report=await (request.role_first ? rankStock(request) : useBank ? rankBuilds(request) : runJob('/api/search', request));
+    if(options.local_api===false && request.upgrade && ['shields','shield_regen'].includes(request.goal)
+      && report.results[0]?.loadout.some(row=>row.changed && row.type!=='Shield')) {
+      clearResults();
+      if(!await openStock()) return;
+      setStatus('The ready-made shield upgrade includes other parts. Use Open on my computer to price a shield-only change.');
+      if(moveFocus) focusSection($('search-status'));
+      return;
+    }
+    showResults(report);
     if(selectedFitView===view) selectedFitView=null;
     views[view].dirty=false;
     if(moveFocus) focusSection($('results-heading'));
@@ -733,7 +772,11 @@ $('solver').addEventListener('change', event => {
 $('priorities').addEventListener('input',storePreferences);
 $('ship-filter').addEventListener('input', shipOptions); $('ship').addEventListener('change', shipFacts);
 $('goal').addEventListener('change',updateGoal);
-$('stock-start').addEventListener('click',()=>openStock());
+$('stock-start').addEventListener('click',()=>{
+  declaredStart=null;
+  showUpgradeStart();
+  openStock();
+});
 $('retention').addEventListener('input', () => {$('retention-value').textContent = $('retention').value + '%';});
 document.querySelectorAll('[data-preset]').forEach(button => button.addEventListener('click', () => {
   const preset = presets[button.dataset.preset]; weights = makeWeights(preset.weights); $('goal').value = 'custom';

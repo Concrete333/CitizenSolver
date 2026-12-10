@@ -310,14 +310,14 @@ const BuildRanking = (() => {
   function reprice(index,build,partIds=null) {
     if(!index.component_prices) return build;
     const UI=typeof ShipUI!=='undefined' ? ShipUI : require('./ship-ui.js');
+    const needed=UI.partsToBuy(build);
     const groups=new Map();
     for(const row of build.loadout || []) {
       const offers=index.component_prices[row.id] || [];
       if(!partIds || partIds.includes(row.id)) row.purchase={status:!row.changed?'stock':offers.length?'listed':'unknown',offers};
-      if(UI.needsPart(build,row)) {
+      if(needed.has(row.id) && !groups.has(row.id)) {
         const prices=offers.filter(UI.usableQuote).map(o=>o.price);
-        const group=groups.get(row.id) || {id:row.id,name:row.name,quantity:0,offers,unit_price:prices.length?Math.min(...prices):null};
-        group.quantity++; groups.set(row.id,group);
+        groups.set(row.id,{id:row.id,name:row.name,quantity:needed.get(row.id),offers,unit_price:prices.length?Math.min(...prices):null});
       }
     }
     const items=[...groups.values()].map(r=>({...r,subtotal:r.unit_price==null?null:r.unit_price*r.quantity}));
