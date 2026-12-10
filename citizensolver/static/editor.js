@@ -66,6 +66,36 @@ async function chooseFit(build, request, entry = null) {
   }
   finally {setBusy(false);}
 }
+function quantumPanelHTML(comparison, equipment) {
+  if (!comparison) return '';
+  const fitted=comparison.choices?.find(drive=>drive.id===equipment[comparison.port]);
+  const tanksMatch=comparison.tanks && Object.entries(comparison.tanks).every(([port,id])=>equipment[port]===id);
+  const reason=comparison.reason || (!fitted || !tanksMatch ? 'The fitted drive or fuel tank could not be verified.' : '');
+  const summary='<summary>Compare quantum drives</summary>';
+  if (reason) return `<details class="fit-details">${summary}<p>${escapeHTML(reason)}</p></details>`;
+  const alternatives=comparison.choices.filter(drive=>drive.id!==fitted.id);
+  return `<details class="fit-details">${summary}
+    <p>Fitted drive <strong>${escapeHTML(fitted.name)}</strong>. Full tank ${number(comparison.tank_units,3)} fuel units (${number(comparison.tank_scu,3)} SCU).</p>
+    ${alternatives.length?`<label for="quantum-alternative">Alternative drive to compare</label>
+      <select id="quantum-alternative"><option value="">Choose a compatible drive</option>
+      ${alternatives.map(drive=>`<option value="${escapeHTML(drive.id)}">${escapeHTML(drive.name)}</option>`).join('')}</select>
+      <div id="quantum-ratings" aria-live="polite"></div>
+      <p class="hint">Comparison only. Standard-jump top speed and spool are drive ratings. Total trip time also depends on distance, acceleration and braking.</p>`
+      : '<p>No compatible alternative with verified ratings is listed for this port.</p>'}</details>`;
+}
+function quantumRatingsHTML(fitted, alternative) {
+  if (!alternative) return '';
+  const rows=[['Full-tank range (Gm)', 'range_gm', 1, 1], ['Fuel per Gm (tank units)', 'fuel_per_gm', 3, 1],
+    ['Standard-jump top speed (million m/s)', 'speed_m_s', 1, 1e6], ['Standard-jump spool (s)', 'spool_seconds', 1, 1]];
+  return `<div class="table-wrap"><table aria-label="Quantum drive ratings"><thead><tr><th scope="col">Rating</th>
+    <th scope="col">${escapeHTML(fitted.name)} (fitted)</th><th scope="col">${escapeHTML(alternative.name)}</th>
+    <th scope="col">Change</th></tr></thead><tbody>${rows.map(([label,key,decimals,scale])=>{
+      const before=fitted[key]/scale, after=alternative[key]/scale;
+      const delta=Math.round((after-before)*10**decimals)/10**decimals;
+      return `<tr><th scope="row">${label}</th><td>${number(before,decimals)}</td><td>${number(after,decimals)}</td>
+        <td>${delta>0?'+':''}${number(delta,decimals)}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+}
 function renderChosen(editorOpen = false) {
   const b = chosenBuild, shop = chosenRequest.search.equipment_mode !== 'best';
   const compatibility=buildCompatibility(b);
@@ -88,6 +118,7 @@ function renderChosen(editorOpen = false) {
     <details class="fit-details" ${b.shopping?.items?.length?'open':''}><summary>Parts to buy</summary>${ShipUI.shoppingHTML(b,!!chosenEntry &&
       (!!compatibility || !options.equipment.downloaded_at || b.equipment_source?.downloaded_at!==options.equipment.downloaded_at))}</details>
     ${insightHTML(b)}${referenceDamageHTML(b)}${missileHTML(b.missiles)}${weaponReachHTML(b.weapons, chosenRequest.search.min_range)}${fittedSystemsHTML(b)}
+    ${view==='owned' && !compatibility ? quantumPanelHTML(componentOptions.quantum_comparison,b.equipment) : ''}
     <details class="fit-details equipment-editor" ${editorOpen?'open':''} ${editable?'':'hidden'}><summary>Change parts</summary>
     ${miner?`<p>Mining parts stay as they are here.${roleFacts.length?' It comes with '+escapeHTML(roleFacts.join(', '))+'.':''}</p>`:''}
     <p>Tick Keep on a part to hold on to it when you look for the best parts.</p>
@@ -122,6 +153,12 @@ $('selected-fit').addEventListener('input', event => {
   if (event.target.id === 'scenario-hit') chosenScenario.hit_fraction=Number(event.target.value);
 });
 $('selected-fit').addEventListener('change', event => {
+  if (event.target.id==='quantum-alternative') {
+    const comparison=componentOptions.quantum_comparison;
+    const fitted=comparison.choices.find(drive=>drive.id===chosenBuild.equipment[comparison.port]);
+    const alternative=comparison.choices.find(drive=>drive.id===event.target.value);
+    $('quantum-ratings').innerHTML=quantumRatingsHTML(fitted,alternative);
+  }
   if(event.target.closest('.equipment-editor')) $('editor-status').textContent = 'Press Use these parts to see the change.';
 });
 $('selected-fit').addEventListener('click', async event => {

@@ -20,6 +20,7 @@ from .optimizer import Search, optimize
 from .workbench import search_workbench
 from .comparison import replay, compare_loadouts, change_mounts
 from .mounts import mount_choices
+from .travel import quantum_comparison
 from .updates import check_updates, read_status, stale, CACHE_SECONDS
 from .precompute import (PreparationPaused, PreparationStopped, build_ship, compile_catalogue, descriptor,
                          options_payload, stock_generation, stock_index)
@@ -192,6 +193,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                                           for item in quote_items if item in catalogue.items},
                       'equipment_source': {key: value for key, value in equipment.items() if key != 'items'}}
         return {"ports": ports, "mounts": list(mount_choices(catalogue, ship).values()), **prices,
+                "quantum_comparison": quantum_comparison(catalogue, model.ship),
                 "revision": catalogue.manifest["revision"], "model_version": MODEL_VERSION, "ship": ship['ClassName']}
 
     class Handler(BaseHTTPRequestHandler):
