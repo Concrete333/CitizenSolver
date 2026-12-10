@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CitizenSolver Finder demo | Concrete Foundry</title>
+  <meta name="description" content="Find Star Citizen ships for the activities you enjoy and the crew you fly with. See what each ship can carry.">
+  <meta name="theme-color" content="#143840">
+  <link rel="stylesheet" href="/CitizenSolver/style.css">
+  <script defer src="/CitizenSolver/priorities.js"></script><script defer src="/CitizenSolver/library.js"></script><script defer src="/CitizenSolver/ship-ui.js"></script><script defer src="/CitizenSolver/ranking.js"></script><script defer src="/CitizenSolver/session.js"></script><script defer src="/CitizenSolver/app.js"></script><script defer src="/CitizenSolver/editor.js"></script><script defer src="/CitizenSolver/saved.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="wordmark" href="https://theconcretefoundry.com/" aria-label="Concrete Foundry shop"><span class="wm-1">Concrete</span> <span class="wm-2">Foundry</span></a>
+    <span class="tool-mark" id="surface-label">CitizenSolver</span>
+    <nav class="main-nav workbench-nav" aria-label="CitizenSolver">
+      <button type="button" id="guided-view" aria-pressed="true">Find a ship</button>
+      <button type="button" id="owned-view" aria-pressed="false">Improve my ship</button>
+      <button type="button" id="advanced-view" aria-pressed="false">Advanced</button>
+      <button type="button" id="library-view" aria-pressed="false">Saved builds</button>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+  <p id="startup-error" class="wrap note-bar" role="status">If CitizenSolver does not finish loading, <a href="">reload CitizenSolver</a>.</p>
+  <section class="hero" aria-labelledby="page-title">
+    <div class="wrap hero-inner">
+      <div class="plate">
+        <p class="kicker">CitizenSolver demo</p>
+        <h1 id="page-title">Find your next ship</h1>
+        <p class="lede" id="hero-lede">Tell us how you play. You get a short list of ships, each with reasons you could repeat to a friend.</p>
+        <p class="demo-notice"><strong>Demo catalogue. All ships, prices and fit records shown here are fictional.</strong> Try Medium ground vehicle and choose Show my ships.</p>
+      </div>
+    </div>
+  </section>
+  <p id="static-capability" class="wrap note-bar" hidden>This static demo shows recorded example fits.</p>
+  <form id="solver" class="wrap workspace" novalidate>
+    <aside class="panel setup" aria-labelledby="setup-heading">
+      <h2 id="setup-heading">Find your next ship</h2>
+      <div id="advanced-scope" class="seg scope" role="radiogroup" aria-label="Search" hidden><label><input type="radio" name="scope" value="class" checked><span>All ships</span></label><label><input type="radio" name="scope" value="ship"><span>One ship</span></label></div>
+      <div id="ship-fields" hidden>
+        <label for="ship-filter">Your ship</label><input id="ship-filter" type="search" placeholder="Type a ship name…" autocomplete="off"><select id="ship" aria-label="Choose ship"></select>
+        <div id="ship-preview"></div><p id="ship-facts" class="hint"></p><p id="ship-prices" class="hint"></p>
+      </div>
+      <div id="guided-start" class="questions"></div>
+      <div id="browse-filters">
+        <div class="field"><label for="budget-band">Ship budget <small>aUEC is in-game money. A pledge uses real money.</small></label><select id="budget-band"><option value="">Any budget</option><option value="500000">Up to 500,000 aUEC</option><option value="2000000">Up to 2 million aUEC</option><option value="5000000">Up to 5 million aUEC</option><option value="10000000">Up to 10 million aUEC</option><option value="custom">Set an amount…</option></select></div>
+        <div id="custom-budget" class="field-row" hidden><div class="field"><label for="budget-currency">Pay with</label><select id="budget-currency"><option value="auec">aUEC in game</option><option value="usd">US dollars (pledge)</option></select></div><div class="field"><label for="budget">Amount</label><input id="budget" type="number" min="0" placeholder="No limit"></div></div>
+        <div id="class-fields" data-advanced-only>
+          <div class="field"><label for="ship-size">Ship size</label><select id="ship-size"><option value="">Any size</option><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></div>
+          <div class="field"><label for="crew">Most seats aboard</label><input id="crew" type="number" min="1" step="1" placeholder="Any"></div>
+        </div>
+      </div>
+      <div id="upgrade-controls" hidden>
+        <div data-class-only class="field"><label for="role">Game role</label><select id="role"><option value="">All roles</option></select></div>
+        <div class="field"><label for="min-cargo">Least cargo <span>SCU · standard cargo units</span></label><input id="min-cargo" type="number" min="0" placeholder="Any"></div>
+        <div class="field"><label for="equipment-mode">Parts to use</label><select id="equipment-mode"><option value="shop" selected>Parts sold in game</option><option value="stock">Standard parts only</option><option value="best">Any part that fits</option></select><p id="equipment-cache" class="hint"></p><button type="button" id="refresh-equipment" class="link-btn">Refresh shop prices</button></div>
+        <p id="mining-guide" class="note" hidden></p>
+        <div class="field"><label for="goal" id="goal-label">What do you want to improve?</label><select id="goal"></select><p id="goal-description" class="hint"></p></div>
+        <div id="owned-fight" hidden>
+          <label for="fight-people">People operating guns, including the pilot</label><input id="fight-people" type="number" min="1" max="3" step="1" value="1">
+        </div>
+        <button type="button" id="stock-start" class="btn btn-plain btn-small" hidden>Open its standard parts</button>
+        <details class="advanced"><summary>More limits</summary>
+          <div data-class-only><label class="check"><input id="include-unknown-prices" type="checkbox">Include ships with no known price</label>
+          <label class="check"><input id="include-variants" type="checkbox">Include special editions</label></div>
+          <label class="check"><input id="full-flight" type="checkbox" checked>Keep full power for flying</label>
+          <label class="check"><input id="allow-scatterguns" type="checkbox">Allow scatterguns</label>
+          <div class="field"><label for="min-range">Shortest gun reach <span>m</span></label><input id="min-range" type="number" min="0" placeholder="Any"></div>
+          <div id="damage-retention" class="field" hidden><label for="retention">Keep at least <output id="retention-value">90%</output> of damage</label><input id="retention" type="range" min="0" max="100" step="any" value="90"></div>
+          <div data-class-only><label class="check"><input id="ingame" type="checkbox">Sold in game only</label>
+          <div class="field"><label for="hangar">Largest hangar</label><select id="hangar"><option value="">Any hangar</option><option>Small</option><option>Medium</option><option>Large</option><option>Extra Large</option></select></div></div>
+          <div class="field"><label for="duration">Fight length <span>seconds</span></label><input id="duration" type="number" min="1" max="3600" step="any" value="120"></div>
+          <div class="field"><label for="min-shield">Least shield strength</label><input id="min-shield" type="number" min="0" value="0"></div>
+          <div class="field"><label for="min-dps">Least damage per second</label><input id="min-dps" type="number" min="0" step="any" placeholder="Any"></div>
+          <div class="field"><label for="min-velocity">Slowest shot speed <span>m a second</span></label><input id="min-velocity" type="number" min="0" step="any" placeholder="Any"></div>
+          <div class="field"><label for="min-pitch">Slowest turn, nose up or down <span>° a second</span></label><input id="min-pitch" type="number" min="0" step="any" placeholder="Any"></div>
+          <div class="field"><label for="min-yaw">Slowest turn, nose left or right <span>° a second</span></label><input id="min-yaw" type="number" min="0" step="any" placeholder="Any"></div>
+          <div class="field"><label for="max-em">Highest power signature</label><input id="max-em" type="number" min="0" step="any" placeholder="Any"></div>
+          <div class="field"><label for="max-ir">Highest heat signature</label><input id="max-ir" type="number" min="0" step="any" placeholder="Any"></div>
+          <div class="field"><label for="depth">Search</label><select id="depth"><option value="precomputed">Ready-made builds (instant)</option><option value="quick">Fresh search (quick)</option><option value="deep">Fresh search (thorough)</option></select></div>
+        </details>
+      </div>
+      <button id="solve" class="btn btn-primary btn-wide" type="submit" disabled>Show my ships</button>
+    </aside>
+    <div class="main-column">
+      <details class="panel priority-panel" hidden><summary>What matters most to you</summary><div aria-labelledby="priority-heading">
+        <div class="section-heading"><h2 id="priority-heading">What matters most?</h2><span class="total" id="total">100<span>%</span></span></div>
+        <p class="section-description">Share 100% between the things you care about. Raise one and the others make room.</p>
+        <div class="presets" aria-label="Starting points"><button type="button" data-preset="balanced" class="active">Damage and stealth</button><button type="button" data-preset="pve">Fighting AI</button><button type="button" data-preset="pvp">Fighting players</button><button type="button" data-preset="cargo">Cargo</button></div>
+        <div class="priority-toolbar"><span id="preset-description">Damage and stealth count the same.</span><div class="seg view-mode" role="radiogroup" aria-label="Control style"><label><input type="radio" name="view" value="pips" checked><span>Dots</span></label><label><input type="radio" name="view" value="sliders"><span>Sliders</span></label></div></div>
+        <div id="priorities" class="priorities pips"></div>
+        <div id="fixed-traits" class="note">Cargo, hull and armor come with the ship. Parts can't add more.</div>
+        <div class="priority-action"><button id="solve-priorities" class="btn btn-primary" type="submit" disabled>Find fits</button></div>
+      </div></details>
+      <section aria-labelledby="results-heading" class="results-section">
+        <div class="results-heading"><h2 id="results-heading" class="h-display">Your shortlist</h2><button id="export" class="link-btn" type="button" hidden>Download results</button></div>
+        <p id="result-context" class="result-context"></p>
+        <div id="search-status" class="status" role="status" aria-live="polite">Loading ships…</div>
+        <button id="retry" class="btn btn-plain btn-small" type="button" hidden>Try again</button>
+        <progress id="progress" hidden aria-label="Progress"></progress>
+        <section id="selected-fit" class="panel selected-fit" hidden aria-label="Chosen ship"></section>
+        <aside id="result-limits" class="panel result-limits" aria-label="About these results" hidden></aside>
+        <section id="ship-comparison" class="panel compare-panel" hidden aria-label="Compare ships"></section>
+        <div id="results"><div class="empty"><div><h3>Your shortlist lands here</h3><p>Answer at least one question or set a ship budget, then press Show my ships.</p></div></div></div>
+        <details id="exclusions" class="panel" hidden><summary></summary><div></div></details>
+      </section>
+      <section class="panel library-panel" hidden aria-labelledby="library-heading"><h2 id="library-heading">Your saved builds</h2><p class="hint">Kept in this browser. Download a copy to move it to another device.</p><div id="saved-builds"></div><div class="field"><label for="import-build">Import a saved build</label><input id="import-build" type="file" accept="application/json,.json"></div><div id="library-share" hidden></div><div class="field"><label for="share-link">Open a shared build</label><input id="share-link" type="text" autocomplete="off" placeholder="Paste a CitizenSolver link"></div><button id="open-share" type="button" class="btn btn-plain btn-small">Open shared build</button><p id="library-status" role="status" class="status"></p><div id="comparison" hidden></div></section>
+    </div>
+  </form>
+  <details class="wrap data-details"><summary>Demo data and prices</summary><div class="version-card"><strong id="game-version">Loading…</strong><span id="coverage"></span><span id="update-status" role="status"></span><button type="button" class="link-btn" id="check-updates">Check for new game data</button></div><p id="build-catalogue" class="hint" role="status"></p><button id="prepare-builds" type="button" class="link-btn">Prepare ready-made builds</button><p id="data-provenance" class="hint"></p></details>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      
+      <div>
+        <p class="footer-mark"><span class="wm-1">Concrete</span> <span class="wm-2">Foundry</span></p>
+        <p>CitizenSolver is a free ship finder from Concrete Foundry, an independent Star Citizen outfitter.</p>
+      </div>
+    </div>
+    <div>
+      <h2 class="footer-h">Shop</h2>
+      <ul class="footer-links">
+        <li><a href="https://theconcretefoundry.com/upgrades/">Upgrade finder</a></li>
+        <li><a href="https://theconcretefoundry.com/ships/">Ships</a></li>
+        <li><a href="https://theconcretefoundry.com/paints/">Paints</a></li>
+        <li><a href="https://theconcretefoundry.com/how-buying-works/">How buying works</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="footer-h">Data</h2>
+      <p id="source-info">Fictional ship, price and fit records created for this demo.</p>
+      <button type="button" id="refresh-market" class="link-btn">Refresh prices</button>
+    </div>
+  </div>
+  <div class="wrap footer-legal"><p>Concrete Foundry and CitizenSolver are not affiliated with or endorsed by Cloud Imperium Games or Roberts Space Industries. Star Citizen is a trademark of Cloud Imperium Rights LLC.</p></div>
+</footer>
+</body></html>
