@@ -78,6 +78,15 @@ class ShareMounts(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Unknown port'):
             fixed.evaluate({'p0':'cannon'})
 
+    def test_fixed_mount_round_trip_keeps_stealth_mode_and_weapon_pips(self):
+        before = ShipModel(self.c, self.ship).evaluate({'p0': 'cannon'}, profile='stealth_mode')
+        fixed = change_mounts(self.c, spec(before), {'m': 'fixed'})['result']
+        self.assertEqual(fixed['scenario']['power_profile'], 'stealth_mode')
+        self.assertEqual(fixed['power']['allocation']['weapons'], 0)
+        self.assertEqual(fixed['equipment']['m'], 'cannon')
+        self.assertEqual(fixed['weapons'], [])
+        self.assertEqual(replay(self.c, spec(fixed))['power'], before['power'])
+
     def test_locked_crew_remote_multi_gun_missing_socket_and_attachment_refused(self):
         original = deepcopy(self.ship)
         for mutation in ('locked','crew','gun_control','remote','multi','socket','attachment','tag','uneditable'):

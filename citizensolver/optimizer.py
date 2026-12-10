@@ -6,7 +6,7 @@ from functools import cache
 import math
 import time
 
-from .engine import ModelError, ShipModel, validate_component
+from .engine import STEALTH_MODE, ModelError, ShipModel, validate_component
 from .catalogue import display_name, kind
 from .combat import FINDER_METRIC
 from .equipment import offers_for, parts_to_buy, reported_unit_price
@@ -146,9 +146,15 @@ def dominates(a, b):
     return all(x >= y for x, y in zip(va, vb)) and any(x > y for x, y in zip(va, vb))
 
 
+def require_optimization_power(pips, profile=None):
+    if profile == STEALTH_MODE or isinstance(pips, dict) and 0 in pips.values():
+        raise ValueError("Restore ordinary power before searching for upgrades from a Stealth mode fit.")
+
+
 def optimize(catalogue, ship, request=None, component_market=None, *, purchase=False,
              model=None, base_swaps=None, base_pips=None, max_parts_auec=None):
     request = request or Search()
+    require_optimization_power(base_pips)
     if (request.goal in {'damage', 'burst', 'alpha', 'pve', 'pvp', 'balanced', 'stealth', 'fitted_combat'}
             or request.goal == 'custom' and request.weights.get('firepower', 0)
             or request.min_dps or request.min_range or request.min_velocity):

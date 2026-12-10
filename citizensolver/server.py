@@ -12,11 +12,11 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from .catalogue import Catalogue, DEFAULT_DATA, display_name
-from .engine import ShipModel, MODEL_VERSION
+from .engine import MODEL_VERSION, STEALTH_MODE, ShipModel
 from .equipment import read_equipment, sync_equipment, offers_for, annotate_equipment
 from .gun_ownership import mark_build
 from .market import market_for_catalogue, read_market, sync_market
-from .optimizer import Search, optimize
+from .optimizer import Search, optimize, require_optimization_power
 from .workbench import search_workbench
 from .comparison import replay, compare_loadouts, change_mounts
 from .mounts import mount_choices
@@ -352,22 +352,28 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     return
                 ship = catalogue.ship(body["ship"])
                 if self.path == "/api/evaluate":
+                    profile = body.get("profile", "damage")
+                    mounts = body.get('mounts', {})
+                    fight_ports = body.get('fight_ports')
                     if body.get('combat'):
                         from .fight_loadouts import configured_context, evaluate_fit, fighting_stations, scenario
                         conditions = scenario(body['combat'])
-                        model = ShipModel(catalogue, ship, body.get('mounts', {}))
+                        model = ShipModel(catalogue, ship, mounts, fight_ports=fight_ports if profile == STEALTH_MODE else None)
                         ctx = configured_context(catalogue, state['equipment'], model)
-                        model = fighting_stations(model, ctx[0], conditions['gunners'], body.get('swaps') or {})
+                        if profile != STEALTH_MODE:
+                            model = fighting_stations(model, ctx[0], conditions['gunners'], body.get('swaps') or {})
                     else:
-                        model = ShipModel(catalogue, ship, body.get('mounts', {}), fight_ports=body.get('fight_ports'))
+                        model = ShipModel(catalogue, ship, mounts, fight_ports=fight_ports)
                     result = model.evaluate(body.get("swaps"), pips=body.get("pips"),
-                        profile=body.get("profile", "damage"), duration=body.get("duration", 120),
+                        profile=profile, duration=body.get("duration", 120),
                         full_flight_power=body.get('full_flight_power', False))
                     if body.get('combat'):
                         result['combat_outcome'] = evaluate_fit(catalogue, result, conditions, ctx)
                     annotate_equipment(result, catalogue, state["equipment"])
                     mark_build(catalogue, result)
                 else:
+                    require_optimization_power(body.get('base_pips', body.get('pips')),
+                                               body.get('base_profile', body.get('profile')))
                     request = Search(**body.get("search", {}))
                     if not solve_lock.acquire(blocking=False):
                         self.reply(409, {"error": "A search is already running"})

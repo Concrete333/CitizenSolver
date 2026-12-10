@@ -8,7 +8,9 @@ from .catalogue import display_name, kind, walk_ports
 from .insights import finite, stealth_profile, handling_profile
 from .combat import weapon_references, aggregate_references, missile_inventory
 
-MODEL_VERSION = "scm-estimate-10"
+MODEL_VERSION = "scm-estimate-11"
+STEALTH_MODE = "stealth_mode"
+POWER_PROFILES = ("damage", "balanced", "stealth", STEALTH_MODE)
 ASSUMPTIONS = [
     "Experimental model; same-build manual Erkul reference checks on 4.10.2-LIVE.12913470, not validated in game.",
     "SCM, stationary, primary firing mode, all shots hit. Raw DPS is separate from healthy-armor reference damage; no shield traversal or armor wear simulation.",
@@ -79,6 +81,11 @@ def modifier(item, pips):
 def powered_fraction(item, allocated):
     maximum = usage(item)
     return min(1.0, allocated / maximum) if maximum else 1.0
+
+
+def cooler_output(item, pips):
+    return (number(network(item).get("Generation", {}).get("Coolant")) *
+            powered_fraction(item, pips) * modifier(item, pips))
 
 
 def firing_rate(mode):
@@ -333,7 +340,7 @@ class ShipModel:
         return sum(math.floor(number(network(i).get("Generation", {}).get("Power")) / n + .5)
                    for i in plants) + (n - 1) * sum(i["Size"] for i in plants)
 
-    def bounds(self, items):
+    def bounds(self, items, *, stealth_mode=False):
         limits = {}
         for key, item in items.items():
             if kind(item) in {"PowerPlant", "WeaponGun"}:
@@ -347,6 +354,9 @@ class ShipModel:
             pool = raw_weapons
         if raw_weapons > 0:
             limits["weapons"] = (1, max(1, math.ceil(min(raw_weapons, pool))))
+        elif stealth_mode and any(kind(item) == "WeaponGun" for item in items.values()):
+            # Self-contained pods still need an explicit off/on setting in Stealth mode.
+            limits["weapons"] = (1, 1)
         return limits
 
     @staticmethod
@@ -354,18 +364,50 @@ class ShipModel:
         weapon_demand = sum(usage(i) for i in items.values() if kind(i) == "WeaponGun")
         return sum(pips.values()) - max(0, pips.get("weapons", 0) - weapon_demand)
 
-    def cooling(self, items, pips):
-        available = sum(number(network(i).get("Generation", {}).get("Coolant")) *
-                        powered_fraction(i, pips.get(k, 0)) * modifier(i, pips.get(k, 0))
-                        for k, i in items.items() if kind(i) == "Cooler")
+    def cooling(self, items, pips, *, stealth_mode=False):
+        available = sum(cooler_output(i, pips.get(k, 0)) for k, i in items.items()
+                        if kind(i) == "Cooler" and (not stealth_mode or pips.get(k, 0)))
         used = self.consumed_power(items, pips)
         extra = sum(usage(i, "Coolant") * powered_fraction(i, pips.get(k, 0)) * modifier(i, pips.get(k, 0))
-                    for k, i in items.items() if kind(i) in {"Shield", "Radar", "LifeSupportGenerator"})
+                    for k, i in items.items() if kind(i) in {"Shield", "Radar", "LifeSupportGenerator"}
+                    and (not stealth_mode or pips.get(k, 0)))
         return used + extra, available
 
+    def allocate_stealth_mode(self, items, bounds):
+        pips = dict.fromkeys(bounds, 0)
+        shield = next((key for key in bounds if key in items and kind(items[key]) == "Shield"), None)
+        for key in bounds:
+            if key in items and (key == shield or kind(items[key]) in {"FlightController", "Radar"}):
+                pips[key] = bounds[key][0]
+        remaining = self.available_power(items) - sum(pips.values())
+        if remaining < 0:
+            return pips
+        demand, _ = self.cooling(items, pips, stealth_mode=True)
+        # For each total spent on cooling, keep the allocation with the most output.
+        # Each cooler pip adds one unit of demand, so spending less is better when feasible.
+        plans = {0: (0.0, {})}
+        for key, item in items.items():
+            if key not in bounds or kind(item) != "Cooler":
+                continue
+            low, high = bounds[key]
+            next_plans = dict(plans)
+            for amount in range(low, min(high, remaining) + 1):
+                output = cooler_output(item, amount)
+                for used, (capacity, allocation) in plans.items():
+                    total = used + amount
+                    if total <= remaining and (total not in next_plans or capacity + output > next_plans[total][0]):
+                        next_plans[total] = (capacity + output, {**allocation, key: amount})
+            plans = next_plans
+        feasible = [used for used, (output, _) in plans.items() if output - demand - used > 1e-8]
+        # If none work, report the best available cooling margin and let evaluate explain the hold.
+        spent = min(feasible) if feasible else max(plans, key=lambda used: plans[used][0] - used)
+        return {**pips, **plans[spent][1]}
+
     def allocate(self, items, profile="damage", full_flight_power=False):
-        if profile not in {"damage", "balanced", "stealth"}:
+        if profile not in POWER_PROFILES:
             raise ValueError("Unknown power profile")
+        if profile == STEALTH_MODE:
+            return self.allocate_stealth_mode(items, self.bounds(items, stealth_mode=True))
         bounds = self.bounds(items)
         pips = {k: low for k, (low, _) in bounds.items()}
         if full_flight_power:
@@ -404,31 +446,36 @@ class ShipModel:
     def evaluate(self, swaps=None, *, profile="damage", pips=None, duration=120.0, full_flight_power=False):
         if not isinstance(duration, (int, float)) or not math.isfinite(duration) or not 1 <= duration <= 3600:
             raise ValueError("Duration must be between 1 and 3600 seconds")
+        if profile not in POWER_PROFILES:
+            raise ValueError("Unknown power profile")
+        stealth_mode = profile == STEALTH_MODE
         swaps = swaps or {}
         items = self.selection(swaps)
         fitted = {**items, **{p: self.catalogue.items[swaps[p]] for p in self.unoccupied_gun_ports & swaps.keys()}}
         for item in items.values():
             self._validate_cached(item['ClassName'])
-        bounds = self.bounds(items)
+        bounds = self.bounds(items, stealth_mode=stealth_mode)
         if pips is None:
             pips = self.allocate(items, profile, full_flight_power)
         else:
             label = lambda key: 'Shared weapons' if key == 'weapons' else display_name(items[key])
-            if set(pips) != set(bounds):
+            if not isinstance(pips, dict) or set(pips) != set(bounds):
                 limits = ', '.join(f'{label(key)} {low}–{high}' for key, (low, high) in bounds.items())
                 raise ValueError(f'Explicit pips must specify exactly the powered subsystems. Current bounds: {limits or "none"}')
-            invalid = [f'{label(key)} allows {low}–{high} pips'
+            invalid = [f'{label(key)} allows {"0 or " if stealth_mode else ""}{low}–{high} pips'
                        for key, (low, high) in bounds.items()
-                       if type(pips[key]) is not int or not low <= pips[key] <= high]
+                       if type(pips[key]) is not int or not (low <= pips[key] <= high or stealth_mode and pips[key] == 0)]
             if invalid:
                 raise ValueError('Enter whole pips within the current bounds. ' + '. '.join(invalid) + '.')
         available = self.available_power(items)
         used = sum(pips.values())
-        cooling_load, cooling_output = self.cooling(items, pips)
+        cooling_load, cooling_output = self.cooling(items, pips, stealth_mode=stealth_mode)
         violations = []
         if used > available:
             violations.append(f"Power demand {used} exceeds supply {available}")
-        if cooling_load > cooling_output + 1e-8:
+        if stealth_mode and cooling_output - cooling_load <= 1e-8:
+            violations.append("Stealth mode needs cooling below 100% utilization")
+        elif cooling_load > cooling_output + 1e-8:
             violations.append("Insufficient modeled cooling")
         guns = [i for i in items.values() if kind(i) == "WeaponGun"]
         ballistic_demand = sum(usage(i) for i in guns if not (i.get("Weapon") or {}).get("Capacitor"))
@@ -436,28 +483,40 @@ class ShipModel:
         weapon_demand = ballistic_demand + energy_demand
         weapon_ratio = min(1, pips.get("weapons", 0) / weapon_demand) if weapon_demand else 1
         weapon_em_ratio = min(1, pips.get("weapons", 0) / math.ceil(weapon_demand)) if weapon_demand else 1
-        if ballistic_demand > pips.get("weapons", 0):
+        weapons_offline = stealth_mode and pips.get("weapons", 0) == 0
+        if not weapons_offline and ballistic_demand > pips.get("weapons", 0):
             violations.append("Insufficient power for ballistic weapons")
         weapons = [{**self._weapon_cached(i["ClassName"], round(weapon_ratio, 8), duration), "port": k}
-                   for k, i in items.items() if kind(i) == "WeaponGun"]
+                   for k, i in items.items() if kind(i) == "WeaponGun" and not weapons_offline]
         shield_hp = self.spare_shield_hp
         shield_regen = em = ir_nominal = 0.0
         plants_em = sum(emission(i) for i in items.values() if kind(i) == "PowerPlant")
-        em += plants_em * self.consumed_power(items, pips) / available if available else 0
+        consumed = self.consumed_power(items, pips)
+        em += plants_em * consumed / available if available else 0
+        signal_items = []
         flight = self.ship.get("FlightCharacteristics") or {}
         rates = flight.get("AngularRates", {})
         boosted = flight.get("AngularRatesBoosted", {})
         speed = flight.get("Speeds", {})
         for key, item in items.items():
             typ = kind(item)
-            ratio = weapon_em_ratio if typ == "WeaponGun" else powered_fraction(item, pips.get(key, 0))
+            allocated = pips.get(key, 0)
+            powered = not weapons_offline if typ == "WeaponGun" else allocated > 0
+            online = not stealth_mode or typ == "PowerPlant" or powered
+            ratio = (weapon_em_ratio if typ == "WeaponGun" else powered_fraction(item, allocated)) if online else 0
+            power_modifier = 1 if typ == "PowerPlant" else modifier(item, allocated)
+            # Cooler IR follows the same powered fraction and range modifier as
+            # cooler output. Other online IR retains its exported nominal input.
+            ir_scale = ratio * power_modifier if typ == "Cooler" else int(bool(online))
+            if online:
+                signal_items.append(item)
             if typ != "PowerPlant":
-                em += emission(item) * ratio * modifier(item, pips.get(key, 0))
-            ir_nominal += number((item.get("Emission") or {}).get("Ir"))
+                em += emission(item) * ratio * power_modifier
+            ir_nominal += number((item.get("Emission") or {}).get("Ir")) * ir_scale
             if typ == "Shield":
                 shield = item.get("Shield") or {}
                 shield_hp += number(shield.get("MaxShieldHealth"))
-                shield_regen += number(shield.get("MaxShieldRegen")) * ratio * modifier(item, pips.get(key, 0))
+                shield_regen += number(shield.get("MaxShieldRegen")) * ratio * power_modifier
             if typ == "FlightController" and item.get("Ifcs"):
                 ifcs = item["Ifcs"]
                 rates = {axis: ifcs.get(axis) for axis in ("Pitch", "Yaw", "Roll")}
@@ -467,9 +526,9 @@ class ShipModel:
         signals = armor.get("SignalMultipliers", {})
         em *= number(signals.get("Electromagnetic"), 1)
         ir = ir_nominal * min(1, cooling_load / cooling_output) * number(signals.get("Infrared"), 1) if cooling_output else None
-        if any(finite((i.get('Emission') or {}).get('Em', {}).get('Maximum')) is None for i in items.values()):
+        if any(finite((i.get('Emission') or {}).get('Em', {}).get('Maximum')) is None for i in signal_items):
             em = None
-        if any(finite((i.get('Emission') or {}).get('Ir')) is None for i in items.values()):
+        if any(finite((i.get('Emission') or {}).get('Ir')) is None for i in signal_items):
             ir = None
         metrics = {name: sum(w[name] for w in weapons) for name in
                    ("alpha", "burst_dps", "sustained_dps", "duration_dps", "damage_over_duration", "distortion_alpha", "distortion_burst_dps")}
@@ -489,7 +548,7 @@ class ShipModel:
         metrics.update(signature=stealth["ranking_signal"], maneuverability_score=handling["score"])
         radars = [{"name": display_name(i), "id": i["ClassName"], "sensitivity": (i.get("Radar") or {}).get("Sensitivity"),
                    "aim_assist": (i.get("Radar") or {}).get("AimAssist"), "pips": pips.get(k)}
-                  for k, i in items.items() if kind(i) == "Radar"]
+                  for k, i in items.items() if kind(i) == "Radar" and (not stealth_mode or pips.get(k, 0))]
         return {"ship": {"id": self.ship["ClassName"], "name": self.ship["Name"], "role": self.ship.get("Role")},
                 "model_version": MODEL_VERSION, "data": self.catalogue.manifest,
                 "status": "experimental", "feasible": not violations, "violations": violations,
@@ -499,15 +558,16 @@ class ShipModel:
                 "shield_configuration": {
                     "hp_basis": "all_fitted",
                     "active_limit": (self.ship.get("PowerPools") or {}).get("Shield", {}).get("Size"),
-                    "selection": "First installed generators in export loadout order are active. All fitted generators add HP; spares add no regeneration or operating costs.",
+                    "selection": ("All fitted generators add HP. Only generators with power recharge shields."
+                                  if stealth_mode else "First installed generators in export loadout order are active. All fitted generators add HP; spares add no regeneration or operating costs."),
                     "active": [{"port": k, "name": display_name(i), "id": i['ClassName']}
-                               for k, i in items.items() if kind(i) == 'Shield'],
+                               for k, i in items.items() if kind(i) == 'Shield' and (not stealth_mode or pips.get(k, 0))],
                     "spares": [{"port": k, "name": display_name(p), "id": p['ClassName']}
                                for k, (p, _) in self.ports.items() if k in self.spare_shields]},
                 "flight": {"rated": rates, "boosted_rated": boosted, "speeds_m_s": speed},
                 "cross_section": self.ship.get("CrossSection"),
                 "stealth": {**stealth, "own_radars": radars}, "maneuverability": handling,
-                "power": {"available": available, "used": used, "consumed": self.consumed_power(items, pips), "allocation": pips, "bounds": bounds},
+                "power": {"available": available, "used": used, "consumed": consumed, "allocation": pips, "bounds": bounds},
                 "cooling": {"demand": cooling_load, "available": cooling_output},
                 "loadout": [{"port": k, "hardpoint": self.ports[k][0]["HardpointName"],
                              "path": self.ports[k][0].get("Path", [self.ports[k][0]["HardpointName"]]), "size": i.get("Size"),
