@@ -1,6 +1,6 @@
 'use strict';
 
-const {escapeHTML} = ShipUI;
+const {artHTML, escapeHTML} = ShipUI;
 const {fitsAboard, matchCarry, QUESTIONS, shortName, maker} = SessionPicks;
 const choices = new Map(QUESTIONS.companion[1]);
 const form = document.querySelector('#solver');
@@ -43,7 +43,9 @@ function configurationHTML(group) {
 
 function card({ship, fits, configuration}) {
   const others = fitsAboard(ship).filter(fit => !fits.includes(fit));
-  return `<article class="ship-card public-ship" aria-labelledby="ship-${ship.id}">
+  const art = ship.art ? artHTML(ship, undefined, '(max-width: 1100px) 100vw, 320px') : '';
+  return `<article class="ship-card public-ship${art ? ' has-art' : ''}" aria-labelledby="ship-${ship.id}">
+    ${art ? `<div class="ship-art">${art}</div>` : ''}
     <div class="ship-body">
       <div><h3 id="ship-${ship.id}" class="ship-title">${name(ship)}</h3><p class="ship-sub">${escapeHTML(maker(ship.name))}</p></div>
       <div class="ship-carry">

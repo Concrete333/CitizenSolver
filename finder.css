@@ -351,6 +351,11 @@ details > summary { font-family: var(--tight); font-weight: 700; font-size: 17px
 .public-finder .question .hint { margin: 0 0 12px; }
 .public-finder #start-again { margin-top: 14px; }
 .public-finder .public-ship { grid-template-columns: 1fr; grid-template-areas: "body"; grid-template-rows: auto; border-left: 6px solid var(--teal); }
+.public-finder .public-ship.has-art { grid-template-areas: "art" "body"; }
+@media (min-width: 1101px) {
+  .public-finder .public-ship.has-art { grid-template-columns: minmax(0, 40%) minmax(0, 1fr); grid-template-areas: "art body"; }
+  .public-ship .ship-art { align-self: start; margin: 16px 0 16px 16px; border: 2px solid var(--ink); border-radius: var(--r-card); overflow: hidden; }
+}
 .public-ship .ship-sub { margin: 3px 0 0; }
 .public-ship details { padding: 0; }
 .public-fits { margin: 4px 0 0; padding-inline-start: 1.15em; }
