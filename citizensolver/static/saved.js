@@ -88,6 +88,40 @@ function activeGuns(guns) {
   }
   return [...groups.values()].map(({name,count})=>`${count>1 ? `${count} × ` : ''}${escapeHTML(name)}`).join(', ') || 'No active guns';
 }
+function namedRangeDetailsHTML(r) {
+  const guns=[...new Map(r.saved_guns.map(g=>[g.id,g])).values()];
+  const distances=r.ranges.map(row=>row.range_m);
+  const cycles=guns.map(g=>{
+    const firing=g.fire_seconds==null?'Fires until ammunition runs out':
+      `${number(g.fire_seconds,1)} s firing, ${number(g.recovery_seconds,1)} s recovery`;
+    return `<li><strong>${escapeHTML(g.name)}</strong> · ${firing}${g.ammunition==null?'':`, ${number(g.ammunition)} rounds`}</li>`;
+  }).join('');
+  const travel=guns.map(g=>{
+    const spread=g.spread?.Minimum!=null && g.spread?.Maximum!=null
+      ? `${number(g.spread.Minimum,3)}${g.spread.Minimum===g.spread.Maximum?'':`–${number(g.spread.Maximum,3)}`}` : 'Unavailable';
+    const times=distances.map(range=>{
+      const time=g.flight_seconds[range];
+      return `<td>${time==null?'Out of reach':`${number(time,2)} s`}</td>`;
+    }).join('');
+    return `<tr><th scope="row">${escapeHTML(g.name)}</th><td>${number(g.projectile_speed_m_s)} m/s</td>
+      <td>${number(g.reach_m)} m</td>${times}<td>${spread}</td></tr>`;
+  }).join('');
+  const radars=r.saved_radars.map(({name,aim_assist})=>{
+    const max=aim_assist?.DistanceMaxAssignment, min=aim_assist?.DistanceMinAssignment;
+    if (max==null) return `<p><strong>${escapeHTML(name)}</strong> · Lead-assignment distance unavailable.</p>`;
+    const limits=min==null?`maximum ${number(max)} m`:`listed minimum ${number(min)} m, maximum ${number(max)} m`;
+    const checks=distances.map(range=>`${number(range)} m is ${range<=max?'within':'beyond'} that maximum.`).join(' ');
+    return `<p><strong>${escapeHTML(name)}</strong> · Lead assignment, ${limits}. ${checks}</p>`;
+  }).join('');
+  return `<details><summary>Fitted weapon cycles and targeting data</summary>
+    ${guns.length?`<ul>${cycles}</ul>
+      <div class="table-wrap"><table><caption>Projectile flight time at the selected ranges</caption><thead><tr>
+      <th scope="col">Gun</th><th scope="col">Launch speed</th><th scope="col">Projectile reach</th>
+      ${distances.map(range=>`<th scope="col">${number(range)} m</th>`).join('')}<th scope="col">Exported spread</th></tr></thead><tbody>${travel}</tbody></table></div>
+      <p>Flight times use straight-line travel at launch speed. The export leaves the spread’s units, cone convention and shot pattern unspecified.
+      This test uses your chosen hit share. A distance-based damage curve is unavailable for these guns.</p>`:''}
+    ${radars || '<p>No lead-assignment distance is listed for this fit.</p>'}</details>`;
+}
 function namedMatchupHTML(matchup, entries, targetLabel) {
   const seconds=time=>time==null ? `No finish within ${number(matchup.time_limit_seconds,1)} seconds` : `${number(time,1)} s`;
   const outcome=row=>`<b>Time to target hull threshold</b> ${seconds(row.target_seconds)}<br><b>Time to this fit’s hull threshold from target guns</b> ${seconds(row.attacker_seconds)}${row.reason ? `<br><small>${escapeHTML(row.reason)}</small>` : ''}`;
@@ -101,18 +135,10 @@ function namedMatchupHTML(matchup, entries, targetLabel) {
         : `<td>${outcome(row.saved)}</td><td>${outcome(row.stock)}</td><td>${escapeHTML(row.difference)}</td>`;
       return `<tr><th scope="row">${number(row.range_m)} m</th>${cells}</tr>`;
     });
-    const cycles=[...new Map(r.saved_guns.map(g=>[g.id,g])).values()].map(g=>{
-      const firing=g.fire_seconds==null?'Fires until ammunition runs out':
-        `${number(g.fire_seconds,1)} s firing, ${number(g.recovery_seconds,1)} s recovery`;
-      const spread=g.spread?.Minimum!=null && g.spread?.Maximum!=null
-        ? `, spread ${number(g.spread.Minimum,3)}${g.spread.Minimum===g.spread.Maximum?'':`–${number(g.spread.Maximum,3)}`}` : '';
-      return `<li><strong>${escapeHTML(g.name)}</strong> · ${firing}${g.ammunition==null?'':`, ${number(g.ammunition)} rounds`}, ${number(g.projectile_speed_m_s)} m/s${spread}</li>`;
-    }).join('');
     return `${heading}<p><strong>Active guns on saved build</strong> ${activeGuns(r.saved_guns)}<br><strong>Active guns on stock ${stock}</strong> ${activeGuns(r.stock_guns)}</p>
       <div class="table-wrap"><table><thead><tr><th scope="col">Range</th><th scope="col">Saved build</th><th scope="col">Stock ${stock}</th><th scope="col">Difference</th></tr></thead>
         <tbody>${rows.join('')}</tbody></table></div>
-      <details><summary>Fitted weapon cycles and targeting data</summary><ul>${cycles}</ul>
-      ${r.saved_assist_m==null?'':`<p>Radar aim-assist assignment range: ${number(r.saved_assist_m)} m.</p>`}</details>`;
+      ${namedRangeDetailsHTML(r)}`;
   });
   const targetGuns=matchup.target_guns==null ? 'Active guns unavailable' : `<strong>Active guns</strong> ${activeGuns(matchup.target_guns)}`;
   return `<section aria-labelledby="named-stock-heading"><h4 id="named-stock-heading">Against stock ${escapeHTML(targetLabel)}</h4>

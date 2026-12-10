@@ -8,7 +8,7 @@ from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.equipment import annotate_equipment
 from citizensolver.precompute import options_payload
 from citizensolver.workbench import search_workbench, shortlist
-from tests.helpers import market_fixture, fixture, gun
+from tests.helpers import market_fixture, fixture, gun, item
 
 
 class SavedComparison(unittest.TestCase):
@@ -116,6 +116,39 @@ class SavedComparison(unittest.TestCase):
         self.assertIsNone(report['target_guns'])
         self.assertEqual(report['results'][0]['status'], 'missing_inputs')
         self.assertIn('armor inputs', report['results'][0]['reason'])
+
+    def test_named_range_details_use_the_fitted_gun_and_radar(self):
+        aim_assist = {'DistanceMinAssignment': 600, 'DistanceMaxAssignment': 1105}
+        self.catalogue.items['stock-radar'] = item('stock-radar', 'Radar')
+        self.catalogue.items['fitted-radar'] = item('fitted-radar', 'Radar', Radar={'AimAssist': aim_assist})
+        self.catalogue.by_type['Radar'].append(self.catalogue.items['fitted-radar'])
+        self.ship['Loadout'].append({'PortId': 'radar', 'HardpointName': 'radar', 'ClassName': 'stock-radar',
+                                    'Type': 'Radar.UNDEFINED', 'Editable': True, 'MinSize': 1, 'MaxSize': 1,
+                                    'CompatibleTypes': [{'Type': 'Radar'}]})
+        target = self.named_target()
+        cannon = self.catalogue.items['cannon']
+        cannon['Weapon']['EffectiveRange'] = 500
+        spread = {'Minimum': .525, 'Maximum': .525}
+        cannon['Weapon']['Modes'][0]['Spread'] = spread
+        cannon['Ammunition']['Speed'] = 1250
+        model = ShipModel(self.catalogue, self.ship)
+        saved = self.spec(model.evaluate({'p0': 'cannon', 'radar': 'fitted-radar'}))
+        body = {'builds': [saved], 'stock_target': target['ClassName'], 'ranges_m': [500, 1400],
+                'scenario': {'hit_fraction': .5}}
+        matchup = compare_loadouts(self.catalogue, body)['named_matchup']
+        row = matchup['results'][0]
+        self.assertIn('50% of in-range shots are assumed to land', matchup['firing'])
+        self.assertEqual(row['saved_radars'], [{'name': 'fitted-radar', 'aim_assist': aim_assist}])
+        self.assertEqual(row['saved_guns'][0]['reach_m'], 500)
+        self.assertEqual(row['saved_guns'][0]['flight_seconds'], {500: .4, 1400: None})
+        self.assertEqual(row['saved_guns'][0]['spread'], spread)
+        self.assertEqual(row['stock_guns'][0]['flight_seconds'], {500: .5, 1400: 1.4})
+        self.assertEqual(matchup['target_guns'][0]['flight_seconds'], {500: .5, 1400: 1.4})
+        self.assertIn('out of range', row['ranges'][1]['saved']['reason'])
+        body['scenario']['hit_fraction'] = 0
+        zero = compare_loadouts(self.catalogue, body)['named_matchup']['results'][0]
+        self.assertEqual(zero['saved_guns'], row['saved_guns'])
+        self.assertIn('selected hit share is zero', zero['ranges'][0]['saved']['reason'])
 
     def test_named_stock_target_explains_when_the_fitted_gun_runs_dry(self):
         target = self.named_target()

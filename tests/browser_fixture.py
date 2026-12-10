@@ -14,6 +14,7 @@ from tests.helpers import fixture, market_fixture
 
 with tempfile.TemporaryDirectory() as folder:
     catalogue=fixture(folder)
+    catalogue.items['laser']['Weapon']['Modes'][0]['Spread'] = {'Minimum': .45, 'Maximum': .45}
     ship=catalogue.ship('TEST_Ship')
     ship.update(Cargo=12, Health=1000, Size=2, Length=21, Width=15, Height=7)
     ship['FlightCharacteristics'].update(Speeds={'Scm':200, 'BoostForward':400},

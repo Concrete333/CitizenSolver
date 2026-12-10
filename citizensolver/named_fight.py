@@ -62,11 +62,16 @@ def _stock(catalogue, equipment, key, gunners, profile='damage', full_flight=Fal
     return _duelist(catalogue, measure, build, gunners), build
 
 
-def _guns(guns):
+def _flight_time(weapon, distance):
+    return distance / weapon['speed'] if distance <= weapon['reach'] else None
+
+
+def _guns(guns, ranges):
     return [{'id': g['id'], 'name': g['w']['name'], 'port': g['port'],
              'fire_seconds': g['cycle']['fire_seconds'], 'recovery_seconds': g['cycle']['recovery_seconds'],
              'ammunition': g['cycle']['ammunition_shots'], 'spread': g['spread'],
-             'projectile_speed_m_s': g['w']['speed']} for g in guns]
+             'projectile_speed_m_s': g['w']['speed'], 'reach_m': g['w']['reach'],
+             'flight_seconds': {distance: _flight_time(g['w'], distance) for distance in ranges}} for g in guns]
 
 
 def _impacts(guns, distance, hit, limit, *, unlimited=False):
@@ -74,9 +79,9 @@ def _impacts(guns, distance, hit, limit, *, unlimited=False):
     events, exhausted, damage = {}, {}, 0.0
     for gun in guns:
         w, cycle = gun['w'], gun['cycle']
-        if distance > w['reach'] or not hit or cycle['shots_per_cycle'] == 0:
+        start = _flight_time(w, distance)
+        if start is None or not hit or cycle['shots_per_cycle'] == 0:
             continue
-        start = distance / w['speed']
         remaining = math.inf if unlimited or w['ammo'] is None else w['ammo']
         shots = cycle['shots_per_cycle']
         while remaining > 0 and start < limit:
@@ -170,8 +175,10 @@ def _match(catalogue, equipment, spec, build, target, ranges, limit, hit):
         b, b_pressure = _attack(stock, target, distance, limit, hit)
         rows.append({'range_m': distance, 'saved': a, 'stock': b,
                      'difference': _difference(a, b, a_pressure, b_pressure, saved[0], stock[0])})
-    return {'people': people, 'status': 'modeled', 'saved_guns': _guns(saved[1]), 'stock_guns': _guns(stock[1]),
+    return {'people': people, 'status': 'modeled', 'saved_guns': _guns(saved[1], ranges), 'stock_guns': _guns(stock[1], ranges),
             'saved_assist_m': saved[0]['assist'] or None,
+            'saved_radars': [{'name': radar['name'], 'aim_assist': radar['aim_assist']}
+                             for radar in build['stealth']['own_radars']],
             'saved_power': power['allocation'], 'stock_power': stock_build['power']['allocation'],
             'saved_mounts': build['mounts'], 'stock_mounts': stock_build['mounts'], 'ranges': rows}
 
@@ -192,7 +199,7 @@ def compare(catalogue, equipment, target_key, ranges, specs, builds, duration, h
                         'Times use catalogue impact damage within projectile reach and the target’s estimated hull threshold.'}
     try:
         target, _ = _stock(catalogue, equipment, target_key, 0)
-        report['target_guns'] = _guns(target[1])
+        report['target_guns'] = _guns(target[1], ranges)
         target_error = None
     except (ModelError, ValueError) as error:
         target_error = str(error)

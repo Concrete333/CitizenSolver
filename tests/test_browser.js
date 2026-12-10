@@ -221,7 +221,15 @@ const root=path.resolve(__dirname,'..');
     assert.match(await firstBuild.getByRole('row',{name:/^500 m /}).innerText(),/\d+(\.\d+)? s/);
     assert.match(await firstBuild.getByRole('row',{name:/^3,000 m /}).innerText(),/No finish within 60 seconds/);
     assert.match(await matchup.innerText(),/Active guns on saved build laser/);
+    const rangeDetails=matchup.getByRole('table',{name:'Projectile flight time at the selected ranges'}).first();
+    assert.equal(await rangeDetails.isVisible(),false);
     await matchup.getByText('Fitted weapon cycles and targeting data',{exact:true}).first().click();
+    await rangeDetails.getByRole('columnheader',{name:'500 m',exact:true}).waitFor();
+    assert.equal(await rangeDetails.getByRole('columnheader',{name:'3,000 m',exact:true}).count(),1);
+    assert.deepEqual(await rangeDetails.getByRole('row',{name:/^laser /}).getByRole('cell').allTextContents(),
+      ['1,000 m/s','2,000 m','0.5 s','Out of reach','0.45']);
+    assert.match(await matchup.innerText(),/uses your chosen hit share/);
+    assert.match(await matchup.innerText(),/distance-based damage curve is unavailable/);
     assert.match(await matchup.innerText(),/s firing, .*s recovery/);
     assert.match(await page.locator('#comparison').innerText(),/with 50% of shots hitting/);
     assert.equal(await page.getByText('Damage over time',{exact:true}).count(),1);
