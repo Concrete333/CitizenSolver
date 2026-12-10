@@ -40,6 +40,44 @@ assert.match(better,/Cheapest way to get this/);
 assert.match(better,/Match: 50 with standard parts, 60 with these\./);
 assert.match(better,/Parts to buy: 1 · 2,500 aUEC/);
 assert.match(better,/\+23 vs standard parts/);
+const offer=(shop,price,extra={})=>({shop,price,system:'Stanton',reported_at:1793019134,...extra});
+const part=(id,quantity,offers)=>({id,name:id,quantity,offers});
+const tarantula=part('Tarantula GT-870 Mark 3 Cannon',6,[
+  offer('Ship Weapons - Crusader Showroom - Orison',60115),
+  offer('Ship Weapons - HUR-L5',60115,{reported_at:1789210173})]);
+let plan=ui.shoppingPlans([tarantula]);
+assert.equal(plan.cheapest.total,360690);
+assert.equal(plan.cheapest.stops.length,1);
+assert.equal(plan.fewer,null);
+const singleHTML=ui.shoppingHTML({shopping:{items:[tarantula]}});
+assert.match(singleHTML,/360,690 aUEC/);
+assert.match(singleHTML,/6 × Tarantula GT-870 Mark 3 Cannon/);
+assert.match(singleHTML,/Ship Weapons - Crusader Showroom - Orison/);
+assert.match(singleHTML,/Stanton/);
+assert.match(singleHTML,/26 Oct 2026/);
+assert.doesNotMatch(singleHTML,/Fewest seller stops/);
+const mixedBasket=[{...tarantula,quantity:5},part('Quarreler Cannon',1,[
+  offer('Ship Weapons - Pyro Gateway (Stanton)',78903),
+  offer('Ship Weapons - HUR-L5',83055)])];
+plan=ui.shoppingPlans(mixedBasket);
+assert.deepEqual([plan.cheapest.total,plan.cheapest.stops.length,plan.fewer.total,plan.fewer.stops.length],[379478,2,383630,1]);
+assert.equal(plan.fewer.stops[0].shop,'Ship Weapons - HUR-L5');
+assert.match(ui.shoppingHTML({shopping:{items:mixedBasket}}),/Fewest seller stops/);
+const differentLocations=[part('A',1,[offer('Store',10,{location:['Moon A']})]),
+  part('B',1,[offer('Store',10,{location:['Moon B']})])];
+assert.equal(ui.shoppingPlans(differentLocations).cheapest.stops.length,2);
+const sameTerminal=[part('A',1,[offer('Shop north',10,{terminal_id:21,location:['Area 18'],source_id:1})]),
+  part('B',1,[offer('Shop North',10,{terminal_id:21,location:['Area 18'],source_id:2})])];
+assert.equal(ui.shoppingPlans(sameTerminal).cheapest.stops.length,1,'Group by the terminal rather than the quote ID or display capitalization');
+const tied=[part('A',1,[offer('West',10),offer('Center',10)]),part('B',1,[offer('East',10),offer('Center',10)])];
+plan=ui.shoppingPlans(tied);
+assert.equal(plan.cheapest.stops.length,1,'Consolidate equally cheap quotes before showing another route');
+assert.equal(plan.fewer,null);
+const incomplete=ui.shoppingHTML({shopping:{total:800,items:[tarantula,
+  part('<Cooler>',1,[offer('Seller <unknown>',null)]),part('Shield',2,[offer('',220)]),part('Radar',1,[])]}},true);
+for(const expected of ['Total incomplete','Known subtotal','No price recorded at Seller &lt;unknown&gt;',
+  'No seller recorded for the price','No seller or price recorded','Quotes kept with this build']) assert.ok(incomplete.includes(expected),expected);
+assert.doesNotMatch(incomplete,/Fewest seller stops|Cheapest basket|800 aUEC|<Cooler>/);
 assert.equal(ui.portLabel({path:['hardpoint_shield_generator_A']}),'Shield generator A');
 assert.equal(ui.portLabel({path:['hardpoint_powerplant_02']}),'Power plant 2');
 assert.equal(ui.partKind('WeaponGun',3),'Gun, size 3');

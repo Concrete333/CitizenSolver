@@ -264,6 +264,10 @@ details > summary { font-family: var(--tight); font-weight: 700; font-size: 17px
 .card-details > summary { padding: 12px 20px; font-size: 16px; border-top: 1px solid var(--rule); }
 .fit-details { border-top: 1px solid var(--rule); padding: 12px 20px; font-size: 15px; }
 .fit-details p { margin: 10px 0; }
+.shopping-route + .shopping-route { margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 12px; }
+.shopping-route h4, .shopping-route h5 { margin: 10px 0 4px; }
+.shopping-route h5 { font-size: 1em; }
+.shopping-route h5 + .hint { margin: 0 0 4px; }
 .fit-actions { padding: 12px 20px; border-top: 2px solid var(--ink); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .changed { color: var(--teal); font-weight: 700; }
 .selected-fit { margin: 0 0 24px; padding: 18px 20px; border-width: 3px; border-radius: var(--r-plate); box-shadow: var(--hard); scroll-margin-top: 90px; }

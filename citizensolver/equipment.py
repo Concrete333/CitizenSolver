@@ -30,6 +30,12 @@ def normalize_equipment(items, prices):
         offer = {"shop": row["terminal_name"], "system": row.get("star_system_name"),
                  "price": price, "game_version": row.get("game_version"),
                  "reported_at": row.get("date_modified"), "source_id": row.get("id")}
+        if row.get("id_terminal"):
+            offer["terminal_id"] = row["id_terminal"]
+        location = [row[field] for field in ("planet_name", "moon_name", "city_name", "space_station_name", "outpost_name")
+                    if row.get(field)]
+        if location:
+            offer["location"] = location
         result.setdefault(key, {"name": item.get("name"), "offers": []})["offers"].append(offer)
     for item in result.values():
         item["offers"].sort(key=lambda r: (r["price"], r["shop"]))
@@ -77,8 +83,12 @@ def annotate_equipment(result, catalogue, market):
                            "offers": offers}
         needs_part = row['id'] != result['parts_owned'].get(row['port']) if 'parts_owned' in result else row['changed']
         if needs_part:
-            group = shopping.setdefault(row['id'], {'id': row['id'], 'name': row['name'], 'quantity': 0,
-                'offers': offers, 'unit_price': reported_unit_price(offers)})
+            if row['id'] not in shopping:
+                prices = [o['price'] for o in offers if isinstance(o.get('shop'), str) and o['shop'].strip()
+                          and type(o.get('price')) in (int, float) and math.isfinite(o['price']) and o['price'] > 0]
+                shopping[row['id']] = {'id': row['id'], 'name': row['name'], 'quantity': 0, 'offers': offers,
+                                       'unit_price': min(prices, default=None)}
+            group = shopping[row['id']]
             group['quantity'] += 1
     rows = list(shopping.values())
     for row in rows:

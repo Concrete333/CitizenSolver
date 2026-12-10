@@ -22,13 +22,16 @@ class EquipmentAndInsights(unittest.TestCase):
     def test_exact_identity_npc_price_and_report_provenance(self):
         items = [{'id': 1, 'uuid': 'ABC', 'name': 'Same name'}, {'id': 2, 'uuid': 'DEF', 'name': 'Same name'}]
         row = {'id_item': 1, 'price_buy': 200, 'terminal_name': 'NPC shop', 'terminal_is_player_owned': 0,
-               'game_version': 'old-patch', 'date_modified': 123}
+               'game_version': 'old-patch', 'date_modified': 123, 'id_terminal': 24,
+               'star_system_name': 'Stanton', 'planet_name': 'microTech', 'city_name': 'New Babbage'}
         prices = [row, {**row, 'id_item': 2, 'terminal_is_player_owned': 1}, {**row, 'price_buy': 0},
                   {**row, 'price_buy': float('nan')}, {**row, 'terminal_is_player_owned': None}]
         normalized = normalize_equipment(items, prices)
         self.assertEqual(list(normalized), ['abc'])
         self.assertEqual(len(normalized['abc']['offers']), 1)
         self.assertEqual(normalized['abc']['offers'][0]['game_version'], 'old-patch')
+        self.assertEqual(normalized['abc']['offers'][0]['terminal_id'], 24)
+        self.assertEqual(normalized['abc']['offers'][0]['location'], ['microTech', 'New Babbage'])
         self.assertFalse(offers_for({'UUID': 'DEF', 'Name': 'Same name'}, {'items': normalized}))
         self.assertTrue(offers_for({'UUID': 'ABC'}, {'items': normalized}))
 

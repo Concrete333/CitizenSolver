@@ -236,7 +236,10 @@ class SavedComparison(unittest.TestCase):
         result=model.evaluate({'p0':'cannon','p1':'quiet'})
         result['loadout'].append(copy.deepcopy(result['loadout'][0]))
         self.catalogue.items['cannon']['UUID']='gun-id'
-        report={'downloaded_at':'2026-11-11','items':{'gun-id':{'offers':[{'price':100,'shop':'A','reported_at':123,'game_version':'old'}]}}}
+        self.catalogue.items['quiet']['UUID']='cooler-id'
+        report={'downloaded_at':'2026-11-11','items':{
+            'gun-id':{'offers':[{'price':100,'shop':'A','reported_at':123,'game_version':'old'}]},
+            'cooler-id':{'offers':[{'price':12,'shop':None},{'price':None,'shop':'B'}]}}}
         annotate_equipment(result,self.catalogue,report)
         self.assertEqual(result['shopping']['known_subtotal'],200)
         self.assertIsNone(result['shopping']['total'])

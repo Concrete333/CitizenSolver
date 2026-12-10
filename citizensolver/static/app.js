@@ -497,6 +497,7 @@ function resultDetailsHTML(r,report) {
   const extraStats=[...displayMetrics,['signature','Radar signature','',true],['maneuverability_score','Handling','/ 100',false,100],['max_speed','Top speed','m/s'],['scm_speed','Combat speed','m/s'],['roll','Roll speed','° a second'],['sustained_dps','Gun damage per second, steady',''],['burst_dps','Gun damage per second, first seconds',''],['hull_hp','Hull strength',''],['armor_hp','Armor strength','']];
   const weights=report.request.search.weights || {};
   return `${shipMarketHTML(market)}
+    ${r.shopping?.items?.length?`<details class="fit-details"><summary>Parts to buy</summary>${ShipUI.shoppingHTML(r)}</details>`:''}
     <div class="metric-grid">${extraStats.map(s=>metricHTML(m,s,baseline)).join('')}</div>
     ${referenceDamageHTML(r)}${missileHTML(r.missiles)}
     ${cargoOnly?'':weaponReachHTML(r.weapons,report.request.search.min_range)+fittedSystemsHTML(r)}

@@ -8,6 +8,8 @@ python verification/verify_fitted_finder.py data
 
 This check uses the reviewed public 4.10.3 catalogue with its saved ship and component prices. It reads the local Finder and upgrade routes, prepares a small bank of real ships in a temporary directory, and compares the rendered static results. It checks the solo and crew Freelancer, Hermes's ownership hold, the solo hauling shortlist, and rejection of legacy combat data.
 
+With Playwright and Chromium available, run `python -B verification/verify_shopping_routes.py <reviewed-data-folder>`. The check uses the 4.10.3 Freelancer with six Tarantulas, then reopens a saved mix of five Tarantulas and a Quarreler on the local app and in a generated static preview. It withdraws the Quarreler prices in a private copy and checks incomplete totals. It also verifies that reopening does not rewrite saved quotes.
+
 ## Historical recommendation replay
 
 For the historical replay, use a checkout of `8dc77de`, which has the original fight rules. In that checkout run `python verification/verify_recommendations.py historical --data <capture-folder>`. The replay uses the 4.10.2 snapshot at revision `1fc283c48f620d2e43974cb99b0dfb6ac68ddb28` and calculation model `scm-estimate-10`. It checks the 17 saved scenarios and their model-10 picks, exact combat fits and recorded prices. Add `--browser` to replay the controls with Playwright and Chromium. The 4.10.3 checks that pin the previous bank keys can be rerun from `62d61c6`.

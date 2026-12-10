@@ -3,6 +3,109 @@
 const ShipUI = (() => {
   const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number = (value, decimals=0) => value == null ? '—' : Number(value).toLocaleString(undefined,{maximumFractionDigits:decimals});
+  const text = value => typeof value==='string' ? value.trim() : '';
+  const usableQuote = offer => text(offer?.shop) && Number.isFinite(offer.price) && offer.price>0;
+  const needsPart = (build, row) => build.parts_owned ? row.id!==build.parts_owned[row.port] : !!row.changed;
+  const quoteDate = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+  function quoteTime(value) {
+    const time = typeof value==='number' || /^\d+$/.test(text(value)) ? Number(value)*1000 : Date.parse(value);
+    return Number.isFinite(time) && time>0 && time<=8.64e15 ? time : 0;
+  }
+  function seller(offer, item) {
+    const shop=text(offer.shop), system=text(offer.system);
+    const places=Array.isArray(offer.location) ? offer.location.map(text).filter(Boolean) : [];
+    const terminal=/^[1-9]\d*$/.test(String(offer.terminal_id)) ? String(offer.terminal_id) : null;
+    // Older quotes retain the exact terminal label and system. A chain name alone cannot join stops.
+    const key = terminal ? ['terminal',terminal,system,places] :
+      system || places.length ? ['label',shop,system,places] : ['unlocated',item,shop];
+    const location=[...new Set([...places,system].filter(p=>p && !shop.toLowerCase().includes(p.toLowerCase())))].join(' · ');
+    return {key:JSON.stringify(key),shop,location,unlocated:!system && !places.length};
+  }
+  function basket(rows, selected) {
+    const stops=new Map();
+    let total=0;
+    for(const choices of rows) {
+      const quote=choices.find(c=>selected.has(c.seller.key));
+      const {seller, part, offer}=quote;
+      const subtotal=part.quantity*offer.price;
+      total+=subtotal;
+      if(!stops.has(seller.key)) stops.set(seller.key,{...seller,lines:[]});
+      stops.get(seller.key).lines.push({part,offer,subtotal});
+    }
+    return {total,stops:[...stops.values()]};
+  }
+  function fewestStops(rows) {
+    let best=basket(rows,new Set(rows.map(choices=>choices[0].seller.key)));
+    const cheapest=best.total, visited=new Set();
+    function search(selected) {
+      const key=JSON.stringify([...selected].sort());
+      if(visited.has(key)) return;
+      visited.add(key);
+      const uncovered=rows.filter(choices=>!choices.some(c=>selected.has(c.seller.key)));
+      if(!uncovered.length) {
+        const fit=basket(rows,selected);
+        if(fit.stops.length<best.stops.length || fit.stops.length===best.stops.length && fit.total<best.total) best=fit;
+        return;
+      }
+      const coverage=new Map();
+      for(const choices of uncovered) for(const c of choices) {
+        const sellerKey=c.seller.key;
+        coverage.set(sellerKey,(coverage.get(sellerKey) || 0)+1);
+      }
+      const lowerBound=selected.size+Math.ceil(uncovered.length/Math.max(...coverage.values()));
+      if(lowerBound>best.stops.length || lowerBound===best.stops.length && cheapest===best.total) return;
+      const next=uncovered.reduce((a,b)=>a.length<=b.length?a:b);
+      const sellers=next.map(c=>c.seller.key).sort((a,b)=>coverage.get(b)-coverage.get(a));
+      for(const stop of sellers) search(new Set([...selected,stop]));
+    }
+    search(new Set());
+    return best;
+  }
+  function shoppingPlans(items) {
+    const priced=[], missing=[];
+    for(const part of items) {
+      const bySeller=new Map(), offers=Array.isArray(part.offers) ? part.offers : [];
+      for(const offer of offers) {
+        if(!usableQuote(offer)) continue;
+        const stop=seller(offer,part.id ?? part.name), previous=bySeller.get(stop.key)?.offer;
+        if(!previous || offer.price<previous.price || offer.price===previous.price && quoteTime(offer.reported_at)>quoteTime(previous.reported_at)) {
+          bySeller.set(stop.key,{seller:stop,offer,part});
+        }
+      }
+      const choices=[...bySeller.values()].sort((a,b)=>a.offer.price-b.offer.price ||
+        quoteTime(b.offer.reported_at)-quoteTime(a.offer.reported_at) || a.seller.key.localeCompare(b.seller.key));
+      if(choices.length && Number.isInteger(part.quantity) && part.quantity>0) priced.push(choices);
+      else missing.push({part,sellers:[...new Set(offers.map(o=>text(o?.shop)).filter(Boolean))],
+        missingQuantity:choices.length>0, hasPrice:offers.some(o=>Number.isFinite(o?.price) && o.price>0)});
+    }
+    const cheapest=priced.length ? fewestStops(priced.map(choices=>choices.filter(c=>c.offer.price===choices[0].offer.price))) : null;
+    const fewer=!missing.length && cheapest?.stops.length>1 ? fewestStops(priced) : null;
+    return {cheapest,fewer:fewer && fewer.stops.length<cheapest.stops.length ? fewer : null,missing};
+  }
+  function shoppingHTML(build, savedQuotes=false) {
+    const items=build.shopping?.items;
+    if(!Array.isArray(items)) return '<p>No shopping list was recorded for this build.</p>';
+    if(!items.length) return '<p>Nothing to buy for this fit.</p>';
+    const {cheapest,fewer,missing}=shoppingPlans(items);
+    const money=value=>number(value,2)+' aUEC';
+    function missingReason({sellers,hasPrice,missingQuantity}) {
+      if(missingQuantity) return 'Quantity not recorded';
+      if(sellers.length===1) return 'No price recorded at '+sellers[0];
+      if(sellers.length) return 'No price recorded at '+number(sellers.length)+' listed sellers';
+      return hasPrice ? 'No seller recorded for the price' : 'No seller or price recorded';
+    }
+    const route=(name,plan)=>plan ? `<section class="shopping-route"><h4>${name}</h4>
+      <p><strong>${money(plan.total)}</strong> · ${number(plan.stops.length)} seller ${plan.stops.length===1?'stop':'stops'}</p>
+      ${plan.stops.map(stop=>`<h5>${escapeHTML(stop.shop)}</h5>${stop.location || stop.unlocated?`<p class="hint">${escapeHTML(stop.location || 'Location not recorded')}</p>`:''}
+        <div class="table-wrap"><table><thead><tr><th scope="col">Part</th><th scope="col">Each</th><th scope="col">Subtotal</th><th scope="col">Quote date</th></tr></thead>
+        <tbody>${stop.lines.map(({part,offer,subtotal})=>`<tr><td>${number(part.quantity)} × ${escapeHTML(part.name)}</td><td>${money(offer.price)}</td><td>${money(subtotal)}</td>
+          <td>${quoteTime(offer.reported_at)?quoteDate.format(quoteTime(offer.reported_at)):'Date not recorded'}${offer.game_version?`<br><small>Patch ${escapeHTML(offer.game_version)}</small>`:''}</td></tr>`).join('')}</tbody></table></div>`).join('')}</section>` : '';
+    return `<div class="shopping-list">${savedQuotes?'<p class="hint">Quotes kept with this build.</p>':''}
+      ${missing.length?`<p><strong>Total incomplete.</strong></p><ul>${missing.map(row=>`
+        <li>${row.missingQuantity?'':number(row.part.quantity)+' × '}${escapeHTML(row.part.name)} · ${escapeHTML(missingReason(row))}</li>`).join('')}</ul>`:''}
+      ${route(missing.length?'Known subtotal':'Cheapest basket',cheapest)}${route('Fewest seller stops',fewer)}
+      <p class="hint">Recorded NPC quotes. Stops count sellers at the listed locations. Live stock and travel times are unknown.</p></div>`;
+  }
   const stats = {
     firepower:['reference_duration_dps','Average damage per second across three target sizes',''], shields:['shield_hp','Shield strength',''],
     stealth:['signature','Radar signature','',true], handling:['maneuverability_score','Handling','/ 100',false,100],
@@ -153,7 +256,7 @@ const ShipUI = (() => {
       if(extra && prices!=null && low!=null) summary=`Adds ${extra} for ${number(prices-low)} aUEC more, with the same ${mixed?'match':label.toLowerCase()}.`;
     }
     const fittedParts=fitted && build.shopping?.items.map(r=>r.quantity===1?r.name:r.quantity+' × '+r.name).join(', ');
-    const parts=changedPorts ? `Parts to buy: ${fittedParts || changedPorts}${build.shopping?.total!=null?' · '+number(build.shopping.total)+' aUEC':''}` : 'Nothing to buy.';
+    const parts=changedPorts ? `Parts to buy: ${fittedParts || changedPorts}${build.shopping?.total!=null?' · '+number(build.shopping.total)+' aUEC':' · total incomplete'}` : 'Nothing to buy.';
     const targets=build.reference_damage?.targets || {};
     const strip=['small','medium','large'].filter(b=>targets[b]?.duration_dps!=null);
     const prices=[m.auec?number(m.auec)+' aUEC in game':'', m.usd?'$'+number(m.usd)+' pledge':'', m.rental_auec_per_day?'Rent for '+number(m.rental_auec_per_day)+' aUEC a day':''].filter(Boolean);
@@ -283,6 +386,7 @@ const ShipUI = (() => {
     return `<div class="table-wrap"><table class="compare-table"><thead><tr><th scope="col"><span class="sr-only">Fact</span></th>${head}</tr></thead><tbody>${body}<tr><th scope="row">Price</th>${price}</tr></tbody></table></div>`;
   }
   return {combatSummary,escapeHTML,number,round,headlines,reason,metricHTML,cardHTML,miningNote,comparisonRows,comparisonLimits,comparisonMarket,portLabel,partKind,plainAlternative,ammunitionColumns,
+    needsPart,usableQuote,shoppingPlans,shoppingHTML,
     pickerRows,imageURL,artHTML,previewHTML,responseJSON,sessionCardHTML,plainCompareHTML,factsHTML,money};
 })();
 if (typeof module!=='undefined') module.exports=ShipUI;

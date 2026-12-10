@@ -1,10 +1,4 @@
 'use strict';
-function shoppingHTML(build) {
-  const shopping = build.shopping;
-  if (!shopping?.items?.length) return '<p>Nothing to buy for this fit.</p>';
-  const total = shopping.complete ? `<p>${number(shopping.total)} aUEC in all.</p>` : shopping.known_subtotal ? `<p>${number(shopping.known_subtotal)} aUEC for the parts with a known price.</p>` : '';
-  return `${total}<div class="table-wrap"><table><thead><tr><th>Part</th><th>aUEC each</th><th>Where to buy</th></tr></thead><tbody>${shopping.items.map(r=>`<tr><td>${number(r.quantity)} × ${escapeHTML(r.name)}</td><td>${r.unit_price==null?'':number(r.unit_price)}</td><td>${r.offers.map(o=>`${escapeHTML(o.shop)} · ${number(o.price)}`).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`;
-}
 const PLAIN_METRICS = {reference_duration_dps:'Average damage per second across three target sizes', shield_hp:'Shield strength', shield_regen:'Shield recharge a second', em:'Power signature',
   ir:'Heat signature', signature:'Radar signature', cargo_scu:'Cargo (SCU)', max_speed:'Top speed (m/s)', scm_speed:'Combat speed (m/s)', hull_hp:'Hull strength', armor_hp:'Armor strength'};
 const gameVersion = result => 'Star Citizen '+String(result.data?.game_version || '').split('-')[0];

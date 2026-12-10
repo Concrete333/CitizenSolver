@@ -29,6 +29,14 @@ const repriced=Ranking.hydrate(trading,ranked,{ship:changed}).results[0];
 assert.equal(repriced.shopping.total,150,'Use current prices, never cached detail prices');
 assert.equal(repriced.loadout[0].purchase.offers[0].shop,'New shop');
 assert.equal(changed.builds.build.shopping.total,10,'Do not mutate saved physical build');
+const existing={parts_owned:{a:'gun',b:'obsolete'},loadout:[
+  {port:'a',id:'gun',name:'Gun',changed:true},{port:'b',id:'stock',name:'Stock part',changed:false},
+  {port:'c',id:'radar',name:'Radar',changed:false,purchase:{offers:[]}}]};
+Ranking.reprice({component_prices:{stock:[{price:12,shop:null},{price:null,shop:'Test shop'}],
+  radar:[{price:50,shop:'Test shop'}]}},existing,['stock','radar']);
+assert.deepEqual(existing.shopping.items.map(row=>[row.id,row.quantity,row.unit_price]),[['stock',1,null],['radar',1,50]]);
+assert.equal(existing.shopping.total,null);
+assert.equal(existing.shopping.known_subtotal,50);
 assert.equal(Ranking.rank({...trading,component_prices:{}},{...body,search:{...body.search,equipment_mode:'shop'}}).results.length,0,'A removed seller cannot remain eligible while rebuilding');
 trading.ships[0].quantum_drive=false;
 ranked=Ranking.rank(trading,body);

@@ -174,15 +174,24 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
         finally:
             solve_lock.release()
 
-    def components(catalogue, ship, mounts=None, fight_ports=None):
+    def components(catalogue, ship, mounts=None, fight_ports=None, quote_items=None):
         model = ShipModel(catalogue, ship, mounts, fight_ports=fight_ports)
+        equipment = state["equipment"]
         choices = dict(model.variables)
         ports = [{"port": port, "stock": model.stock[port],
                   "choices": [{"id": name, "name": display_name(catalogue.items[name]),
-                               "offers": offers_for(catalogue.items[name], state["equipment"])}
+                               "offers": offers_for(catalogue.items[name], equipment)}
                               for name in choices.get(port, (item["ClassName"],))]}
                  for port, item in model.active.items()]
-        return {"ports": ports, "mounts": list(mount_choices(catalogue, ship).values()),
+        prices = {}
+        if quote_items is not None:
+            if not isinstance(quote_items, list) or len(quote_items) > len(model.stock) or any(
+                    not isinstance(item, str) for item in quote_items):
+                raise ValueError('Expected fitted item ids for shopping quotes.')
+            prices = {'component_prices': {item: offers_for(catalogue.items[item], equipment)
+                                          for item in quote_items if item in catalogue.items},
+                      'equipment_source': {key: value for key, value in equipment.items() if key != 'items'}}
+        return {"ports": ports, "mounts": list(mount_choices(catalogue, ship).values()), **prices,
                 "revision": catalogue.manifest["revision"], "model_version": MODEL_VERSION, "ship": ship['ClassName']}
 
     class Handler(BaseHTTPRequestHandler):
@@ -258,9 +267,11 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     self.reply(404, {'error': 'Build catalogue is not ready; refresh options'})
             elif url.path == "/api/components":
                 try:
-                    ship = catalogue.ship(parse_qs(url.query).get("ship", [""])[0])
-                    mounts = json.loads(parse_qs(url.query).get('mounts', ['{}'])[0])
-                    self.reply(200, components(catalogue, ship, mounts, json.loads(parse_qs(url.query).get('fight_ports',['null'])[0])))
+                    params = parse_qs(url.query)
+                    ship = catalogue.ship(params.get("ship", [""])[0])
+                    mounts = json.loads(params.get('mounts', ['{}'])[0])
+                    self.reply(200, components(catalogue, ship, mounts, json.loads(params.get('fight_ports', ['null'])[0]),
+                                               json.loads(params.get('quote_items', ['null'])[0])))
                 except (ValueError, KeyError, TypeError, AttributeError) as exc:
                     self.reply(400, {"error": str(exc)})
             elif url.path.startswith("/api/jobs/"):

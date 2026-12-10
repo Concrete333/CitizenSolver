@@ -29,13 +29,22 @@ async function chooseFit(build, request, entry = null) {
   try {
     const current = buildCompatibility(build)===null;
     const hasLoadout=Array.isArray(build.loadout) && build.power.bounds && Number.isFinite(build.scenario?.duration_seconds);
-    const components = hasLoadout && current && options.local_api!==false ? await api('/api/components?ship='+
-      encodeURIComponent(build.ship.id)+'&mounts='+encodeURIComponent(JSON.stringify(build.mounts || {}))+'&fight_ports='+encodeURIComponent(JSON.stringify(build.fight_ports || null))) : {ports:[], revision:build.data.revision};
+    const quoteItems=hasLoadout ? [...new Set(build.loadout.filter(row=>ShipUI.needsPart(build,row)).map(row=>row.id))] : [];
+    const params=new URLSearchParams({ship:build.ship.id,mounts:JSON.stringify(build.mounts || {}),fight_ports:JSON.stringify(build.fight_ports || null)});
+    if(quoteItems.length) params.set('quote_items',JSON.stringify(quoteItems));
+    const components = hasLoadout && current && options.local_api!==false ? await api('/api/components?'+params) : {ports:[], revision:build.data.revision};
     if(components.revision!==build.data.revision || components.ship && components.ship!==build.ship.id ||
       components.model_version && components.model_version!==build.model_version)
       throw Error('The game data changed. Your previous build is still open.');
     if(!components.ports.every(port=>build.loadout.some(row=>row.port===port.port && port.choices.some(choice=>choice.id===row.id))))
       throw Error("This build's parts don't match the game data. Your previous build is still open.");
+    let quotes=components;
+    if(entry && current && quoteItems.length && options.local_api===false && options.precomputed?.ready) {
+      try {quotes=await loadBuildIndex();} catch { /* The saved copy has its own reported quotes. */ }
+    }
+    if(quoteItems.length && quotes.equipment_source?.downloaded_at) {
+      build=BuildRanking.reprice(quotes,BuildLibrary.clone(build),quoteItems);
+    }
     const previous=chosenBuild?editState():null;
     chosenBuild = build; chosenRequest = structuredClone(request); componentOptions = components;
     lockedPorts = new Set(Object.keys(entry?.locks || {}));
@@ -72,8 +81,10 @@ function renderChosen(editorOpen = false) {
   }).join('');
   $('selected-fit').innerHTML = `<div class="fit-top"><div><p class="eyebrow">YOUR BUILD</p><h3>${escapeHTML(b.ship.name)}</h3></div></div>
     <div class="save-controls"><label for="build-name">Build name</label><input id="build-name" maxlength="120" value="${escapeHTML(chosenName || b.ship.name + ' build')}"><div class="editor-actions"><button class="quiet" type="button" data-editor-action="save">Save</button><button class="quiet" type="button" data-editor-action="export">Download</button><button class="quiet" type="button" data-editor-action="share">Share link</button><button class="quiet" type="button" data-editor-action="compare">Compare</button><button class="quiet" type="button" data-editor-action="undo" ${buildHistory.length?'':'disabled'} ${editable?'':'hidden'}>Undo</button>${editable?'<button class="quiet" type="button" data-editor-action="reset">Back to how it opened</button>':''}${options.local_api===false?'<button class="quiet" type="button" data-editor-action="continue-local">Open on my computer</button>':''}</div><div id="build-share" hidden></div><p id="save-status" tabindex="-1" class="status" role="status"></p>${compatibility?`<p class="status dirty">${archiveNotice}</p>`:''}</div>
-    ${options.local_api===false?'<p class="hint">To change parts, open CitizenSolver on your computer.</p>':''}${insightHTML(b)}${referenceDamageHTML(b)}${missileHTML(b.missiles)}${weaponReachHTML(b.weapons, chosenRequest.search.min_range)}${fittedSystemsHTML(b)}
-    <details class="fit-details"><summary>Parts to buy</summary>${shoppingHTML(b)}</details>
+    ${options.local_api===false?'<p class="hint">To change parts, open CitizenSolver on your computer.</p>':''}
+    <details class="fit-details" ${b.shopping?.items?.length?'open':''}><summary>Parts to buy</summary>${ShipUI.shoppingHTML(b,!!chosenEntry &&
+      (!!compatibility || !options.equipment.downloaded_at || b.equipment_source?.downloaded_at!==options.equipment.downloaded_at))}</details>
+    ${insightHTML(b)}${referenceDamageHTML(b)}${missileHTML(b.missiles)}${weaponReachHTML(b.weapons, chosenRequest.search.min_range)}${fittedSystemsHTML(b)}
     <details class="fit-details equipment-editor" ${editorOpen?'open':''} ${editable?'':'hidden'}><summary>Change parts</summary>
     ${miner?`<p>Mining parts stay as they are here.${roleFacts.length?' It comes with '+escapeHTML(roleFacts.join(', '))+'.':''}</p>`:''}
     <p>Tick Keep on a part to hold on to it when you look for the best parts.</p>

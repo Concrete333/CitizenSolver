@@ -307,14 +307,16 @@ const BuildRanking = (() => {
     }
     return build;
   }
-  function reprice(index,build) {
+  function reprice(index,build,partIds=null) {
     if(!index.component_prices) return build;
+    const UI=typeof ShipUI!=='undefined' ? ShipUI : require('./ship-ui.js');
     const groups=new Map();
     for(const row of build.loadout || []) {
       const offers=index.component_prices[row.id] || [];
-      row.purchase={status:!row.changed?'stock':offers.length?'listed':'unknown',offers};
-      if(row.changed) {
-        const group=groups.get(row.id) || {id:row.id,name:row.name,quantity:0,offers,unit_price:offers.some(o=>Number.isFinite(o.price))?Math.min(...offers.map(o=>o.price).filter(Number.isFinite)):null};
+      if(!partIds || partIds.includes(row.id)) row.purchase={status:!row.changed?'stock':offers.length?'listed':'unknown',offers};
+      if(UI.needsPart(build,row)) {
+        const prices=offers.filter(UI.usableQuote).map(o=>o.price);
+        const group=groups.get(row.id) || {id:row.id,name:row.name,quantity:0,offers,unit_price:prices.length?Math.min(...prices):null};
         group.quantity++; groups.set(row.id,group);
       }
     }
@@ -324,6 +326,6 @@ const BuildRanking = (() => {
     build.equipment_source=index.equipment_source;
     return build;
   }
-  return {decode,priorities,utility,score,meets,dominates,shortlist,rank,hydrate,replay};
+  return {decode,priorities,utility,score,meets,dominates,shortlist,rank,hydrate,replay,reprice};
 })();
 if(typeof module!=='undefined') module.exports=BuildRanking;
