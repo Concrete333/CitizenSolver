@@ -286,7 +286,7 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         if exhausted:
             break
         completed_passes += 1
-    if (request.goal == 'fitted_combat' and purchase and baseline
+    if (purchase and baseline and (request.goal == 'fitted_combat' or base_swaps is not None)
             and all(baseline['equipment'].get(port) == item for port, item in request.locks.items())
             and (request.allow_scatterguns or all(w['pellets_per_shot'] <= 1 or w['port'] in request.locks
                                                 for w in baseline['weapons']))):
@@ -308,7 +308,7 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
     selected, best_damage = select_results(archive.values(), request, lambda state: baseline.copy() if state['profile']=='starting' else model.evaluate(
         state["swaps"], profile=state["profile"], duration=request.duration, full_flight_power=request.full_flight_power),
         purchase_cost=purchase_cost if purchase else None, baseline=baseline if purchase else None)
-    if base_swaps:
+    if base_swaps is not None:
         for result in selected:
             result['parts_owned'] = owned
     return {"request": asdict(request), "baseline": baseline, "baseline_unavailable": baseline_unavailable, "results": selected,

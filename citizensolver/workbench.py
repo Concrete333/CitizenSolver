@@ -281,7 +281,10 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
                                 component_market or {}, people, purchase=scope == 'ship' and bool(body.get('upgrade')),
                                 base_swaps=body.get('base_swaps'), base_pips=body.get('base_pips'), base_ports=body.get('base_ports'))
             elif scope == 'ship' and body.get('upgrade') is True:
-                report = optimize(catalogue, ship, request, component_market, purchase=True)
+                base_swaps = body.get('base_swaps')
+                model = ShipModel(catalogue, ship, request.mounts, fight_ports=body.get('base_ports')) if base_swaps is not None else None
+                report = optimize(catalogue, ship, request, component_market, purchase=True, model=model,
+                                  base_swaps=base_swaps, base_pips=body.get('base_pips'))
             else:
                 report = optimize(catalogue, ship, request if scope == "ship" else replace(request, limit=1), component_market)
             if scope == "ship":

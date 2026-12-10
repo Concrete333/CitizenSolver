@@ -143,6 +143,8 @@ const root=path.resolve(__dirname,'..');
     await page.locator('#library-view').click();
     await page.locator('[data-library-action="open"]').click();
     await page.locator('#scenario-hit').waitFor();
+    assert.equal(await page.locator('#upgrade-start').innerText(),'Starting fit: standard parts');
+    assert.equal(await page.getByRole('button',{name:'I have these parts fitted'}).isVisible(),true);
     assert.equal(await page.locator('#scenario-hit').inputValue(),'0.5');
     assert.equal(await page.locator('#goal').inputValue(),original.request.goal);
     assert.equal(await page.locator('#min-cargo').inputValue(),'8');

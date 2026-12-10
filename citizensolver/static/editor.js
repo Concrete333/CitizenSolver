@@ -82,6 +82,7 @@ function renderChosen(editorOpen = false) {
   $('selected-fit').innerHTML = `<div class="fit-top"><div><p class="eyebrow">YOUR BUILD</p><h3>${escapeHTML(b.ship.name)}</h3></div></div>
     <div class="save-controls"><label for="build-name">Build name</label><input id="build-name" maxlength="120" value="${escapeHTML(chosenName || b.ship.name + ' build')}"><div class="editor-actions"><button class="quiet" type="button" data-editor-action="save">Save</button><button class="quiet" type="button" data-editor-action="export">Download</button><button class="quiet" type="button" data-editor-action="share">Share link</button><button class="quiet" type="button" data-editor-action="compare">Compare</button><button class="quiet" type="button" data-editor-action="undo" ${buildHistory.length?'':'disabled'} ${editable?'':'hidden'}>Undo</button>${editable?'<button class="quiet" type="button" data-editor-action="reset">Back to how it opened</button>':''}${options.local_api===false?'<button class="quiet" type="button" data-editor-action="continue-local">Open on my computer</button>':''}</div><div id="build-share" hidden></div><p id="save-status" tabindex="-1" class="status" role="status"></p>${compatibility?`<p class="status dirty">${archiveNotice}</p>`:''}</div>
     ${options.local_api===false?'<p class="hint">To change parts, open CitizenSolver on your computer.</p>':''}
+    ${view==='owned' && !compatibility && b.feasible && b.equipment && Array.isArray(b.loadout)?'<div class="editor-actions"><button class="quiet" type="button" data-editor-action="starting-fit">I have these parts fitted</button></div>':''}
     <details class="fit-details" ${b.shopping?.items?.length?'open':''}><summary>Parts to buy</summary>${ShipUI.shoppingHTML(b,!!chosenEntry &&
       (!!compatibility || !options.equipment.downloaded_at || b.equipment_source?.downloaded_at!==options.equipment.downloaded_at))}</details>
     ${insightHTML(b)}${referenceDamageHTML(b)}${missileHTML(b.missiles)}${weaponReachHTML(b.weapons, chosenRequest.search.min_range)}${fittedSystemsHTML(b)}
@@ -102,6 +103,11 @@ function editorDraft() {
   });
   return {swaps,locks};
 }
+function priceFromStartingFit(build, starting) {
+  build.parts_owned={...starting.equipment};
+  return BuildRanking.reprice({component_prices:Object.fromEntries(build.loadout.map(row=>[row.id,row.purchase?.offers || []])),
+    equipment_source:build.equipment_source},build);
+}
 $('selected-fit').addEventListener('input', event => {
   if (event.target.id === 'build-name') chosenName=event.target.value;
   if (event.target.id === 'scenario-duration') chosenScenario.duration=Number(event.target.value);
@@ -113,6 +119,16 @@ $('selected-fit').addEventListener('change', event => {
 $('selected-fit').addEventListener('click', async event => {
   const action = event.target.closest('[data-editor-action]')?.dataset.editorAction;
   if (!action || busy) return;
+  if(action==='starting-fit') {
+    chosenBuild=priceFromStartingFit(BuildLibrary.clone(chosenBuild),chosenBuild);
+    declaredStart={build:BuildLibrary.clone(chosenBuild),request:BuildLibrary.clone(chosenRequest),name:chosenName};
+    showUpgradeStart();
+    markDirty();
+    renderChosen($('selected-fit').querySelector('.equipment-editor').open);
+    $('save-status').textContent='Upgrades will compare prices and benefits from this fitted loadout.';
+    $('selected-fit').querySelector('[data-editor-action="starting-fit"]').focus();
+    return;
+  }
   if(action==='compare') {addComparison(chosenBuild,chosenName,chosenScenario); return;}
   if(action==='preferences') {focusSection($('setup-heading')); return;}
   if (['save','export','share','continue-local'].includes(action)) {
@@ -143,12 +159,15 @@ $('selected-fit').addEventListener('click', async event => {
   const previous = editState();
   setBusy(true); $('editor-status').textContent = action === 'apply' ? 'Checking these parts…' : 'Finding the best parts…';
   try {
+    const starting=view==='owned' ? startingFit(chosenBuild.ship.id)?.build : null;
+    const basis=startFields(starting,chosenBuild.mounts);
     if (action === 'apply') {
       const result = await api('/api/evaluate', {ship:chosenBuild.ship.id, swaps:draft.swaps, profile,
         fight_ports:chosenBuild.fight_ports, combat:readRequest('ship').combat, model_version:chosenBuild.model_version, mounts:chosenBuild.mounts || {},
         pips:$('exact-pips').checked ? Object.fromEntries([...document.querySelectorAll('[data-pip]')].map(input=>[input.dataset.pip, Number(input.value)])) : undefined,
         duration:chosenBuild.scenario.duration_seconds, revision:componentOptions.revision, full_flight_power:chosenRequest.search.full_flight_power ?? false});
       if (!result.feasible) throw new Error(result.violations.map(plainViolation).join('. ') + '. Your build is unchanged.');
+      if(starting) priceFromStartingFit(result,starting);
       if(JSON.stringify(result.fight_ports)!==JSON.stringify(chosenBuild.fight_ports)) {
         componentOptions=await api('/api/components?ship='+encodeURIComponent(result.ship.id)+'&mounts='+encodeURIComponent(JSON.stringify(result.mounts || {}))+'&fight_ports='+encodeURIComponent(JSON.stringify(result.fight_ports || null)));
       }
@@ -161,7 +180,7 @@ $('selected-fit').addEventListener('click', async event => {
     } else {
       const current=readRequest('ship');
       if(current.goal==='cargo') throw Error('Choose what to improve first.');
-      const request = {...current, ...(current.combat?{upgrade:true,base_swaps:chosenBuild.swaps,base_pips:chosenBuild.power.allocation,base_ports:chosenBuild.fight_ports}:{}), ship:chosenBuild.ship.id, revision:componentOptions.revision,
+      const request = {...current, ...(view==='owned'?{upgrade:true,...basis}:{}), ship:chosenBuild.ship.id, revision:componentOptions.revision,
         search:{...current.search, mounts:chosenBuild.mounts || {}, seed_swaps:draft.swaps, locks:draft.locks}};
       const result = await runJob('/api/search', request);
       if (!result.results.length) throw new Error('Nothing fits with the parts you kept. Untick Keep on a part, or loosen a limit.');

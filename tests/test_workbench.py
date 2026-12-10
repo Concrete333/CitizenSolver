@@ -68,15 +68,25 @@ class Workbench(unittest.TestCase):
         sellers = {'downloaded_at':'fixture', 'items':{
             name:{'offers':[{'price': price, 'shop':'Fixture seller'}]}
             for name, price in [('strong_shield', 15000), ('strong_laser', 22500)]}}
-        report = search_workbench(self.catalogue, {'scope':'ship', 'ship':'TEST_Ship', 'goal':'shields',
-            'upgrade':True, 'search':{'equipment_mode':'shop', 'full_flight_power':True, 'beam':3, 'passes':1}},
-            component_market=sellers)
+        request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'shields', 'upgrade':True,
+                   'search':{'equipment_mode':'shop', 'full_flight_power':True, 'beam':3, 'passes':1}}
+        report = search_workbench(self.catalogue, request, component_market=sellers)
         shield_only, with_gun = report['results']
         self.assertEqual(shield_only['metrics']['shield_hp'], with_gun['metrics']['shield_hp'])
         self.assertEqual(shield_only['metrics']['shield_hp'], 3000)
         self.assertEqual(shield_only['shopping']['total'], 15000)
         self.assertEqual(with_gun['shopping']['total'], 37500)
         self.assertGreater(with_gun['metrics']['reference_duration_dps'], shield_only['metrics']['reference_duration_dps'])
+
+        owned = search_workbench(self.catalogue, {**request, 'base_swaps': shield_only['swaps'],
+            'base_pips': shield_only['power']['allocation']}, component_market=sellers)
+        [keep_shield] = owned['results']
+        self.assertEqual(owned['baseline']['metrics']['shield_hp'], 3000)
+        self.assertEqual(owned['baseline']['power']['allocation'], shield_only['power']['allocation'])
+        self.assertEqual(keep_shield['parts_owned'], shield_only['equipment'])
+        self.assertEqual(keep_shield['shopping']['items'], [])
+        self.assertEqual(keep_shield['shopping']['total'], 0)
+        self.assertFalse(keep_shield['upgrade_improves_stock'])
 
         self.catalogue.items['flight']['Ifcs']['MaxSpeed'] = 1010
         speed_request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'speed', 'upgrade':True,
