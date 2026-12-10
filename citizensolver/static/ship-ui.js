@@ -136,6 +136,15 @@ const ShipUI = (() => {
     }
     return {};
   }
+  function coolingUsed({demand,available}={}) {
+    if (!Number.isFinite(demand) || !Number.isFinite(available)) return null;
+    const used=number(demand,1), capacity=number(available,1);
+    if (available<=0) return `${used} of ${capacity}`;
+    if (demand===available) return `100% · At capacity · ${used} of ${capacity}`;
+    const percent=number(demand/available*100,2);
+    const share=percent===number(100,2) ? (demand<available?'Just under 100%':'Just over 100%') : percent+'%';
+    return used===capacity ? share : `${share} · ${used} of ${capacity}`;
+  }
   function operatingRows(build) {
     const power=build.power?.allocation || {};
     const state=points=>points==null ? null : points===0 ? 'Off' : `On (${number(points)} power)`;
@@ -146,14 +155,11 @@ const ShipUI = (() => {
       const spares=type==='Shield' ? build.shield_configuration?.spares?.length || 0 : 0;
       return parts.length ? `${parts.filter(row=>power[row.port]>0).length} of ${parts.length+spares} on` : null;
     };
-    const {demand,available}=build.cooling || {};
-    const cooling=Number.isFinite(demand) && Number.isFinite(available)
-      ? `${available>0 ? number(100*demand/available)+'% · ' : ''}${number(demand,1)} of ${number(available,1)}` : null;
     return [['Guns',state(power.weapons)],['Radar',fitted('Radar')],['Scanner',fitted('Scanner')],
       ['Life support',fitted('LifeSupportGenerator')],['Engines',fitted('FlightController')],
       ['Shields',powered('Shield')],['Shield strength',number(build.metrics?.shield_hp)],
       ['Shield recharge a second',number(build.metrics?.shield_regen,1)],
-      ['Coolers',powered('Cooler')],['Cooling used',cooling],
+      ['Coolers',powered('Cooler')],['Cooling used',coolingUsed(build.cooling || undefined)],
       ['Power signature (EM)',number(build.metrics?.em,1)],['Heat signature (IR)',number(build.metrics?.ir,1)],
       ...['X','Y','Z'].map(axis=>[`Radar cross-section (${axis})`,number(build.stealth?.axes?.[axis],1)])];
   }

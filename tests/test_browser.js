@@ -341,7 +341,7 @@ const root=path.resolve(__dirname,'..');
     assert.equal(await stealthSwitch.getAttribute('aria-checked'),'true');
     assert.equal(Object.hasOwn(requests.at(-1),'pips'),false);
     const operating=page.getByRole('table',{name:'Operating systems and signatures'});
-    assert.match(await operating.getByRole('row',{name:/^Cooling used/}).innerText(),/57%/);
+    assert.match(await operating.getByRole('row',{name:/^Cooling used/}).innerText(),/57\.14%/);
     assert.match(await operating.getByRole('row',{name:/^Guns/}).innerText(),/Off/);
     if (!await page.locator('[data-pip="p4"]').isVisible()) await page.getByText('Adjust Stealth mode power',{exact:true}).click();
     await page.locator('[data-pip="p4"]').fill('2');
@@ -389,20 +389,58 @@ const root=path.resolve(__dirname,'..');
     await readOnly.getByRole('row',{name:/^Guns/}).waitFor();
     assert.match(await readOnly.getByRole('row',{name:/^Heat signature/}).innerText(),/302\.2/);
     assert.equal(await staticPage.getByRole('switch',{name:'Stealth mode',exact:true}).count(),0);
+    await staticPage.getByRole('checkbox',{name:quietFit.name,exact:true}).check();
+    await staticPage.locator('#compare-saved').click();
+    await staticPage.locator('#comparison').getByText('To calculate weapon damage, open CitizenSolver on your computer.',{exact:true}).waitFor();
     await staticPage.close();
     await stealthSwitch.click();
     await page.getByText('Previous normal power restored.',{exact:true}).waitFor();
     assert.equal(await stealthSwitch.getAttribute('aria-checked'),'false');
     assert.deepEqual(requests.at(-1).pips,normal.result.power.allocation);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+
+    // Use the fixture server for the normal column and supply the pending stealth replay response.
+    const quietSpec=await page.evaluate(entry=>BuildLibrary.spec(entry),quietFit);
+    await page.route('**/api/compare',async route=>{
+      const body=route.request().postDataJSON();
+      const response=await route.fetch({postData:{builds:[collision.normal],scenario:body.scenario}});
+      const report=await response.json();
+      const active=report.results[0];
+      const zero={...active,power:quietFit.result.power,weapons:[],timeline:active.timeline.map(t=>({...t,
+        potential_damage:{Physical:0,Energy:0,Thermal:0,Distortion:0},ammunition_remaining:{}}))};
+      const target_defense=body.target ? {ship:quietFit.result.ship,shield_hp:quietFit.result.metrics.shield_hp,
+        nominal_regen_per_second:quietFit.result.metrics.shield_regen} : null;
+      await route.fulfill({response,json:{...report,target_defense,results:body.builds.map(s=>s.profile==='stealth_mode'?zero:active)}});
+    });
     for (const box of await page.locator('[data-compare-id]').all()) await box.uncheck();
     await page.getByRole('checkbox',{name:'Owner manual power',exact:true}).check();
-    await page.getByRole('checkbox',{name:'Owner Stealth mode',exact:true}).check();
-    await page.locator('#compare-saved').click();
+    const quietBox=page.getByRole('checkbox',{name:'Owner Stealth mode',exact:true});
+    await quietBox.check();
+    await targetPicker.selectOption('');
     const savedComparison=page.locator('#comparison');
+    const compareFits=async()=>{
+      const [response]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/compare')),
+        page.locator('#compare-saved').click()]);
+      assert.equal(response.status(),200);
+      await savedComparison.getByRole('heading',{name:'Weapon calculation',exact:true}).waitFor();
+      return [response.request().postDataJSON(),await response.json()];
+    };
+    const [mixedPost,mixedReport]=await compareFits();
+    assert.deepEqual(mixedPost.builds,[collision.normal,quietSpec]);
+    assert.equal(mixedPost.target,null);
     assert.deepEqual(await savedComparison.getByRole('row',{name:/^Power mode/}).getByRole('cell').allTextContents(),
       ['Normal','Stealth mode']);
-    await savedComparison.getByText(/switch off Stealth mode and save a normal-power copy/).waitFor();
+    const physical=savedComparison.getByRole('row',{name:/^Physical/}).getByRole('cell');
+    assert.equal(await physical.last().innerText(),'0');
+    const outgoing=mixedReport.results[0].timeline.at(-1).potential_damage;
+    assert.ok(outgoing.Physical>0);
+    await quietBox.uncheck();
+    await targetPicker.selectOption('saved:'+quietFit.id);
+    const [targetPost,targetReport]=await compareFits();
+    assert.deepEqual(targetPost.builds,[collision.normal]);
+    assert.deepEqual(targetPost.target,quietSpec);
+    assert.deepEqual(targetReport.results[0].timeline.at(-1).potential_damage,outgoing);
+    await savedComparison.getByText(/The Test Ship has 1,000 shield strength/).waitFor();
     assert.deepEqual(await page.evaluate(()=>BuildLibrary.read(localStorage).at(-1)),quietFit);
     assert.deepEqual(errors,[]);
     console.log('Browser journeys passed: guided search, saved fits and comparisons, archived import, keyboard, 390px mobile, Stealth mode save/share and exact power restore.');

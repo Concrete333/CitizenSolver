@@ -189,10 +189,6 @@ $('saved-builds').addEventListener('click', async event => {
       if (problems.includes('older_data')) panel.insertAdjacentHTML('beforeend','<p>Update older builds to the new game data before comparing weapons.</p>');
       if (problems.includes('gun_ownership')) panel.insertAdjacentHTML('beforeend','<p>Gun controls changed for one of these builds. Use Update to new game data to create an updated copy before comparing weapons.</p>');
       if (problems.some(Boolean)) return;
-      if(tested.some(e=>BuildLibrary.isStealth(e.result))) {
-        panel.insertAdjacentHTML('beforeend','<p>To calculate weapon damage, switch off Stealth mode and save a normal-power copy for comparison.</p>');
-        return;
-      }
       if(options.local_api===false) {panel.insertAdjacentHTML('beforeend','<p>To calculate weapon damage, open CitizenSolver on your computer.</p>'); return;}
       const stock_target=option.value.startsWith('stock:') ? option.value.slice('stock:'.length) : undefined;
       const ranges_m=stock_target ? ['comparison-range-near','comparison-range-far'].map(id=>Number($(id).value)) : undefined;
