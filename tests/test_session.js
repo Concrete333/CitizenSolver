@@ -25,7 +25,7 @@ const SHIPS={
   taurus:['RSI Constellation Mk IV Taurus','Medium Freight',{size:4,cargo:174,pilot_guns:4,gun_size:5,crew_guns:2,jobs:jobs(1),claim:{minutes:17.1,fast_minutes:5.7,fee:9531},
     fits_inside:[fact({what:'an Ursa Medivac medical rover',kind:'vehicle',medivac:true})]},{auec:7641650,hangar:'Medium'}],
   tac:['MISC Starlancer TAC','Gunship',{size:5,cargo:96,pilot_guns:4,gun_size:4,crew_guns:10,jobs:jobs(6),claim:{minutes:13.33,fast_minutes:3.33,fee:7190},medical:bed(2),
-    fits_inside:[fact({what:'a ground vehicle',kind:'vehicle',where:'in its garage'}),fact({what:'a small fighter',kind:'ship',where:'in its hangar'})],
+    fits_inside:[fact({what:'a ground vehicle',kind:'vehicle',categories:['medium_vehicle'],where:'in its garage'}),fact({what:'a small fighter',kind:'ship',categories:['small_fighter'],where:'in its hangar'})],
     gives_up:[fact({text:'It is slow, most of all when leaving a planet.'})],compare:[fact({ship:'centaurus'})]},{auec:13381200,hangar:'Medium'}],
   centaurus:['RSI Constellation Mk V Centaurus','Medium Freight / Gun Ship',{size:5,cargo:240,pilot_guns:12,gun_size:5,crew_guns:0,jobs:jobs(2),claim:{minutes:13.5,fast_minutes:4.5,fee:6750},
     fits_inside:[fact({what:'an Ursa Medivac medical rover',kind:'vehicle',where:'on its cargo lift',medivac:true}),fact({what:'two Ursa rovers',kind:'vehicle',where:'on its cargo lift'})],
@@ -67,8 +67,8 @@ const text=(report,i=0)=>S.reason(report.results[i],report).join(' ');
 const sentences=t=>(t.match(/[^.!?]+[.!?]+/g) || []).length;
 const plain=t=>assert.doesNotMatch(t,/\b(DPS|SCM|EM|IR|pips?|unverified|estimate|modell?ed|may|might|could change|recorded|reference)\b/i,t);
 
-// On my own, about an hour, missions on the ground, best tool for one job, nothing comes along.
-let report=run({who:'alone',length:'hour',activities:['ground'],focus:'one_job',brings:'nothing'});
+// On my own, missions on the ground, best tool for one job.
+let report=run({who:'alone',activities:['ground'],focus:'one_job'});
 assert.deepEqual(names(report).slice(0,2),['pisces','red']);
 let reason=text(report);
 assert.match(reason,/If you die within 50 km, you wake up on board, twice per refill\./);
@@ -77,23 +77,18 @@ assert.match(text(report,1),/room for the loot/);
 for(const row of [...report.results,...report.remaining]) {const t=S.reason(row,report).join(' '); assert.ok(sentences(t)>=4 && sentences(t)<=6,t); plain(t);}
 assert.ok(!report.results.concat(report.remaining).some(r=>r.ship.id==='prospector'),'Ground missions need a bed or a recorded medical-rover fit');
 
-// A regular group of three, a whole evening, missions on the ground, a ground vehicle.
-report=run({who:'group',length:'evening',activities:['ground'],brings:'vehicle'});
-assert.equal(names(report)[0],'tac');
-assert.equal(report.results[1].ship.id,'centaurus');
-assert.equal(S.label(report.results[1],report),'The other choice');
-reason=text(report);
+// Ground missions use the crew and the hull's own capabilities to make picks.
+report=run({who:'group',activities:['ground']});
+const groundRows=[...report.results,...report.remaining];
+const groundTac=groundRows.find(r=>r.ship.id==='tac');
+reason=S.reason(groundTac,report).join(' ');
 assert.doesNotMatch(reason,/Everyone gets a job/,'Ground outings are not ranked by gunner seats');
 assert.match(reason,/Two medical beds are built in/);
-assert.match(reason,/It is slow, most of all when leaving a planet, so it suits a long evening\./);
-assert.ok(reason.includes(S.shortName(report.results.find(r=>r.pick==='cheaper').ship.name)));
-const unchecked=report.remaining.find(r=>r.ship.id==='red');
-assert.ok(unchecked && !S.reason(unchecked,report).join(' ').includes('has not been checked'));
-const exact=structuredClone(index);
-exact.ships.find(e=>e.ship.id==='red').ship.profile.fits_inside=[{kind:'vehicle',what:'an Ursa rover',fits:false}];
-const requested=S.rank(exact,base,{activities:['ground'],brings:'vehicle',item:'an Ursa rover'});
-assert.ok(![...requested.results,...requested.remaining].some(r=>r.ship.id==='red'));
-assert.ok([...S.rank(exact,base,{activities:['ground'],brings:'vehicle'}).remaining].some(r=>r.ship.id==='red'));
+assert.match(reason,/It is slow, most of all when leaving a planet\./);
+assert.ok(groundRows.some(r=>r.ship.id==='red'),'A ground mission ship can qualify without a recorded vehicle fit');
+const carrier=groundRows.find(r=>r.ship.id==='polaris');
+assert.doesNotMatch(S.reason(carrier,report).join(' '),/Meteor|Pitbull/);
+assert.match(ui.sessionCardHTML(carrier,0,report,activities),/Fits aboard.*Ground vehicles.*Ships and snub craft.*a Meteor and three Pitbull fighters in its hangar/);
 
 // Mining alone and with a group.
 report=run({who:'alone',activities:['mining']});
@@ -130,17 +125,20 @@ assert.doesNotMatch(text(report),/For nights alone/);
 report=run({who:'group',solo:'yes',activities:['mining']});
 assert.equal(names(report)[0],'mole','Can mine alone by leaving the pilot seat');
 
-// About an hour favors small and medium hangars that come back fast; a whole evening opens up the large ones.
-const hour=run({length:'hour',activities:['ground'],focus:'one_job'}), evening=run({length:'evening',activities:['ground'],focus:'one_job'});
-const at=(r,id)=>[...r.results,...r.remaining].findIndex(row=>row.ship.id===id);
-assert.ok(at(hour,'polaris')>at(hour,'taurus'),'An hour: the medium Taurus comes back in 17 minutes; the Polaris takes 76');
-assert.ok(at(evening,'polaris')<at(evening,'taurus'),'An evening: the Polaris and its medical beds come first');
-assert.ok(S.quick(hour.results[0]));
+// Exploration still requires travel seats. Bunks and range are reported as ship facts.
+const expedition=structuredClone(index);
+const explorer=expedition.ships.find(e=>e.ship.id==='taurus').ship;
+explorer.role='Expedition';
+Object.assign(explorer.profile,{travel_seats:2,bunks:1,quantum_range_km:3000000});
+report=S.rank(expedition,base,{who:'friend',activities:['exploration'],length:'evening'});
+assert.deepEqual(names(report),['taurus']);
+assert.match(text(report),/It has one bunk and can travel 3 million km on a full quantum tank\./);
+assert.deepEqual(names(S.rank(expedition,base,{who:'group',activities:['exploration']})),[]);
 
 // One ship for everything favors ships that fight, carry cargo and hold a vehicle.
 report=run({activities:['ground'],focus:'everything'});
 assert.equal(names(report)[0],'clipper');
-assert.match(text(report),/It fights, carries 12 SCU and holds a Pulse hoverbike\./);
+assert.match(text(report),/It fights, carries 12 SCU and can carry a ground vehicle\./);
 
 // Two activities and the best tool for one job: one pick for each.
 const splitIndex=structuredClone(index);
@@ -156,7 +154,7 @@ const hydrated=BuildRanking.hydrate(index,{...report,request:report.requests.com
 assert.ok(hydrated.results[0].fitted_combat.guns>0);
 
 // No preference means no shortlist. One useful answer still works.
-report=run({});
+report=run({length:'hour',brings:'ship',item:'a Mirai Fury'});
 assert.equal(report.needs_preference,true);
 assert.deepEqual(report.results,[]);
 assert.deepEqual(report.remaining,[]);
@@ -195,14 +193,19 @@ assert.equal(Object.fromEntries(S.three(index.ships.find(e=>e.ship.id==='mole').
 for(const id of Object.keys(SHIPS)) for(const [,, line] of S.seven(index.ships.find(e=>e.ship.id===id).ship,SHIPS[id][3])) plain(line);
 
 // Cards render the reason, the facts, the price and the actions, all escaped.
-report=run({who:'alone',length:'hour',activities:['ground'],focus:'one_job'});
+report=run({who:'alone',activities:['ground'],focus:'one_job'});
 const card=ui.sessionCardHTML(report.results[0],0,report,activities);
 for(const part of ['C8R Pisces Rescue','Best fit','One person can fly it','Lost ship','555,660 aUEC in game','data-upgrade="0"','data-compare-ship="0"']) assert.ok(card.includes(part),part);
 const compare=ui.plainCompareHTML(report.results,activities);
 assert.match(compare,/<th scope="row">.*Medical bed<\/th><td>One bed\./);
 assert.match(compare,/Cargo<\/th><td>No cargo space\.<\/td><td>12 SCU\.<\/td>/);
-assert.deepEqual(S.normal({who:'friend',solo:'yes',activities:['ground','mining','combat'],length:'nope',fight:'big'}),{who:'friend',solo:'yes',length:null,activities:['ground','mining'],focus:null,brings:null});
+assert.deepEqual(S.normal({who:'friend',solo:'yes',activities:['ground','mining','combat'],length:'hour',brings:'vehicle',item:'an Ursa rover'}),
+  {who:'friend',solo:'yes',activities:['ground','mining'],focus:null,companion:[]});
 assert.equal(S.normal({who:'alone',solo:'yes'}).solo,null,'The follow-up only applies with friends');
+assert.deepEqual(S.normal({companion:'a named model'}).companion,[]);
+assert.deepEqual(S.normal({companion:'small_fighter'}).companion,['small_fighter']);
+assert.deepEqual(S.normal({companion:['medium_vehicle','small_fighter','a named model','medium_vehicle','larger_ship']}).companion,
+  ['medium_vehicle','small_fighter','larger_ship']);
 
 // Fitted damage controls the order. Staffed crew and price remain independent.
 const combat=structuredClone(index);
@@ -217,11 +220,135 @@ crew(tac,1500,10); crew(centaurus,1300,14);
 clipper.ship.fight={players:{good:true,rows:[{place:1,band:99,why:'Wins simulated duels'}]}};
 report=S.rank(combat,base,{who:'alone',activities:['combat'],fight:'players'});
 assert.equal(names(report)[0],'centaurus');
+centaurus.ship.profile.fits_inside.push({kind:'vehicle',what:'a Greycat ROC',fits:false});
+const legacyCombat=S.rank(combat,base,{who:'alone',activities:['combat'],length:'hour',brings:'vehicle',item:'a Greycat ROC'});
+assert.deepEqual(names(legacyCombat),names(report),'A legacy vehicle request does not disqualify the top combat ship');
+assert.deepEqual(legacyCombat.remaining.map(r=>r.ship.id),report.remaining.map(r=>r.ship.id));
 assert.equal(report.results[0].combat_fit.fitted_combat.guns,12);
 const fittedCard=ui.sessionCardHTML(report.results[0],0,report,activities);
 assert.match(fittedCard,/144,000 gun damage in 120 seconds against Argo MOLE armor/);
 assert.match(fittedCard,/5,000 fitted shield HP/);
 assert.doesNotMatch(fittedCard,/Wins simulated duels/);
+const carryChoice={who:'alone',activities:['combat'],companion:['small_fighter']};
+const confirmed=S.rank(combat,base,carryChoice);
+assert.deepEqual(names(confirmed),['tac']);
+assert.deepEqual(confirmed.remaining,[]);
+assert.equal(confirmed.ships_qualified,1);
+assert.match(ui.sessionCardHTML(confirmed.results[0],0,confirmed,activities),/Fit confirmed.*carry-match.*a small fighter/);
+const unknown=S.rank(combat,base,{...carryChoice,companion:['large_vehicle']});
+assert.deepEqual(unknown.results,[]);
+assert.deepEqual(unknown.remaining,[]);
+assert.equal(unknown.ships_qualified,0);
+const split=S.rank(combat,base,{...carryChoice,activities:['mining','combat'],focus:'one_job'});
+assert.deepEqual(split.results.map(r=>[r.ship.id,r.pick_for]),[['tac','combat']]);
+assert.deepEqual(split.remaining,[]);
+
+// A cheaper, stronger fighter with a different fit cannot replace a confirmed carrier.
+const carriers=structuredClone(combat);
+const zeus=structuredClone(centaurus);
+Object.assign(zeus.ship,{id:'zeus',name:'RSI Zeus Test Ship'});
+zeus.ship.profile.fits_inside.push(
+  fact({kind:'ship',what:'a medium fighter',categories:['medium_fighter']}),
+  fact({kind:'ship',what:'a larger utility ship',categories:['larger_ship'],fits:false}),
+);
+zeus.candidates[0].metrics.reference_medium_duration_dps=2000;
+carriers.ships.push(zeus);
+carriers.market.ships.zeus={auec:2000000,hangar:'Medium'};
+const carrierTac=carriers.ships.find(e=>e.ship.id==='tac');
+carrierTac.ship.profile.fits_inside.push(fact({kind:'ship',what:'a larger utility ship',categories:['larger_ship']}));
+carrierTac.ship.profile.compare.unshift(fact({ship:'zeus'}));
+assert.equal(names(S.rank(carriers,base,{...carryChoice,companion:[]}))[0],'zeus');
+const medium=S.rank(carriers,base,{...carryChoice,companion:['medium_fighter']});
+assert.deepEqual(names(medium),['zeus']);
+assert.deepEqual(medium.remaining,[]);
+assert.match(ui.sessionCardHTML(medium.results[0],0,medium,activities),/Fit confirmed.*carry-match.*a medium fighter/);
+const largeChoice={...carryChoice,companion:['larger_ship']};
+const large=S.rank(carriers,base,largeChoice);
+assert.deepEqual(names(large),['tac']);
+assert.deepEqual(large.remaining,[]);
+assert.deepEqual(names(S.rank(carriers,base,{companion:['larger_ship']})),['tac'],
+  'Without an activity, carry-only searches include carriers outside the generalist role');
+const groundCarrier=S.rank(carriers,base,{...largeChoice,activities:['ground']});
+assert.deepEqual(names(groundCarrier),['tac']);
+assert.equal(groundCarrier.results[0].other,null);
+assert.doesNotMatch(ui.sessionCardHTML(groundCarrier.results[0],0,groundCarrier,activities),/Zeus/);
+const budgetCarrier=S.rank(carriers,{...base,max_auec:2000000},largeChoice);
+assert.deepEqual(budgetCarrier.results,[]);
+assert.deepEqual(budgetCarrier.remaining,[]);
+assert.deepEqual(budgetCarrier.suggestion,{ship:carrierTac.ship.name,filter:'max_auec',amount:13381200});
+assert.equal(S.rank(carriers,{...base,max_auec:2000000},{...largeChoice,companion:['large_vehicle']}).suggestion,null);
+
+const pair=['medium_vehicle','small_fighter'];
+const combination={...carryChoice,companion:pair};
+const tacShip=carrierTac.ship;
+const [vehicle,fighter,utility]=tacShip.profile.fits_inside;
+assert.deepEqual(S.matchCarry(tacShip,[pair[0]]),[vehicle]);
+assert.deepEqual(S.matchCarry(tacShip,[pair[1]]),[fighter]);
+assert.deepEqual(names(S.rank(carriers,base,combination)),[],'Two separate fits are insufficient');
+tacShip.profile.fits_together=[fact({items:[vehicle.what,fighter.what]}),fact({items:[fighter.what,utility.what]})];
+assert.deepEqual(S.matchCarry(tacShip,pair),[vehicle,fighter]);
+assert.deepEqual(names(S.rank(carriers,base,combination)),['tac']);
+const triple=[...pair,'larger_ship'];
+assert.deepEqual(S.matchCarry(tacShip,triple),[],'Two overlapping pairs do not establish a combined fit for all three');
+assert.deepEqual(names(S.rank(carriers,base,{...combination,companion:[pair[0],'larger_ship']})),[]);
+tacShip.profile.fits_together.push(fact({items:[vehicle.what,fighter.what,utility.what]}));
+assert.deepEqual(S.matchCarry(tacShip,triple),[vehicle,fighter,utility]);
+
+// A combat hull can cover an industrial job through craft in the same documented load.
+const industrial=structuredClone(combat);
+const industrialTac=industrial.ships.find(e=>e.ship.id==='tac').ship;
+const nova=fact({kind:'vehicle',what:'a Tumbril Nova tank',categories:['large_vehicle']});
+const m80=fact({kind:'ship',what:'an Origin M80',categories:['larger_ship']});
+const pulse=fact({kind:'vehicle',what:'a Mirai Pulse',categories:['small_vehicle']});
+const vulture=fact({kind:'ship',what:'a Drake Vulture',categories:['larger_ship'],activity:'salvage',where:'in its hangar'});
+industrialTac.profile.fits_inside.push(nova,m80,pulse,vulture);
+industrialTac.profile.fits_together=[fact({items:[nova.what,m80.what]}),fact({items:[nova.what,pulse.what,vulture.what]})];
+const salvageSpecialist=structuredClone(industrial.ships.find(e=>e.ship.id==='prospector'));
+Object.assign(salvageSpecialist.ship,{id:'vulture',name:'Drake Vulture',role:'Light Salvage'});
+Object.assign(salvageSpecialist.ship.profile,{pilot_mines:false,pilot_salvages:true});
+industrial.ships.push(salvageSpecialist);
+industrial.market.ships.vulture={auec:2600000,hangar:'Small'};
+
+const salvageTrip={who:'friend',solo:'yes',activities:['combat','salvage'],focus:'everything'};
+report=S.rank(industrial,base,{...salvageTrip,companion:['large_vehicle','larger_ship']});
+const salvageCarrier=report.results[0];
+assert.equal(salvageCarrier.ship.id,'tac');
+assert.deepEqual(salvageCarrier.activities,['combat','salvage']);
+assert.equal(salvageCarrier.activity_craft.salvage,vulture);
+assert.deepEqual(salvageCarrier.carry_match,[nova,vulture]);
+const industrialCard=ui.sessionCardHTML(salvageCarrier,0,report,activities);
+assert.match(industrialCard,/carry-match.*a Drake Vulture in its hangar/);
+assert.match(industrialCard,/Deploys <strong>a Drake Vulture<\/strong> for salvage\./);
+
+report=S.rank(industrial,base,{...salvageTrip,companion:['small_vehicle']});
+assert.equal(report.results[0].activity_craft.salvage,vulture);
+assert.deepEqual(report.results[0].carry_match,[pulse]);
+
+industrialTac.profile.fits_together.pop();
+report=S.rank(industrial,base,{...salvageTrip,companion:['large_vehicle','larger_ship']});
+assert.equal(report.results[0].ship.id,'tac');
+assert.deepEqual(report.results[0].activities,['combat']);
+assert.deepEqual(S.matchCarry(report.results[0].ship,report.session.companion),[nova,m80]);
+assert.equal(report.results[0].activity_craft?.salvage,undefined);
+
+industrialTac.profile.fits_inside=industrialTac.profile.fits_inside.filter(fit=>fit!==vulture);
+report=S.rank(industrial,base,salvageTrip);
+const specialist=report.results.find(row=>row.ship.id==='vulture');
+assert.ok(specialist,'A specialist remains visible when the available picks cover different activities');
+assert.equal(S.label(specialist,report),'Best for salvaging wrecks');
+
+const miningTrip={...salvageTrip,activities:['combat','mining']};
+const miningCarriers=structuredClone(combat);
+miningCarriers.ships=miningCarriers.ships.filter(e=>['centaurus','taurus'].includes(e.ship.id));
+const prospectorFit=fact({kind:'ship',what:'a MISC Prospector',categories:['larger_ship'],activity:'mining'});
+miningCarriers.ships.find(e=>e.ship.id==='taurus').ship.profile.fits_inside.push(prospectorFit);
+report=S.rank(miningCarriers,base,miningTrip);
+const miningCarrier=report.results.find(row=>row.ship.id==='taurus');
+assert.ok(miningCarrier);
+assert.deepEqual(miningCarrier.activities,['mining']);
+assert.equal(miningCarrier.activity_craft.mining,prospectorFit);
+assert.equal(S.label(miningCarrier,report),'Best for mining');
+
 report=S.rank(combat,base,{who:'friend',activities:['combat']});
 assert.equal(names(report)[0],'tac');
 assert.equal(report.results[0].combat_fit.fitted_combat.guns,10);
@@ -231,4 +358,23 @@ report=S.rank(combat,base,{who:'friend',activities:['combat']});
 assert.equal(names(report)[0],'centaurus');
 assert.equal(report.skipped.find(row=>row.ship==='tac').reason,tac.combat_hold);
 assert.equal(S.QUESTIONS.fight,undefined);
+const hidden=structuredClone(combat);
+hidden.activities.stealth={name:'Stealth',roles:[],goal:'catalogue'};
+hidden.stealth={ships:{}};
+hidden.ships=hidden.ships.filter(e=>['tac','centaurus','clipper'].includes(e.ship.id));
+for(const [i,entry] of hidden.ships.entries()) {
+  const metres=entry.ship.id==='tac'?100:200+i*10;
+  hidden.stealth.ships[entry.ship.id]={ranges_m:[metres,metres*1.1,metres*1.2],
+    cooling:{demand:1,available:2},parts:[],em:metres,ir:metres};
+}
+assert.equal(S.rank(hidden,base,{activities:['stealth']}).results[0].ship.id,'tac');
+for(const order of [['combat','stealth'],['stealth','combat']]) {
+  const mixed=S.rank(hidden,base,{activities:order,who:'friend'});
+  assert.ok(mixed.results[0].category_fit.combat && mixed.results[0].category_fit.stealth);
+  const specialist=mixed.results.find(r=>r.ship.id==='tac');
+  assert.equal(specialist.category_fit.stealth.rank,1);
+  assert.equal(specialist.category_fit.combat,undefined);
+  assert.match(ui.sessionCardHTML(specialist,1,mixed,hidden.activities),/Armed combat · unrated/);
+}
+assert.deepEqual(S.normal({activities:['hauling','combat','stealth']}).activities,['hauling','combat','stealth']);
 console.log('Find a ship: qualification, hauling, fitted damage and crew ordering, and ownership holds passed.');

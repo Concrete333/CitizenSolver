@@ -85,7 +85,7 @@ The first presets express user preferences, not official balance guidance or pro
 
 Mining needs a separate model for fracture power, rock resistance/instability, extraction and ore containers. CIG's [Mining Basics](https://support.robertsspaceindustries.com/hc/en-us/articles/360007611573-Mining-Basics) and [Commodities](https://support.robertsspaceindustries.com/hc/en-us/articles/360034785754-Commodities) distinguish this from ordinary cargo. We therefore expose cargo-grid capacity now and leave the mining preset unavailable until those inputs are modeled.
 
-Before hosting a public catalogue on concrete-foundry.com, confirm the dataset's redistribution/serving terms and applicable CIG fan-content requirements, and include required attribution. Public availability alone is not a redistribution license. The initial repository publishes our engine, synthetic tests and documentation, with no bundled game dataset, art or third-party application code. No public deployment has been made.
+The public carrier Finder uses a curated list of named craft, fit locations, combined loads and links to their evidence. A release of the underlying game dataset requires its own redistribution review and CIG fan-content attribution.
 
 ## Model/data update contract
 
@@ -103,4 +103,4 @@ Finder identity and acquisition decisions carry forward on LIVE by exact class a
 
 On 11 November the public source still reports 4.10.2-LIVE.12881860. Fresh-start verification imported 145 exact raw sequence records and modeled 264 of 273 stock ships, matching the local extraction's software coverage without relabeling its patch. The local 12913470 snapshot stays active when that older candidate is discovered.
 
-Public serving/redistribution permissions remain unresolved and are recorded as such in new manifests. Only application code, synthetic tests and attribution are prepared for distribution. Game exports, imagery, market captures and browser evidence remain local and ignored. Erkul remains a manual reference; its backend is not used. No hosting infrastructure or public deployment is included.
+Public serving and redistribution permissions for the extracted game data remain unresolved and are recorded in new manifests. Game exports, imagery, market captures and browser evidence remain local and ignored. Erkul is a manual reference. The public carrier Finder serves the curated fit catalogue on GitHub Pages.

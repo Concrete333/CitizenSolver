@@ -11,6 +11,7 @@ from citizensolver.comparison import compare_loadouts, replay
 from citizensolver.engine import STEALTH_MODE, ShipModel
 from citizensolver.fight_loadouts import fitted_defenses
 from citizensolver.server import handler
+from citizensolver.stealth_finder import quiet_fit
 from citizensolver.workbench import search_workbench
 from tests.helpers import fixture, item
 
@@ -47,6 +48,31 @@ class StealthMode(unittest.TestCase):
             self.ship['Loadout'].append({'PortId': port, 'HardpointName': port, 'Path': [port],
                 'ClassName': name, 'Type': part['Type'], 'Editable': False})
         self.model = ShipModel(self.catalogue, self.ship, fight_ports=['p0'])
+
+    def test_offline_guns_do_not_require_supported_firing_modes(self):
+        self.catalogue.items['laser']['Weapon']['Modes'][0]['FireType'] = 'beam'
+        off = self.model.evaluate(profile=STEALTH_MODE)
+        self.assertEqual(off['weapons'], [])
+        with self.assertRaisesRegex(ValueError, 'Unsupported primary fire mode'):
+            self.model.evaluate(profile=STEALTH_MODE, pips={**off['power']['allocation'], 'weapons': 1})
+
+    def test_finder_only_installs_listed_upgrades_and_ranks_passive_channels(self):
+        from copy import deepcopy
+        better = deepcopy(self.cooler)
+        better.update(ClassName='quiet_cooler', Name='Quiet cooler')
+        better['Emission']['Ir'] = 0
+        better['ResourceNetwork']['Generation']['Coolant'] = 40
+        self.catalogue.items['quiet_cooler'] = better
+        self.catalogue.by_type['Cooler'].append(better)
+        self.catalogue._options.clear()
+        radars = {i:{'em':v, 'ir':v} for i,v in enumerate((.8,.9,.95), start=1)}
+        stock = quiet_fit(self.catalogue, self.ship, set(), radars)
+        fitted = quiet_fit(self.catalogue, self.ship, {'quiet_cooler'}, radars)
+        self.assertEqual(stock['swaps'], {})
+        self.assertEqual(set(fitted['swaps'].values()), {'quiet_cooler'})
+        self.assertLess(fitted['ranges_m'][0], stock['ranges_m'][0])
+        self.assertLess(fitted['cooling']['demand'], fitted['cooling']['available'])
+        self.assertEqual(fitted['ranges_m'], [max(fitted['em'],fitted['ir'])*v for v in (.8,.9,.95)])
 
     def test_automatic_mode_uses_both_coolers_and_excludes_offline_emissions(self):
         build = self.model.evaluate({'p0': 'cannon'}, profile=STEALTH_MODE, full_flight_power=True)

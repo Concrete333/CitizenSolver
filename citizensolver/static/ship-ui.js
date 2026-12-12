@@ -3,6 +3,10 @@
 const ShipUI = (() => {
   const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number = (value, decimals=0) => value == null ? '—' : Number(value).toLocaleString(undefined,{maximumFractionDigits:decimals});
+  function detectionDistance(range) {
+    const metres=Number(range.toPrecision(2));
+    return metres>=1000 ? number(metres/1000,2)+' km' : number(metres,1)+' m';
+  }
   const text = value => typeof value==='string' ? value.trim() : '';
   const usableQuote = offer => text(offer?.shop) && Number.isFinite(offer.price) && offer.price>0;
   function partsToBuy(build) {
@@ -421,35 +425,69 @@ const ShipUI = (() => {
   function apartHTML(ship,activities) {
     return `<ul class="apart">${Session().three(ship,activities).map(([key,text])=>`<li class="apart-${key}">${icon(key)}<span>${escapeHTML(text)}</span></li>`).join('')}</ul>`;
   }
-  function sevenHTML(ship,market) {
-    return `<dl class="facts">${Session().seven(ship,market).map(([key,label,text])=>`<div class="fact fact-${key}"><dt>${icon(key)}${escapeHTML(label)}</dt><dd>${escapeHTML(text)}</dd></div>`).join('')}</dl>`;
+  function sevenHTML(facts) {
+    return `<dl class="facts">${facts.map(([key,label,text])=>`<div class="fact fact-${key}"><dt>${icon(key)}${escapeHTML(label)}</dt><dd>${escapeHTML(text)}</dd></div>`).join('')}</dl>`;
   }
-  const factsHTML=(ship,market,activities)=>apartHTML(ship,activities)+sevenHTML(ship,market);
+  const factsHTML=(ship,market,activities)=>apartHTML(ship,activities)+sevenHTML(Session().seven(ship,market));
+  function fitsAboardHTML(row, choices=[]) {
+    const {ship}=row;
+    const fits=Session().fitsAboard(ship);
+    if(!fits.length) return '';
+    const activityCraft=Object.entries(row.activity_craft || {});
+    const carry=row.carry_match ?? Session().matchCarry(ship,choices);
+    const matched=new Set([...carry,...activityCraft.map(([,fit])=>fit)]);
+    const together=matched.size>1 && (activityCraft.length ? row.carry_match!=null : choices.length>1);
+    const status=matched.size ? `<p class="carry-status">${together?'The highlighted craft have been carried together.':'Fit confirmed for the highlighted craft.'}</p>` : '';
+    const deployments=activityCraft.map(([activity,fit])=>`<p class="carry-activity">Deploys <strong>${escapeHTML(fit.what)}</strong> for ${escapeHTML(activity)}.</p>`).join('');
+    const groups=[['vehicle','Ground vehicles'],['ship','Ships and snub craft']].map(([kind,label])=>{
+      const items=fits.filter(f=>f.kind===kind).map(f=>`<li${matched.has(f)?' class="carry-match"':''}>${escapeHTML([f.what,f.where].filter(Boolean).join(' '))}</li>`);
+      return items.length?`<div class="fact"><dt>${label}</dt><dd><ul>${items.join('')}</ul></dd></div>`:'';
+    });
+    const notes=fits.some(f=>f.kind==='ship') ? (ship.profile.gives_up || []).filter(f=>f.when==='ship') : [];
+    return `<div class="ship-carry"><h4>Fits aboard</h4>${deployments}${status}<dl class="facts">${groups.join('')}</dl>${notes.map(f=>`<p>${escapeHTML(f.text)}</p>`).join('')}</div>`;
+  }
   function sessionCardHTML(row,index,report,activities) {
     const S=Session(), ship=row.ship, m=row.market || {};
     const prices=money(m,report.request).map((p,i)=>i?`<span>${escapeHTML(p)}</span>`:`<strong>${escapeHTML(p)}</strong>`).join('');
     const reason=S.reason(row,report).map(escapeHTML).join(' ');
     const combat=row.combat_fit;
+    const categoryFit=row.category_fit ? report.session.activities.map(id=>{
+      const fit=row.category_fit[id], label=id==='combat'?'Armed combat':activities[id].name;
+      return `${escapeHTML(label)} · ${fit?'#'+fit.rank+' of '+fit.total:'unrated'}`;
+    }).join('<br>') : '';
+    const quiet=row.quiet;
+    const thermal=quiet ? coolingUsed(quiet.cooling) : '';
     const lead=index===0?' ship-card-lead':'';
     return `<article class="ship-card${lead}" aria-labelledby="ship-${index}">
       <div class="ship-art">${artHTML(ship,m,undefined,index<3)}<span class="tag tag-pick">${escapeHTML(S.label(row,report))}</span></div>
       <div class="ship-body">
         <h3 id="ship-${index}" class="ship-title">${escapeHTML(S.shortName(ship.name))}</h3>
         <p class="ship-sub">${escapeHTML([S.maker(ship.name),ship.role].filter(Boolean).join(' · '))}</p>
+        ${categoryFit?`<p class="category-fit">${categoryFit}</p>`:''}
+        ${quiet?`<p><strong>Passive detection in quiet space</strong><br>${quiet.ranges_m.map((r,i)=>'S'+(i+1)+' '+detectionDistance(r)).join(' · ')}<br>
+        Military Grade A radars · guns off · ${escapeHTML(thermal.split(' · ')[0])} cooling used.</p>
+        <p>${quiet.parts.length ? 'Shop-listed changes: '+escapeHTML(quiet.parts.join(', '))+'.' : 'Uses standard parts.'}</p>`:''}
         ${combat?fittedDamage(combat,report.fitted_reference):''}
         ${combat && combat.metrics.shield_hp!=null?`<p class="role">${number(combat.metrics.shield_hp)} fitted shield HP</p>`:''}
         ${apartHTML(ship,activities)}
         <p class="reason">${reason}</p>
         ${prices?`<p class="price-line">${prices}</p>`:''}
+        ${fitsAboardHTML(row,report.session?.companion)}
         <div class="card-actions"><button type="button" class="btn btn-primary btn-small" data-upgrade="${index}">Choose this ship</button><button type="button" class="btn btn-plain btn-small" data-compare-ship="${index}">Compare</button></div>
       </div>
-      <details class="ship-facts"><summary>Ship facts</summary>${sevenHTML(ship,m)}</details></article>`;
+      <details class="ship-facts"><summary>Ship facts</summary>${sevenHTML(S.seven(ship,m).filter(([key])=>key!=='fits'))}</details></article>`;
   }
   function plainCompareHTML(rows,activities,reference) {
     const S=Session();
     const head=rows.map(row=>`<th scope="col">${escapeHTML(S.shortName(row.ship.name))}</th>`).join('');
     const labels=[['size','Size'],['fly','Flying'],['job','Its job alone'],['alone','Alone'],['friends','With friends'],['claim','Lost ship'],['medical','Medical bed'],['fits','Fits inside'],['hangar','Hangar'],['cargo','Cargo']];
     const cells=rows.map(row=>Object.fromEntries([...S.three(row.ship,activities).map(([k,t])=>[k,t]),...S.seven(row.ship,row.market).map(([k,,t])=>[k,t])]));
+    if(rows.some(row=>row.quiet)) {
+      for(const size of [1,2,3]) {
+        labels.push(['stealth'+size,'Passive detection · Military Grade A S'+size]);
+        rows.forEach((row,i)=>{if(row.quiet) cells[i]['stealth'+size]=detectionDistance(row.quiet.ranges_m[size-1]);});
+      }
+    }
     if(reference?.target && rows.some(r=>r.combat_fit)) {
       labels.unshift(['damage',`Gun damage in ${reference.duration} s against ${reference.target.name} armor`],['shields','Fitted shield HP'],['guns','Guns firing']);
       rows.forEach((r,i)=>{
@@ -468,7 +506,7 @@ const ShipUI = (() => {
     const price=rows.map(row=>`<td>${money(row.market,{}).map(escapeHTML).join('<br>') || '—'}</td>`).join('');
     return `<div class="table-wrap"><table class="compare-table"><thead><tr><th scope="col"><span class="sr-only">Fact</span></th>${head}</tr></thead><tbody>${body}<tr><th scope="row">Price</th>${price}</tr></tbody></table></div>`;
   }
-  return {combatSummary,escapeHTML,number,round,headlines,reason,metricHTML,cardHTML,miningNote,comparisonRows,operatingRows,comparisonLimits,comparisonMarket,portLabel,partKind,plainAlternative,ammunitionColumns,
+  return {combatSummary,escapeHTML,number,round,detectionDistance,headlines,reason,metricHTML,cardHTML,miningNote,comparisonRows,operatingRows,comparisonLimits,comparisonMarket,portLabel,partKind,plainAlternative,ammunitionColumns,
     partsToBuy,usableQuote,shoppingPlans,shoppingHTML,installationHTML,
     pickerRows,imageURL,artHTML,previewHTML,responseJSON,sessionCardHTML,plainCompareHTML,factsHTML,money};
 })();

@@ -118,7 +118,7 @@ function applySettings() {
   if(view==='advanced') document.querySelector(`input[name="scope"][value="${settings?.scope==='ship'?'ship':'class'}"]`).checked=true;
   if(view==='guided') {
     // Older saves kept a single activity.
-    answers=settings?.answers ? {...settings.answers} : settings?.controls?.activity ? {activities:[settings.controls.activity]} : {};
+    answers=settings?.answers ? SessionPicks.normal(settings.answers) : settings?.controls?.activity ? {activities:[settings.controls.activity]} : {};
     showAnswers();
   }
   $('custom-budget').hidden=$('budget-band').value!=='custom';
@@ -383,6 +383,15 @@ async function rankStock(request) {
     }
     stockIndex={...index,market:options.market,sourceOptions:options};
   }
+  if(request.guided && view==='guided' && answers.activities?.includes('stealth')) {
+    const matches=ratings=>ratings && ratings.revision===stockIndex.data.revision &&
+      ratings.model_version===stockIndex.model_version && ratings.equipment_date===(options.equipment.downloaded_at ?? null);
+    if(!matches(stockIndex.stealth)) {
+      const ratings=await api('/stealth.json');
+      if(!matches(ratings)) throw Error('The Stealth ratings and shop listings changed. Refresh the page to use the new ratings.');
+      stockIndex.stealth=ratings;
+    }
+  }
   const report=request.guided && view==='guided' ? SessionPicks.rank(stockIndex,request,answers) : BuildRanking.rank(stockIndex,request);
   stockSources.set(report,stockIndex);
   return report;
@@ -402,7 +411,16 @@ async function openStock(report, row) {
   setBusy(true); setStatus('Opening its standard parts…');
   try {
     let build;
-    if(report && row.id!=='facts') build=await stockBuild(report,row);
+    if(row?.quiet) {
+      const quiet=row.quiet;
+      build=options.local_api===false ? await api('/'+quiet.file) : await api('/api/evaluate',{
+        ship:request.ship,revision:request.revision,model_version:request.model_version,
+        swaps:quiet.swaps,pips:quiet.pips,profile:'stealth_mode'});
+      if(build.ship.id!==request.ship || build.data.revision!==request.revision || build.model_version!==request.model_version ||
+          build.metrics.em!==quiet.em || build.metrics.ir!==quiet.ir)
+        throw Error('The rated Stealth fit changed. Search again for the current fit.');
+    }
+    else if(report && row.id!=='facts') build=await stockBuild(report,row);
     else if(options.local_api!==false) build=await api('/api/evaluate',{ship:request.ship,revision:request.revision,
       model_version:request.model_version,duration:request.search.duration,full_flight_power:request.search.full_flight_power});
     else {
@@ -418,7 +436,7 @@ async function openStock(report, row) {
     if(!await chooseFit(build,request)) return;
     if(lastResult && lastResult.request.ship!==request.ship) clearResults();
     if(report) {setBusy(false);focusSection($('goal'));}
-    setStatus('Standard parts opened. Change a part, or choose what to improve.');
+    setStatus(row?.quiet?'The ranked Stealth fit is open.':'Standard parts opened. Change a part, or choose what to improve.');
     return true;
   } catch(error) {
     setStatus(error.message,'error',()=>openStock(report,row));
@@ -573,17 +591,20 @@ function emptyResults(report) {
   if(report.session) {
     const money=amount=>request.max_usd!=null?'$'+number(amount):number(amount)+' aUEC';
     const raise=suggestion?.amount!=null;
-    return `<div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>No ship fits every answer</h3>
-      <p>${raise?`A budget of ${escapeHTML(money(suggestion.amount))} brings in the ${escapeHTML(SessionPicks.shortName(suggestion.ship))}.`:'Try another answer, or skip one.'}</p>
-      ${raise?`<button type="button" class="btn btn-plain btn-small" data-suggest>Raise my budget to ${escapeHTML(money(suggestion.amount))}</button>`:''}</div></div>`;
+    const carry=report.session.companion.length;
+    return `<div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>${carry?'No confirmed carriers match your search':'No ship fits every answer'}</h3>
+      <p>${raise?`A budget of ${escapeHTML(money(suggestion.amount))} brings in the ${escapeHTML(SessionPicks.shortName(suggestion.ship))}.`
+        :carry>1?'No documented load matches all of your carry choices. Try selecting fewer types.':carry?'Try another carry category, or clear your choice to search without a carry requirement.':'Try another answer, or skip one.'}</p>
+      ${raise?`<button type="button" class="btn btn-plain btn-small" data-suggest>Raise my budget to ${escapeHTML(money(suggestion.amount))}</button>`:''}
+      ${carry?`<button type="button" class="btn btn-plain btn-small" data-clear-companion>Clear carry ${carry===1?'choice':'choices'}</button>`:''}</div></div>`;
   }
   return `<div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>No fit meets these limits</h3><p>${report.skipped.length?'The list below says why each ship was left out. ':''}Try loosening a limit${report.precomputed && options.local_api!==false?', or choose a new search under More limits':''}.</p></div></div>`;
 }
 function sessionContext(report) {
   const a=report.session, q=SessionPicks.QUESTIONS, amount=report.request.max_usd ?? report.request.max_auec;
   const word=(key,value)=>q[key][1].find(([id])=>id===value)?.[1];
-  return [a.people?a.people+' people aboard':word('who',a.who), a.solo==='yes'?'Useful alone too':a.solo==='no'?'Crew outings only':null, word('length',a.length), ...a.activities.map(id=>word('activities',id)),
-    word('focus',a.focus), a.brings==='nothing'?'Nothing comes along':word('brings',a.brings)&&word('brings',a.brings)+' comes along',
+  return [a.people?a.people+' people aboard':word('who',a.who), a.solo==='yes'?'Useful alone too':a.solo==='no'?'Crew outings only':null,
+    ...a.activities.map(id=>word('activities',id)), word('focus',a.focus), ...a.companion.map(id=>word('companion',id)),
     amount!=null&&(report.request.max_usd!=null?'Up to $'+number(amount):'Up to '+number(amount)+' aUEC')].filter(Boolean).join(' · ');
 }
 // Why a ship was left out, in the words a player would use.
@@ -604,8 +625,14 @@ function showResults(report) {
   if(report.session) {
     $('result-context').textContent=sessionContext(report);
     const n=report.ships_qualified;
-    setStatus(n?`${number(n)} ${n===1?'ship fits':'ships fit'} your answers.${n>report.results.length?' These fit best.':''}`:'');
+    setStatus(n && report.session.companion.length ? `${number(n)} ${n===1?'ship has':'ships have'} ${report.session.companion.length>1?'a documented load for all your carry choices':'a confirmed fit for what you want to carry'}.`
+      : n?`${number(n)} ${n===1?'ship fits':'ships fit'} your answers.${n>report.results.length?' These fit best.':''}`:'');
     $('result-limits').hidden=true;
+    if(report.session.activities.includes('stealth') && report.session.activities.length>1) {
+      const complete=[...report.results,...report.remaining].filter(row=>Object.keys(row.category_fit).length===report.session.activities.length).length;
+      const coverage=report.session.activities.length===2?'both choices':'all three choices';
+      setStatus(`${complete} rated for ${coverage} · ${n-complete} partial matches. The combined fit gives each choice equal weight.`);
+    }
     if(report.results.length) renderResultCards($('results'),report,report.results);
     else $('results').innerHTML=emptyResults(report);
     moreShips(report);
@@ -639,7 +666,8 @@ function moreShips(report) {
   const button=$('results').querySelector('.remaining-ships button'), more=$('more-stock-ships');
   const update=()=>{
     const expanded=expandedStockResults.has(report);
-    button.textContent=`${expanded?'Hide':'Show'} ${remaining} more ${remaining===1?'ship':'ships'} that ${report.session?(remaining===1?'fits':'fit'):'qualify'}`;
+    const qualification=report.session ? ` that ${remaining===1?'fits':'fit'}` : ' that qualify';
+    button.textContent=`${expanded?'Hide':'Show'} ${remaining} more ${remaining===1?'ship':'ships'}${qualification}`;
     button.setAttribute('aria-expanded',String(expanded));
     more.hidden=!expanded;
     if(expanded && !more.hasChildNodes()) renderResultCards(more,report,report.remaining,count);
@@ -723,8 +751,10 @@ async function submit(event, moveFocus = true) {
   }
   storePreferences();
   // Changing an answer refreshes the shortlist in place, without moving the page.
-  const quiet=!moveFocus && view==='guided' && stockIndex;
-  if(!quiet) {setBusy(true); setStatus(view==='guided'?'Finding your ships…':'Searching…');}
+  const loadingStealth=view==='guided' && answers.activities?.includes('stealth') &&
+    (!stockIndex?.stealth || stockIndex.stealth.equipment_date!==(options.equipment.downloaded_at ?? null));
+  const quiet=!moveFocus && view==='guided' && stockIndex && !loadingStealth;
+  if(!quiet) {setBusy(true); setStatus(loadingStealth?'Comparing Stealth mode fits…':view==='guided'?'Finding your ships…':'Searching…');}
   try {
     const start=view==='owned' ? startingFit(request.ship) : null;
     if(view==='owned') {
@@ -801,6 +831,12 @@ document.querySelectorAll('[data-preset]').forEach(button => button.addEventList
 $('export').addEventListener('click', () => download(lastResult, 'citizensolver-results.json'));
 $('results').addEventListener('click', event => {
   if(event.target.closest('[data-find-ship]') && !busy) {switchView('guided'); return;}
+  if(event.target.closest('[data-clear-companion]') && !busy) {
+    answers.companion=[];
+    showAnswers(); storePreferences();
+    submit({preventDefault(){}});
+    return;
+  }
   if(event.target.closest('[data-suggest]') && !busy) {
     const suggestion=lastResult.suggestion;
     if(suggestion.amount!=null) {
@@ -877,48 +913,46 @@ window.addEventListener('load',()=>{
 window.addEventListener('DOMContentLoaded',initialise,{once:true});
 $('retry').addEventListener('click',()=>retryAction?.());
 
-// ---------- Find a ship: five questions about a normal session ----------
+// ---------- Find a ship ----------
 function renderQuestions() {
   const S=SessionPicks, q=S.QUESTIONS;
   const seg=(key,choices)=>`<div class="seg seg-wide" role="group" aria-labelledby="q-${key}">${choices.map(([value,label])=>
     `<button type="button" data-answer="${key}" data-value="${value}" aria-pressed="false">${escapeHTML(label)}</button>`).join('')}</div>`;
   const tiles=S.CHOICES.map(([id,label,tile])=>`<button type="button" class="activity-tile" data-answer="activities" data-value="${id}" aria-pressed="false">${tile?
     `<img src="/brand/tile-${tile}.webp" width="180" height="180" alt="" loading="lazy">`:`<span class="tile-art tile-${id}" aria-hidden="true"></span>`}<span>${escapeHTML(label)}</span></button>`).join('');
-  const block=(key,n,body,extra='')=>`<fieldset class="question${n?'':' follow-up'}" data-question="${key}"${n?'':' hidden'}><legend id="q-${key}">${n?`<span class="q-num">${n}</span>`:''}<span>${escapeHTML(q[key][0])}${extra}</span></legend>${body}</fieldset>`;
+  const block=(key,body,extra='')=>`<fieldset class="question${key==='solo'?' follow-up':''}" data-question="${key}"${key==='solo'?' hidden':''}><legend id="q-${key}">${escapeHTML(q[key][0])}${extra}</legend>${body}</fieldset>`;
   $('guided-start').innerHTML='<p class="questions-lede">Skip any you like.</p>'+
-    block('who',1,seg('who',q.who[1])+'<label id="group-count" hidden>People aboard, including the pilot <input id="people" type="number" min="3" step="1" placeholder="At least 3"></label>')+block('solo',0,seg('solo',q.solo[1])+'<label>Crew jobs<select id="crew-jobs"><option value="working">Everyone wants a job</option><option value="passengers">Some can ride along</option></select></label>')+block('length',2,seg('length',q.length[1]))+
-    block('activities',3,`<div class="activity-tiles">${tiles}</div>`,' <small>Pick one or two</small>')+
-    block('focus',4,seg('focus',q.focus[1]))+block('brings',5,seg('brings',q.brings[1])+'<label id="carry-item" hidden>Which one? <select id="item"></select></label>')+
+    block('who',seg('who',q.who[1])+'<label id="group-count" hidden>People aboard, including the pilot <input id="people" type="number" min="3" step="1" placeholder="At least 3"></label>')+
+    block('solo',seg('solo',q.solo[1])+'<label>Crew jobs<select id="crew-jobs"><option value="working">Everyone wants a job</option><option value="passengers">Some can ride along</option></select></label>')+
+    block('activities',`<div class="activity-tiles">${tiles}</div>`,' <small>Pick up to two activities. You can also choose Stealth.</small>')+
+    block('focus',seg('focus',q.focus[1]))+
+    block('companion',seg('companion',q.companion[1]),' <small>Select each type you want to carry together.</small>')+
     '<button type="button" id="start-again">Start again</button>';
   $('crew-jobs').onchange=()=>{answers.jobs=$('crew-jobs').value;storePreferences();markDirty();};
   $('people').oninput=()=>{answers.people=Number($('people').value);storePreferences();};
-  $('item').onchange=()=>{answers.item=$('item').value;storePreferences();markDirty();};
   $('start-again').onclick=()=>{answers={}; $('budget-band').value=''; $('budget').value=''; $('custom-budget').hidden=true;clearResults();setStatus(finderPrompt);showAnswers();storePreferences();};
 }
 function showAnswers() {
   const a=SessionPicks.normal(answers);
   document.querySelectorAll('#guided-start [data-answer]').forEach(button=>{
     const key=button.dataset.answer, value=button.dataset.value;
-    button.setAttribute('aria-pressed',String(key==='activities'?a.activities.includes(value):a[key]===value));
+    button.setAttribute('aria-pressed',String(Array.isArray(a[key])?a[key].includes(value):a[key]===value));
   });
   $('crew-jobs').value=a.jobs || 'working';
   $('group-count').hidden=a.who!=='group';
   $('people').value=a.people || '';
-  $('carry-item').hidden=!['vehicle','ship'].includes(a.brings);
-  const items=new Set(options.ships.flatMap(s=>(s.profile?.fits_inside || []).filter(f=>f.kind===a.brings).map(f=>f.what)));
-  $('item').replaceChildren(new Option('Any of this kind',''),...[...items].sort().map(s=>new Option(s,s)));
-  $('item').value=a.item || '';
   document.querySelector('[data-question="solo"]').hidden=!['friend','group'].includes(a.who);
 }
 $('guided-start').addEventListener('click',event=>{
   const button=event.target.closest('[data-answer]');
   if(!button || busy) return;
   const key=button.dataset.answer, value=button.dataset.value;
-  if(key==='activities') {
-    const list=(answers.activities || []).filter(id=>id!==value);
-    if(list.length===2 && !(answers.activities || []).includes(value)) {setStatus('Choose up to two activities. Deselect one to change it.');return;}
-    answers.activities=list.length<(answers.activities || []).length?list:[...list,value];
-  } else {answers[key]=answers[key]===value?null:value;if(key==='brings') delete answers.item;}
+  if(key==='activities' || key==='companion') {
+    const current=SessionPicks.normal(answers)[key];
+    const selected=current.includes(value);
+    if(key==='activities' && value!=='stealth' && current.filter(id=>id!=='stealth').length>=2 && !selected) {setStatus('Choose up to two activities. Deselect one to change it.');return;}
+    answers[key]=selected?current.filter(id=>id!==value):[...current,value];
+  } else answers[key]=answers[key]===value?null:value;
   showAnswers(); storePreferences(); markDirty();
 });
 $('budget-band').addEventListener('change',()=>{

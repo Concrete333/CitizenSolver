@@ -124,14 +124,13 @@ main { display: block; }
   .main-column { padding-top: 0; }
 }
 
-/* ---------- The five questions ---------- */
+/* ---------- Finder questions ---------- */
 .questions-lede { color: var(--muted); font-size: 15px; margin: 2px 0 6px; }
 .question { border: 0; border-top: 2px solid var(--ink); margin: 0; padding: 12px 0 14px; min-width: 0; }
-.question legend { float: left; width: 100%; display: flex; gap: 10px; align-items: flex-start; padding: 0; margin-bottom: 10px; font-family: var(--tight); font-weight: 700; font-size: 18px; line-height: 1.25; }
+.question legend { float: left; width: 100%; padding: 0; margin-bottom: 10px; font-family: var(--tight); font-weight: 700; font-size: 18px; line-height: 1.25; }
 .question legend + * { clear: both; }
 .question legend small { display: block; font-family: var(--text); font-weight: 500; font-size: 14.5px; }
-.q-num { flex: none; font-family: var(--display); font-size: 14px; line-height: 24px; text-align: center; width: 27px; height: 27px; border: 2px solid var(--ink); border-radius: 50%; background: var(--sun); }
-.follow-up { border-top: 0; margin: -6px 0 0 37px; padding-top: 0; }
+.follow-up { border-top: 0; margin-top: -6px; padding-top: 0; }
 .follow-up legend { font-size: 16px; color: var(--ink-2); }
 .activity-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .activity-tile {
@@ -148,6 +147,9 @@ main { display: block; }
 }
 .tile-art { display: block; background: var(--teal-2) center / 62% no-repeat; }
 .tile-racing { background-image: url("/brand/orn-comet.webp"); background-color: var(--teal); }
+.tile-stealth { background: radial-gradient(circle at 61% 43%, var(--sun) 0 2px, transparent 3px),
+  repeating-radial-gradient(circle at center, transparent 0 12px, var(--teal) 13px 14px, transparent 15px 22px),
+  var(--ink) url("/brand/tex-night.webp") center / cover; }
 .tile-medical { position: relative; background: radial-gradient(circle, var(--card) 0 30%, var(--ink) 30.5% 33%, transparent 33.5%), var(--teal); }
 .tile-medical::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--red), var(--red)) center / 9% 34% no-repeat, linear-gradient(var(--red), var(--red)) center / 25% 12% no-repeat; }
 @media (max-width: 420px) { .activity-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -201,6 +203,12 @@ progress { width: 100%; height: 8px; accent-color: var(--red-deep); margin: 0 0 
 #ship-preview .facts { border-top: 2px solid var(--ink); margin-top: 6px; }
 .fact dt { display: flex; align-items: flex-start; gap: 7px; font-family: var(--tight); font-weight: 700; font-size: 15.5px; color: var(--ink-2); }
 .fact dd { margin: 0; font-size: 15.5px; }
+.ship-carry { border-top: 1px solid var(--rule); padding-top: 8px; }
+.ship-carry h4 { margin: 0; font-family: var(--tight); font-size: 17px; }
+.ship-carry ul { margin: 0; padding-inline-start: 18px; }
+.ship-carry p { margin: 0; color: var(--muted); font-size: 15.5px; }
+.ship-carry .carry-activity { color: var(--ink-2); }
+.carry-match { font-weight: 700; }
 .price-line { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; font-size: 15px; color: var(--muted); }
 .price-line strong { font-family: var(--tight); font-weight: 700; font-size: 22px; color: var(--ink); }
 .card-actions { display: flex; flex-wrap: wrap; gap: 10px; }

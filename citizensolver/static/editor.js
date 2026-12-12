@@ -36,7 +36,8 @@ async function chooseFit(build, request, entry = null) {
     if(components.revision!==build.data.revision || components.ship && components.ship!==build.ship.id ||
       components.model_version && components.model_version!==build.model_version)
       throw Error('The game data changed. Your previous build is still open.');
-    if(!components.ports.every(port=>build.loadout.some(row=>row.port===port.port && port.choices.some(choice=>choice.id===row.id))))
+    if(!components.ports.every(port=>build.loadout.some(row=>row.port===port.port && (port.choices.some(choice=>choice.id===row.id) ||
+      BuildLibrary.isStealth(build) && row.type==='WeaponGun' && !build.power.allocation.weapons && row.id===port.stock))))
       throw Error("This build's parts don't match the game data. Your previous build is still open.");
     let quotes=components;
     if(entry && current && quoteItems.length && options.local_api===false && options.precomputed?.ready) {
@@ -105,8 +106,7 @@ function passiveDetectionHTML(build, references) {
     const radar=references?.[size];
     let range='Unavailable';
     if (Number.isFinite(radar?.em) && Number.isFinite(radar?.ir)) {
-      const metres=Number(Math.max(em*radar.em,ir*radar.ir).toPrecision(2));
-      range=metres>=1000 ? number(metres/1000,2)+' km' : number(metres,1)+' m';
+      range=ShipUI.detectionDistance(Math.max(em*radar.em,ir*radar.ir));
     }
     return `<tr><th scope="row">S${size}</th><td>${range}</td></tr>`;
   }).join('');

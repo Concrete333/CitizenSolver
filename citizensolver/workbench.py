@@ -32,6 +32,7 @@ OBJECTIVES = [
 ]
 # Exact exported role labels. These are browsing categories, not capability estimates.
 ACTIVITIES = {
+    'stealth': {'name': 'Stealth', 'roles': [], 'goal': 'catalogue'},
     'combat': {'name': 'Fight', 'roles': ['Combat', 'Light Fighter', 'Medium Fighter', 'Heavy Fighter', 'Stealth Fighter',
         'Starter / Light Fighter', 'Light Freight / Medium Fighter', 'Medium Freight / Gun Ship', 'Gunship', 'Heavy Gunship',
         'Interceptor', 'Interdiction', 'Bomber', 'Heavy Bomber', 'Stealth Bomber', 'Heavy Fighter / Bomber', 'Corvette', 'Frigate', 'Destroyer'],

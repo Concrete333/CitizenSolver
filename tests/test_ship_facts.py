@@ -80,6 +80,14 @@ class ShipFacts(unittest.TestCase):
         self.assertTrue(art['base'].startswith('https://theconcretefoundry.com/'))
         self.assertIsNone(ship_art('TEST_Ship'))
 
+    def test_liberator_records_the_nova_and_m80_in_one_load(self):
+        facts = self.facts['ships']['ANVL_Liberator']
+        requested = {'a Tumbril Nova tank': 'large_vehicle', 'an Origin M80': 'larger_ship'}
+        examples = {fit['what']: fit for fit in facts['fits_inside'] if fit.get('fits', True)}
+        for craft, category in requested.items():
+            self.assertIn(category, examples[craft]['categories'])
+        self.assertTrue(any(requested.keys() <= set(load['items']) for load in facts['fits_together']))
+
     def test_profile_keeps_what_one_seat_does_apart_from_jobs_for_friends(self):
         plain = profile(self.catalogue, self.ship, self.facts)
         self.assertEqual((plain['pilot_guns'], plain['crew_guns'], plain['gun_size']), (1, 0, 1))

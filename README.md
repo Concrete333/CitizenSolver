@@ -157,4 +157,4 @@ node --check citizensolver/static/saved.js
 
 Tests use synthetic catalogues in temporary directories. They need no network, saved game data, browser, account or credentials. [Verification notes](verification/README.md) distinguish code checks from uncompleted in-game validation.
 
-Optional browser journeys: `node tests/test_browser.js` with Playwright and Chromium available (or `PLAYWRIGHT_CHROMIUM_EXECUTABLE` set). They start a temporary synthetic server and cover the five questions, saving, editing, comparison, keyboard access and a 390px mobile viewport. No live game or resale service is used.
+Optional browser journeys: `node tests/test_browser.js` with Playwright and Chromium available (or `PLAYWRIGHT_CHROMIUM_EXECUTABLE` set). They start a temporary synthetic server and cover the Finder, saving, editing, comparison, keyboard access and a 390px mobile viewport. No live game or resale service is used.

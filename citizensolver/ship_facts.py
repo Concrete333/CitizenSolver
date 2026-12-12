@@ -7,6 +7,7 @@ and date. A fact that is not recorded stays out of the profile.
 """
 import json
 import re
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
@@ -19,6 +20,11 @@ ART = Path(__file__).with_name('ship_art.json')
 BED_TIERS = {'T3': 'small', 'T2': 'medium', 'T1': 'large'}
 HANGAR_SIZES = ('Small', 'Medium', 'Large', 'Extra Large')
 FIT_KINDS = {'vehicle', 'ship', 'other'}
+FIT_CATEGORIES = {
+    'vehicle': {'small_vehicle', 'medium_vehicle', 'large_vehicle'},
+    'ship': {'snub', 'small_fighter', 'medium_fighter', 'larger_ship'},
+    'other': set(),
+}
 # A person sits in these to work what they carry.
 CREWED = ('TurretBase.MannedTurret', 'UtilityTurret.MannedTurret', 'WeaponMount.WeaponControl')
 # Seats that work remote turrets or torpedoes from inside the ship.
@@ -57,9 +63,32 @@ def validate(facts):
         if not re.fullmatch(r'[\w-]+', name) or not isinstance(ship, dict):
             raise ValueError(f'Invalid ship facts key: {name!r}')
         for i, row in enumerate(ship.get('fits_inside', [])):
-            check(f'{name}.fits_inside[{i}]', row, ('what',))
+            where = f'{name}.fits_inside[{i}]'
+            check(where, row, ('what',))
             if row.get('kind') not in FIT_KINDS:
-                raise ValueError(f'{name}.fits_inside[{i}]: kind must be vehicle, ship or other')
+                raise ValueError(f'{where}: kind must be vehicle, ship or other')
+            categories = row.get('categories', [])
+            allowed = FIT_CATEGORIES[row['kind']]
+            if not isinstance(categories, list) or any(
+                not isinstance(category, str) or category not in allowed for category in categories
+            ):
+                raise ValueError(f'{where}: expected a category list for {row["kind"]} fits')
+            if 'activity' in row and (
+                row['kind'] != 'ship' or not row.get('fits', True) or row['activity'] not in ('mining', 'salvage')
+            ):
+                raise ValueError(f'{where}: activity must be mining or salvage on a positive ship fit')
+        fit_names = Counter(row['what'] for row in ship.get('fits_inside', []) if row.get('fits', True) and row.get('categories'))
+        loads = ship.get('fits_together', [])
+        if not isinstance(loads, list):
+            raise ValueError(f'{name}.fits_together: expected a list of loads')
+        for i, row in enumerate(loads):
+            where = f'{name}.fits_together[{i}]'
+            check(where, row, ('note',) if isinstance(row, dict) and 'note' in row else ())
+            items = row.get('items')
+            if (not isinstance(items, list) or len(items) < 2 or
+                    any(not isinstance(item, str) or fit_names[item] != 1 for item in items) or
+                    len(set(items)) != len(items)):
+                raise ValueError(f'{where}: a load needs at least two distinct documented fit examples')
         for i, row in enumerate(ship.get('gives_up', [])):
             check(f'{name}.gives_up[{i}]', row, ('text',))
         for i, row in enumerate(ship.get('compare', [])):
@@ -347,11 +376,12 @@ def profile(catalogue, ship, facts=None):
     for key, value in (('claim', claim(ship)), ('medical', medical(ship, facts))):
         if value:
             out[key] = value
-    for key in ('fits_inside', 'loading', 'hangar', 'gives_up', 'compare'):
+    for key in ('fits_inside', 'fits_together', 'loading', 'hangar', 'gives_up', 'compare'):
         if key in kept:
             out[key] = kept[key]
     if ship['ClassName'] not in facts['ships']:
         out.pop('fits_inside', None)
+        out.pop('fits_together', None)
     fits = out.get('fits_inside', [])
     out['deploys'] = ship.get('Role') in {'Dropship', 'Troop Transport', 'Troop transport'}
     hangar = landing_hangar(ship,kept)

@@ -11,16 +11,17 @@ import time
 from tempfile import NamedTemporaryFile
 
 from . import fight, fitted_combat
-from .catalogue import DEFAULT_DATA, kind, walk_ports
+from .catalogue import DEFAULT_DATA, display_name, kind, walk_ports
 from .combat import FINDER_METRIC, FINDER_VERSION
-from .engine import MODEL_VERSION, ModelError
+from .engine import MODEL_VERSION, STEALTH_MODE, ModelError, ShipModel
 from .insights import military_a_radars
-from .equipment import annotate_equipment, offers_for
-from .gun_ownership import review_key, ship_key
+from .equipment import annotate_equipment, offers_for, reported_unit_price
+from .gun_ownership import mark_build, review_key, ship_key
 from .market import HANGARS, BANDS, landing_market
 from .optimizer import PRIORITIES, Search, optimize
 from .ship_facts import load_facts, profile as ship_profile, ship_art
 from .ship_roster import exclusion as roster_exclusion
+from .stealth_finder import quiet_fit
 from .validation import combat_hold
 from .workbench import OBJECTIVES, ACTIVITIES, has_quantum_drive, search_workbench
 
@@ -297,9 +298,10 @@ def stock_index(catalogue, market, bank=None, fights=None):
         ship = catalogue.ships[row['id']]
         details = ship_profile(catalogue, ship, ship_facts)
         # Activities that qualify ships by recorded facts, not role, list facts for any role.
-        listed = row['role'] in catalogue_roles or any(details[q] for q in qualifiers)
+        carrier = any(f.get('categories') and f.get('fits', True) for f in details.get('fits_inside', []))
+        listed = carrier or row['role'] in catalogue_roles or any(details[q] for q in qualifiers)
         ranked = row['role'] in ranked_roles or any(details[q] for q in ranked_qualifiers)
-        if not listed and not ranked:
+        if not listed and not ranked and row['review_status'] not in ('player', 'variant'):
             continue
         record = market.get('ships', {}).get(row['id'].casefold(), {})
         exclusions = [roster_exclusion(catalogue, ship, record, variants) for variants in (False, True)]
@@ -501,6 +503,53 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
     return index
 
 
+def stealth_catalogue(catalogue, equipment, folder):
+    listed = {name for name, item in catalogue.items.items() if reported_unit_price(offers_for(item, equipment)) is not None}
+    revision = catalogue.manifest['revision']
+    key = digest([2, revision, MODEL_VERSION, sorted(listed), catalogue.reviewed_ships])
+    path = Path(folder) / 'precomputed' / 'stealth.json'
+    if path.exists():
+        try:
+            previous = json.loads(path.read_bytes())
+            if previous['key'] == key:
+                return {**previous, 'equipment_date': equipment.get('downloaded_at')}
+        except (ValueError, KeyError):
+            pass
+    radars = military_a_radars(catalogue.by_type['Radar'])
+    rows = {}
+    for row in catalogue.list_ships():
+        if row['review_status'] not in ('player', 'variant'):
+            continue
+        ship = catalogue.ships[row['id']]
+        if len(radars) != 3:
+            result = {'reason': 'Military Grade A receiver data is incomplete.'}
+        else:
+            try:
+                result = quiet_fit(catalogue, ship, listed, radars)
+            except ModelError as exc:
+                result = {'reason': str(exc)}
+        rows[row['id']] = {'name': display_name(ship), **result}
+    document = {'key': key, 'revision': revision, 'model_version': MODEL_VERSION,
+                'equipment_date': equipment.get('downloaded_at'), 'ships': rows}
+    compact_write(path, document)
+    return document
+
+
+def export_stealth(catalogue, equipment, folder, destination):
+    document = stealth_catalogue(catalogue, equipment, folder)
+    for name, rating in document['ships'].items():
+        if 'ranges_m' not in rating:
+            continue
+        model = ShipModel(catalogue, catalogue.ships[name])
+        build = model.evaluate(rating['swaps'], pips=rating['pips'], profile=STEALTH_MODE)
+        annotate_equipment(build, catalogue, equipment)
+        mark_build(catalogue, build)
+        build['data'] = {'revision': document['revision'], 'game_version': catalogue.manifest['game_version']}
+        rating['file'] = f"stealth/{document['key']}/{digest(name)}.json"
+        compact_write(Path(destination) / rating['file'], build)
+    compact_write(Path(destination) / 'stealth.json', document)
+
+
 def export_site(catalogue, market, equipment, index, folder, destination):
     """Write a local static preview. This does not publish or authorize distribution."""
     if index.get('fitted_reference') != fitted_combat.reference(catalogue) or index.get('gun_ownership') != review_key(catalogue):
@@ -513,6 +562,7 @@ def export_site(catalogue, market, equipment, index, folder, destination):
             shutil.copyfile(path, destination / path.name)
         elif path.is_dir():
             shutil.copytree(path, destination / path.name, dirs_exist_ok=True)
+    export_stealth(catalogue, equipment, folder, destination)
     generation = index['generation']
     source = Path(folder) / 'precomputed' / generation
     target = destination / 'precomputed' / generation

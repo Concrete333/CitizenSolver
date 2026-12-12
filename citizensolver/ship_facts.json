@@ -1,6 +1,6 @@
 {
  "about": "Hand-kept ship facts that the game data does not hold: what fits inside, how cargo goes in, hangar size, what a ship gives up, which ships players weigh against each other, how players rate it in a fight, and corrections to the game files. Every fact names its sources and the date of the newest one. Ship keys are the game's class names. Started from plans/research-ship-facts-2026-11-19.json; re-check a fact when the game patch changes.",
- "updated": "2026-12-09",
+ "updated": "2026-12-10",
  "live_patch": "4.10.3",
  "medical_beds": {
   "sizes": {
@@ -12,32 +12,199 @@
   "date": "2026-11-19"
  },
  "ships": {
+  "RSI_Constellation_Phoenix_GS": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "BD97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "BD103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "BD51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "RSI_Apollo_Triage": {
+   "fits_inside": [
+    {"what": "a Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AZ99", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "RSI_Apollo_Medivac": {
+   "fits_inside": [
+    {"what": "a Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AZ99", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "MISC_Starfarer_Gemini": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AR97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AR103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "AR51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "MISC_Starfarer": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AR97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AR103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "AR51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "MISC_Freelancer_DUR": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AN97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Greycat ROC", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AN95", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Drake Pitbull", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "AN38", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "MISC_Freelancer_MIS": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AN97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Greycat ROC", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AN95", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Drake Pitbull", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "AN38", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "DRAK_Cutter_Rambler": {
+   "fits_inside": [
+    {"what": "a Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AH99", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "DRAK_Cutter_Scout": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AG97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "DRAK_Cutlass_Steel": {
+   "fits_inside": [
+    {"what": "a Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AE99", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "DRAK_Cutlass_Blue": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AD97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "DRAK_Cutlass_Red": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AC97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AC104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "DRAK_Caterpillar": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "Y97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "Y103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "Y51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "CRUS_Star_Runner": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "X97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "X103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "X51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "CRUS_Spirit_A1": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "T97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "T104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "T51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "ARGO_MOTH": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "Q97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "ANVL_C8_Pisces": {
+   "fits_inside": [
+    {"what": "a Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "L99", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "AEGS_Avenger_Titan_Renegade": {
+   "fits_inside": [
+    {"what": "a Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "C99", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "GAMA_Tyilui": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its hangar", "sources": ["community_fit_4103"], "evidence_cell": "AL97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its hangar", "sources": ["community_fit_4103"], "evidence_cell": "AL104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "where": "in its hangar", "sources": ["community_fit_4103"], "evidence_cell": "AL51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "CRUS_Starlifter_A2": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its forward hold", "sources": ["community_fit_4103"], "evidence_cell": "W97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its forward hold", "sources": ["community_fit_4103"], "evidence_cell": "W103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Nova tank", "kind": "vehicle", "categories": ["large_vehicle"], "where": "in its forward hold", "sources": ["community_fit_4103"], "evidence_cell": "W106", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "where": "in its forward hold", "sources": ["community_fit_4103"], "evidence_cell": "W51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Kruger L-21 Wolf", "kind": "ship", "categories": ["small_fighter"], "where": "in its forward hold", "sources": ["community_fit_4103"], "evidence_cell": "W49", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "CRUS_Starlifter_M2": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Nova tank", "kind": "vehicle", "categories": ["large_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V106", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Kruger L-21 Wolf", "kind": "ship", "categories": ["small_fighter"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V49", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
+  "ORIG_890Jump": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its flight hangar", "sources": ["community_fit_4103"], "evidence_cell": "AW97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its flight hangar", "sources": ["community_fit_4103"], "evidence_cell": "AW103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Nova tank", "kind": "vehicle", "categories": ["large_vehicle"], "where": "in its flight hangar", "sources": ["community_fit_4103"], "evidence_cell": "AW106", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a P-52 Merlin", "kind": "ship", "categories": ["snub"], "where": "in its flight hangar", "sources": ["community_fit_4103"], "evidence_cell": "AW47", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Anvil Arrow", "kind": "ship", "categories": ["small_fighter"], "where": "in its flight hangar", "sources": ["community_fit_4103"], "evidence_cell": "AW11", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Drake Marauder", "kind": "ship", "categories": ["medium_fighter"], "where": "in its flight hangar", "sources": ["community_fit_4103"], "evidence_cell": "AW37", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a MISC Prospector", "kind": "ship", "categories": ["larger_ship"], "where": "in its flight hangar", "sources": ["community_fit_4103"], "evidence_cell": "AW59", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
+  },
   "ORIG_350r": {
    "fits_inside": [{"what":"a Greycat ROC","kind":"vehicle","fits":false,"sources":["hull_fit"],"date":"2026-11-20"},{"what":"a Mirai Fury","kind":"ship","fits":false,"sources":["hull_fit"],"date":"2026-11-20"}]
   },
   "RSI_Constellation_Aquila_GS": {
-   "fits_inside": [{"what": "an Ursa rover", "kind": "vehicle", "sources": ["aquila"], "date": "2026-11-20"}]
+   "fits_inside": [
+    {"what": "an Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["aquila"], "date": "2026-11-20"},
+    {"what": "a P-52 Merlin", "kind": "ship", "categories": ["snub"], "where": "on its snub dock", "sources": ["rsi_included_vessels"], "date": "2026-12-10"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "BC97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
   },
   "RSI_Zeus_ES": {
-   "fits_inside": [{"what": "a Drake Mule", "kind": "vehicle", "sources": ["hull_fit"], "date": "2026-11-20"}]
+   "fits_inside": [
+    {"what": "a Drake Mule", "kind": "vehicle", "sources": ["hull_fit"], "date": "2026-11-20"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its cargo bay", "sources": ["community_fit_4103"], "evidence_cell": "BL97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its cargo bay", "sources": ["community_fit_4103"], "evidence_cell": "BL104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
   },
   "ANVL_Valkyrie": {
-   "fits_inside": [{"what": "a Drake Mule", "kind": "vehicle", "sources": ["hull_fit"], "date": "2026-11-20"}]
+   "fits_inside": [
+    {"what": "a Drake Mule", "kind": "vehicle", "sources": ["hull_fit"], "date": "2026-11-20"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "O97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "O103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "O51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
   },
   "ORIG_400i": {
    "crew_guns": {"seats": {"hardpoint_remote_turret_top": "hardpoint_seat_copilot_right", "hardpoint_remote_turret_bottom": "hardpoint_seat_copilot_left"}, "text": "The pilot fires two forward guns. The right copilot controls the top turret and the left copilot controls the bottom turret.", "sources": ["S111", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]},
-   "fits_inside": [{"what": "an Origin X1", "kind": "vehicle", "sources": ["x1_bay"], "date": "2026-11-20"}]
+   "fits_inside": [
+    {"what": "an Origin X1", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["x1_bay"], "date": "2026-11-20"},
+    {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AU104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
   },
   "MISC_Freelancer_MAX": {
-   "fits_inside": [{"what": "an Ursa rover", "kind": "vehicle", "sources": ["max_test"], "date": "2026-11-20"}, {"what": "a Mirai Fury", "kind": "ship", "sources": ["max_test"], "date": "2026-11-20"}]
+   "fits_inside": [
+    {"what": "an Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["max_test"], "date": "2026-11-20"},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["max_test"], "date": "2026-11-20"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AO97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
   },
   "CNOU_Nomad": {
-   "fits_inside": [{"what": "a Greycat ROC", "kind": "vehicle", "sources": ["roc_test"], "date": "2026-11-20"}]
+   "fits_inside": [
+    {"what": "a Greycat ROC", "kind": "vehicle", "sources": ["roc_test"], "date": "2026-11-20"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "S97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "S104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
   },
   "AEGS_Avenger_Titan": {
    "name": "Aegis Avenger Titan",
    "fits_inside": [
-    {"what": "a small ground vehicle", "kind": "vehicle", "sources": ["S37"], "date": "2026-09-21"}
+    {"what": "a small ground vehicle", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["S37"], "date": "2026-09-21"}
    ],
    "fight": [
     {"fight": "small", "verdict": "fair", "text": "Fine for low-risk bounties, valued more for doing a bit of everything.", "sources": ["S37", "S62", "S64"], "date": "2026-10-23"}
@@ -46,7 +213,7 @@
   "DRAK_Cutter": {
    "name": "Drake Cutter",
    "fits_inside": [
-    {"what": "a small ground vehicle", "kind": "vehicle", "sources": ["S37"], "date": "2026-09-21"}
+    {"what": "a small ground vehicle", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["S37"], "date": "2026-09-21"}
    ]
   },
   "MISC_Reliant": {
@@ -56,7 +223,8 @@
   "DRAK_Clipper": {
    "name": "Drake Clipper",
    "fits_inside": [
-    {"what": "a Pulse hoverbike", "kind": "vehicle", "sources": ["S14"], "date": "2026-04-15"}
+    {"what": "a Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["S14"], "date": "2026-04-15"},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "Z51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
    ],
    "gives_up": [
     {"text": "It is slow and fragile.", "sources": ["S14"], "date": "2026-04-15"}
@@ -83,6 +251,9 @@
    ]
   },
   "ARGO_MOLE": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "P97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Argo MOLE",
    "gives_up": [
     {"text": "Alone, you climb down to a laser seat and back up to move the ship.", "when": "alone", "sources": ["S8"], "date": "2026-04-12"}
@@ -120,13 +291,22 @@
    ]
   },
   "AEGS_Reclaimer": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "F97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "F103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "F51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Aegis Reclaimer",
    "gives_up": [
     {"text": "Alone, you run between the bridge, the salvage seats and the hold.", "when": "alone", "sources": ["S10"], "date": "2026-02-02"}
    ]
   },
   "DRAK_Cutlass_Black": {
-   "fits_inside": [{"what": "a Greycat ROC", "kind": "vehicle", "sources": ["roc_test"], "date": "2026-11-20"}],
+   "fits_inside": [
+    {"what": "a Greycat ROC", "kind": "vehicle", "sources": ["roc_test"], "date": "2026-11-20"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AB97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AB104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Drake Cutlass Black",
    "compare": [
     {"ship": "RSI_Constellation_Andromeda_GS", "sources": ["S2", "S4", "S36"], "date": "2026-11-17"},
@@ -140,6 +320,11 @@
    ]
   },
   "RSI_Zeus_CL": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "BK97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "BK104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "BK51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "RSI Zeus Mk II CL",
    "loading": {"text": "About 84 SCU goes in and out by hand with ease, and station loading fills the rest", "sources": ["S19"], "date": "2025-12-25"},
    "compare": [
@@ -148,6 +333,11 @@
    ]
   },
   "CRUS_Spirit_C1": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "U97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "U104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "U51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Crusader C1 Spirit",
    "loading": {"text": "Big 32 SCU crates go in and out with ease", "sources": ["S19"], "date": "2025-12-25"},
    "compare": [
@@ -157,6 +347,11 @@
    ]
   },
   "MISC_Freelancer": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AN97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Greycat ROC", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AN95", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Drake Pitbull", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "AN38", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "MISC Freelancer",
    "loading": {"text": "Its hold is awkward: the front is out of reach once the back is loaded", "sources": ["S19"], "date": "2025-12-25"},
    "gives_up": [
@@ -164,6 +359,11 @@
    ]
   },
   "RSI_Hermes": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AY97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AY104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "AY51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "RSI Hermes",
    "loading": {"text": "A tractor beam runs on rails in its tall hold, behind a narrow door", "sources": ["S15"], "date": "2026-01-30"},
    "gives_up": [
@@ -191,6 +391,9 @@
    ]
   },
   "ORIG_m80": {
+   "fits_inside": [
+    {"what": "a Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AT99", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Origin M80",
    "compare": [
     {"ship": "AEGS_Gladius", "why": "a ship to learn on", "sources": ["S1", "S36"], "date": "2026-11-18"}
@@ -215,6 +418,11 @@
   },
   "RSI_Constellation_Andromeda_GS": {
    "name": "RSI Constellation Mk IV Andromeda",
+   "fits_inside": [
+    {"what": "a P-52 Merlin", "kind": "ship", "categories": ["snub"], "where": "on its snub dock", "sources": ["rsi_included_vessels"], "date": "2026-12-10"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "BB97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "BB103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "hangar": {"size": "Medium", "sources": ["S4", "S6", "S36"], "date": "2026-11-14"},
    "compare": [
     {"ship": "DRAK_Cutlass_Black", "sources": ["S2", "S4", "S36"], "date": "2026-11-17"}
@@ -228,8 +436,10 @@
   "RSI_Constellation_Taurus_GS": {
    "name": "RSI Constellation Mk IV Taurus",
    "fits_inside": [
-    {"what": "an Ursa rover", "kind": "vehicle", "sources": ["S1", "S4", "S15", "S36"], "date": "2026-11-18"},
-    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "medivac": true, "sources": ["S1", "S4", "S15", "S36"], "date": "2026-11-18"}
+    {"what": "an Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["S1", "S4", "S15", "S36"], "date": "2026-11-18"},
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "categories": ["medium_vehicle"], "medivac": true, "sources": ["S1", "S4", "S15", "S36"], "date": "2026-11-18"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "on its cargo lift", "sources": ["community_fit_4103"], "evidence_cell": "BE97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "where": "on its cargo lift", "sources": ["community_fit_4103"], "evidence_cell": "BE51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
    ],
    "loading": {"text": "Cargo can be reached from four sides", "sources": ["S1", "S4", "S15", "S36"], "date": "2026-11-18"},
    "hangar": {"size": "Medium", "sources": ["S1", "S4", "S15", "S36"], "date": "2026-11-18"},
@@ -240,9 +450,10 @@
   "RSI_Constellation_Mk5_Centaurus": {
    "name": "RSI Constellation Mk V Centaurus",
    "fits_inside": [
-    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "where": "on its cargo lift", "medivac": true, "sources": ["S2", "S4"], "date": "2026-11-17"},
-    {"what": "two Ursa rovers", "kind": "vehicle", "where": "on its cargo lift", "sources": ["S2", "S4"], "date": "2026-11-17"},
-    {"what": "up to four Pitbull fighters", "kind": "ship", "sources": ["S3"], "date": "2026-11-13"}
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "on its cargo lift", "medivac": true, "sources": ["S2", "S4"], "date": "2026-11-17"},
+    {"what": "two Ursa rovers", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "on its cargo lift", "sources": ["S2", "S4"], "date": "2026-11-17"},
+    {"what": "up to four Pitbull fighters", "kind": "ship", "categories": ["snub"], "sources": ["S3"], "date": "2026-11-13"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "on its cargo lift", "sources": ["community_fit_4103"], "evidence_cell": "BF97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
    ],
    "gives_up": [
     {"text": "It has no medical bed, so a medical rover takes cargo floor.", "when": "ground", "sources": ["S2"], "date": "2026-11-17"}
@@ -260,7 +471,9 @@
   "DRAK_Corsair": {
    "name": "Drake Corsair",
    "fits_inside": [
-    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "medivac": true, "sources": ["S14"], "date": "2026-04-15"}
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "categories": ["medium_vehicle"], "medivac": true, "sources": ["S14"], "date": "2026-04-15"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AA97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "AA51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
    ],
    "loading": {"text": "Its wide cargo floor is easy to load", "sources": ["S1", "S6", "S14", "S16", "S24", "S36"], "date": "2026-11-18"},
    "gives_up": [
@@ -279,7 +492,14 @@
   "ANVL_Asgard": {
    "name": "Anvil Asgard",
    "fits_inside": [
-    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "medivac": true, "sources": ["S20"], "date": "2026-11-16"}
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "categories": ["medium_vehicle"], "medivac": true, "sources": ["S20"], "date": "2026-11-16"},
+    {"what": "a Tumbril Nova tank", "kind": "vehicle", "categories": ["large_vehicle"], "where": "in its vehicle bay", "sources": ["asgard_spec"], "date": "2026-12-10"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its vehicle bay", "sources": ["community_fit_4103"], "evidence_cell": "I97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "where": "in its vehicle bay", "sources": ["community_fit_4103"], "evidence_cell": "I51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its vehicle bay", "sources": ["asgard_combined_pulse"], "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
+   "fits_together": [
+    {"items": ["a Mirai Pulse hoverbike", "a Mirai Fury"], "sources": ["asgard_combined_pulse"], "date": "2026-12-10", "note": "The crew reported deploying the Pulse through a side door and the Furies through the rear after quantum travel.", "game_versions": ["4.10.3-LIVE.13165946"]}
    ],
    "compare": [
     {"ship": "DRAK_Corsair", "why": "the most pilot firepower for the money", "sources": ["S16", "S24"], "date": "2026-11-17"}
@@ -292,7 +512,12 @@
    "name": "MISC Starlancer TAC",
    "fits_inside": [
     {"what": "a ground vehicle", "kind": "vehicle", "where": "in its garage", "sources": ["S2"], "date": "2026-11-17"},
-    {"what": "a small fighter", "kind": "ship", "where": "in its hangar", "sources": ["S2"], "date": "2026-11-17"}
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its garage", "sources": ["community_fit_4103"], "evidence_cell": "AQ97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its garage", "sources": ["community_fit_4103"], "evidence_cell": "AQ103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "where": "in its Fury bay", "sources": ["community_fit_4103"], "evidence_cell": "AP51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
+   "fits_together": [
+    {"items": ["a Greycat STV", "a Mirai Fury"], "sources": ["tac_combined_stv"], "date": "2026-12-10", "note": "The STV rode in the rear cargo bay and the Fury used its separate hangar.", "game_versions": ["4.10.3-LIVE.13165946"]}
    ],
    "gives_up": [
     {"text": "It is slow, most of all when leaving a planet.", "sources": ["S2"], "date": "2026-11-17"}
@@ -304,8 +529,10 @@
   "RSI_Perseus": {
    "name": "RSI Perseus",
    "fits_inside": [
-    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "medivac": true, "sources": ["S5"], "date": "2026-07-21"},
-    {"what": "an 8 SCU storage box", "kind": "other", "sources": ["S5"], "date": "2026-07-21"}
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "categories": ["medium_vehicle"], "medivac": true, "sources": ["S5"], "date": "2026-07-21"},
+    {"what": "an 8 SCU storage box", "kind": "other", "sources": ["S5"], "date": "2026-07-21"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "BH97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "BH51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
    ],
    "compare": [
     {"ship": "RSI_Polaris", "why": "a base on nights alone", "sources": ["S1", "S3"], "date": "2026-11-18"}
@@ -319,7 +546,17 @@
    "name": "RSI Polaris",
    "fits_inside": [
     {"what": "ground vehicles", "kind": "vehicle", "where": "in the hold", "sources": ["S3"], "date": "2026-11-13"},
-    {"what": "a Meteor and three Pitbull fighters", "kind": "ship", "where": "in its hangar", "sources": ["S3"], "date": "2026-11-13"}
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its hangar", "sources": ["community_fit_4103"], "evidence_cell": "BI97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its hangar", "sources": ["community_fit_4103"], "evidence_cell": "BI103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Nova tank", "kind": "vehicle", "categories": ["large_vehicle"], "where": "in its hangar", "sources": ["community_fit_4103"], "evidence_cell": "BI106", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Anvil Arrow", "kind": "ship", "categories": ["small_fighter"], "where": "in its hangar", "sources": ["community_fit_4103"], "evidence_cell": "BI11", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a MISC Prospector", "kind": "ship", "categories": ["larger_ship"], "where": "in its hangar", "sources": ["community_fit_4103"], "evidence_cell": "BI59", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Anvil F8C Lightning", "kind": "ship", "categories": ["larger_ship"], "where": "in its hangar", "sources": ["community_fit_4103"], "evidence_cell": "BI14", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Meteor", "kind": "ship", "categories": ["medium_fighter"], "where": "in its hangar", "sources": ["S3"], "date": "2026-11-13", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "three Drake Pitbull fighters", "kind": "ship", "categories": ["snub"], "where": "in its hangar", "sources": ["S3"], "date": "2026-11-13", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
+   "fits_together": [
+    {"items": ["an RSI Meteor", "three Drake Pitbull fighters"], "sources": ["S3"], "date": "2026-11-13", "note": "The reported hangar load parked a Meteor and three Pitbulls at the same time.", "game_versions": ["4.10.3-LIVE.13165946"]}
    ],
    "loading": {"text": "It has a tractor beam in the hold, but carrying cargo up its long ramps by hand is slow", "sources": ["S3"], "date": "2026-11-13"},
    "gives_up": [
@@ -337,7 +574,13 @@
   "ANVL_Carrack": {
    "name": "Anvil Carrack",
    "fits_inside": [
-    {"what": "a small fighter", "kind": "ship", "where": "in its hangar", "sources": ["S4", "S22", "S32", "S42"], "date": "2026-11-16"}
+    {"what": "a C8 Pisces", "kind": "ship", "categories": ["snub"], "where": "in its hangar", "sources": ["rsi_included_vessels"], "date": "2026-12-10"},
+    {"what": "an Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its garage", "sources": ["rsi_included_vessels"], "date": "2026-12-10"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its garage", "sources": ["community_fit_4103"], "evidence_cell": "K97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Grey’s Basher", "kind": "ship", "categories": ["small_fighter"], "where": "in its hangar", "sources": ["community_fit_4103"], "evidence_cell": "J45", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
+   "fits_together": [
+    {"items": ["an Ursa rover", "a C8 Pisces"], "sources": ["carrack_combined_pisces"], "date": "2026-12-10", "note": "The rover occupied the front garage while the Pisces used the flight hangar.", "game_versions": ["4.10.3-LIVE.13165946"]}
    ],
    "gives_up": [
     {"text": "It has no lift to the ground.", "sources": ["S4", "S32", "S42"], "date": "2026-11-16"}
@@ -354,10 +597,22 @@
    "loading": {"text": "Its outside racks load by tractor beam, and it can land on a planet fully loaded", "sources": ["S1", "X2"], "date": "2026-11-18"}
   },
   "GAMA_Railen": {
+   "fits_inside": [
+    {"what": "a Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AK99", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Gatac Railen",
    "loading": {"text": "It loads fast at planet outposts", "sources": ["S31", "S49"], "date": "2026-11-15"}
   },
   "DRAK_Ironclad": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AI97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AI103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Anvil Spartan", "kind": "vehicle", "categories": ["large_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AI84", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AI51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Anvil Arrow", "kind": "ship", "categories": ["small_fighter"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AI11", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Drake Marauder", "kind": "ship", "categories": ["medium_fighter"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AI37", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a MISC Prospector", "kind": "ship", "categories": ["larger_ship"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AI59", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Drake Ironclad",
    "gives_up": [
     {"text": "Its huge hold is slow to fill and to sell.", "sources": ["S12"], "date": "2026-06-24"}
@@ -366,14 +621,35 @@
   "DRAK_Ironclad_Assault": {
    "name": "Drake Ironclad Assault",
    "fits_inside": [
-    {"what": "a spare ship", "kind": "ship", "sources": ["S5"], "date": "2026-07-21"}
+    {"what": "a spare ship", "kind": "ship", "sources": ["S5"], "date": "2026-07-21"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AJ97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AJ103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Nova tank", "kind": "vehicle", "categories": ["large_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AJ106", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AJ51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Anvil Arrow", "kind": "ship", "categories": ["small_fighter"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AJ11", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Drake Marauder", "kind": "ship", "categories": ["medium_fighter"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AJ37", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a MISC Prospector", "kind": "ship", "categories": ["larger_ship"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AJ59", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Anvil C8R Pisces Rescue", "kind": "ship", "categories": ["snub"], "where": "in its hold", "sources": ["ironclad_assault_combined"], "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Drake Buccaneer", "kind": "ship", "categories": ["small_fighter"], "where": "in its hold", "sources": ["ironclad_assault_combined"], "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
+   "fits_together": [
+    {"items": ["a Greycat STV", "an Anvil C8R Pisces Rescue", "a Drake Buccaneer"], "sources": ["ironclad_assault_combined"], "date": "2026-12-10", "note": "The player reported carrying these craft together in the hold.", "game_versions": ["4.10.3-LIVE.13165946"]}
    ]
   },
   "CRUS_Starlifter_C2": {
    "name": "Crusader C2 Hercules Starlifter",
    "crew_guns": {"seats": {"hardpoint_remote_turret_bottom": "hardpoint_seat_copilot", "hardpoint_remote_turret_rear": "hardpoint_seat_copilot"}, "text": "The pilot fires two forward guns. One copilot controls the bottom and rear turrets.", "sources": ["S112", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]},
    "fits_inside": [
-    {"what": "ground vehicles", "kind": "vehicle", "where": "in the hold", "sources": ["S26"], "date": "2026-11-15"}
+    {"what": "ground vehicles", "kind": "vehicle", "where": "in the hold", "sources": ["S26"], "date": "2026-11-15"},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Nova tank", "kind": "vehicle", "categories": ["large_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V106", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Kruger L-21 Wolf", "kind": "ship", "categories": ["small_fighter"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V49", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its hold", "sources": ["c2_combined_medivac"], "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"], "medivac": true}
+   ],
+   "fits_together": [
+    {"items": ["an Ursa Medivac medical rover", "a Mirai Fury"], "sources": ["c2_combined_medivac"], "date": "2026-12-10", "note": "The pilot reported flying with an Ursa Medivac and four Furies.", "game_versions": ["4.10.3-LIVE.13165946"]}
    ]
   },
   "AEGS_Avenger_Warlock": {
@@ -390,6 +666,11 @@
    ]
   },
   "AEGS_Hammerhead_GS": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "D97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "D103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "D51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Aegis Hammerhead",
    "fight": [
     {"fight": "players", "verdict": "poor", "text": "Fighters hold a distance where its turret gunners cannot hit them.", "sources": ["S76", "S84", "S85"], "date": "2026-11-01"},
@@ -398,6 +679,10 @@
   },
   "AEGS_Idris_P": {
    "name": "Aegis Idris-P",
+   "fits_inside": [
+    {"what": "an Argo MPUV-1P", "kind": "ship", "categories": ["snub"], "where": "in its underside hangar", "sources": ["rsi_included_vessels", "idris_p_bays"], "date": "2026-12-10"},
+    {"what": "a MISC Prospector", "kind": "ship", "categories": ["larger_ship"], "where": "in its main hangar", "sources": ["idris_p_bays", "idris_p_prospector"], "date": "2026-12-10"}
+   ],
    "fight": [
     {"fight": "players", "verdict": "poor", "text": "Ships this size get circled by fighters.", "sources": ["S79"], "date": "2026-11-13"},
     {"fight": "big", "verdict": "good", "text": "Three players in one cleared the largest Vanduul contracts with the ship barely damaged.", "sources": ["S87"], "date": "2026-11-15"}
@@ -436,6 +721,11 @@
    ]
   },
   "AEGS_Tiburon": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "H97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "H103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "H51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Aegis Tiburon",
    "fight": [
     {"fight": "big", "verdict": "fair", "text": "Built to kill large ships, but players pass it over because its main laser is unreliable.", "sources": ["S1"], "date": "2026-11-18"}
@@ -515,22 +805,64 @@
    ]
   },
   "ANVL_Liberator": {
-   "fits_inside": [{"what": "a ground vehicle", "kind": "vehicle", "where": "in its garage", "sources": ["live_4103_ship_release", "liberator_video_4103"], "date": "2026-11-15"}, {"what": "a small ship", "kind": "ship", "where": "in its interior hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}],
+   "fits_inside": [
+    {"what": "a ground vehicle", "kind": "vehicle", "where": "in its garage", "sources": ["live_4103_ship_release", "liberator_video_4103"], "date": "2026-11-15"},
+    {"what": "a small ship", "kind": "ship", "where": "in its interior hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"},
+    {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in a side alcove", "medivac": true, "sources": ["liberator_fit_reports"], "date": "2026-11-18"},
+    {"what": "an Aurora Mk II", "kind": "ship", "categories": ["small_fighter"], "sources": ["liberator_fit_reports"], "date": "2026-11-18"},
+    {"what": "a MISC Prospector", "kind": "ship", "categories": ["larger_ship"], "activity": "mining", "where": "on its upper landing pads", "sources": ["liberator_fit_reports", "liberator_prospector_live"], "date": "2026-11-19"},
+    {"what": "a Drake Vulture", "kind": "ship", "categories": ["larger_ship"], "activity": "salvage", "where": "on an upper landing pad", "sources": ["liberator_nova_vulture", "liberator_pulse_vulture"], "date": "2026-11-28", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Salvation", "kind": "ship", "categories": ["medium_fighter"], "activity": "salvage", "where": "in its garage", "sources": ["liberator_nova_salvation", "liberator_utv_salvation"], "date": "2026-11-28", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Drake Golem", "kind": "ship", "categories": ["medium_fighter"], "activity": "mining", "where": "in its garage", "sources": ["liberator_nova_salvation"], "date": "2026-11-28", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its garage", "sources": ["community_fit_4103"], "evidence_cell": "N97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its garage", "sources": ["liberator_pulse_vulture"], "date": "2026-11-28", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Nova tank", "kind": "vehicle", "categories": ["large_vehicle"], "where": "in its garage", "sources": ["community_fit_4103"], "evidence_cell": "N106", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "where": "in its garage", "sources": ["community_fit_4103"], "evidence_cell": "N51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Aegis Sabre", "kind": "ship", "categories": ["medium_fighter"], "where": "in its garage", "sources": ["community_fit_4103"], "evidence_cell": "N9", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Anvil F8C Lightning", "kind": "ship", "categories": ["larger_ship"], "where": "on its upper landing pads", "sources": ["community_fit_4103", "liberator_f8c_live"], "evidence_cell": "M14", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Drake Dragonfly Star Kitten", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its storage bay", "sources": ["liberator_combined_dragonfly"], "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Drake Marauder", "kind": "ship", "categories": ["medium_fighter"], "where": "on an upper landing pad", "sources": ["liberator_combined_dragonfly"], "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Origin M80", "kind": "ship", "categories": ["larger_ship"], "where": "on an upper landing pad", "sources": ["S93", "liberator_combined_dragonfly"], "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Greycat UTV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its garage", "sources": ["liberator_combined_fleet"], "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Anvil F7C-M Super Hornet Mk II", "kind": "ship", "categories": ["medium_fighter"], "where": "in its garage", "sources": ["liberator_combined_fleet"], "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury LX", "kind": "ship", "categories": ["snub"], "where": "in its forward garage", "sources": ["liberator_combined_utv"], "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Aegis Gladius", "kind": "ship", "categories": ["small_fighter"], "where": "on an upper landing pad", "sources": ["liberator_combined_utv"], "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
+   "fits_together": [
+    {"items": ["a Drake Dragonfly Star Kitten", "a Drake Marauder", "a Tumbril Nova tank", "an Ursa Medivac medical rover", "an Origin M80"], "sources": ["liberator_combined_dragonfly"], "date": "2026-12-10", "note": "The reported load put the Nova and rover in the garage, the M80 and Marauder on upper pads, and the Dragonfly in a storage bay.", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"items": ["a MISC Prospector", "an Ursa Medivac medical rover"], "sources": ["liberator_prospector_live"], "date": "2026-11-19", "note": "The mining crew flew with the Prospector on a landing pad and the rover below decks.", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"items": ["a Tumbril Nova tank", "an Origin M80", "a Drake Vulture", "a MISC Prospector", "an Ursa Medivac medical rover"], "sources": ["liberator_nova_vulture"], "date": "2026-11-14", "note": "The player carried the M80, Vulture and Prospector on the main pads with the Nova and medical rover inside.", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"items": ["a Tumbril Nova tank", "an Origin M80", "an RSI Salvation", "a Drake Golem", "an Ursa Medivac medical rover"], "sources": ["liberator_nova_salvation"], "date": "2026-11-28", "note": "The player carried the M80 on the upper deck and the Nova, Salvation, Golem and medical rover inside.", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"items": ["a Greycat UTV", "an RSI Salvation", "a MISC Prospector", "an Ursa Medivac medical rover"], "sources": ["liberator_utv_salvation"], "date": "2026-11-14", "note": "The UTV, Salvation and medical rover rode on the front lower deck. The Prospector rode on the middle upper pad.", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"items": ["a Mirai Pulse hoverbike", "a Drake Vulture", "an Origin M80"], "sources": ["liberator_pulse_vulture"], "date": "2026-11-28", "note": "The Pulse rode in the garage, with the Vulture on the forward upper pad and M80 on the rear upper pad.", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"items": ["a Greycat UTV", "an Anvil F7C-M Super Hornet Mk II", "an Anvil F8C Lightning"], "sources": ["liberator_combined_fleet"], "date": "2026-12-10", "note": "The UTV and Hornet rode in the garage. The Lightning rode on an upper pad. The player reported that the load stayed aboard through quantum travel and storage.", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"items": ["a Greycat UTV", "a Mirai Fury LX", "an Aegis Gladius"], "sources": ["liberator_combined_utv"], "date": "2026-12-10", "note": "The Fury LX was in the forward garage and the Gladius was on an upper pad.", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
+   "gives_up": [{"text": "On the upper pads, park within the active landing area so the carried ship stays put.", "when": "ship", "sources": ["liberator_pad_4103"], "date": "2026-11-15", "game_versions": ["4.10.3-LIVE.13165946"]}],
    "loading": {"text": "Ground vehicles enter the garage through the rear ramp. Freight has its own hold", "sources": ["live_4103_ship_release", "liberator_video_4103"], "date": "2026-11-15", "game_versions": ["4.10.3-LIVE.13165946"]},
    "crew_guns": {"pilot_fires": ["hardpoint_remote_turret_top"], "text": "The pilot can fire the upper remote turret. One bridge gunner switches between the remote turrets. The manned turret has its own station. Reports differ on whether the pilot can also fire the lower remote turret.", "sources": ["liberator_video_4103", "liberator_observed_4103", "liberator_qa_4103", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]}
   },
   "RSI_Galaxy": {
    "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]},
-   "fits_inside": [{"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}]
+   "fits_inside": [
+    {"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "where": "in its rear hangar", "sources": ["community_fit_4103"], "evidence_cell": "BG51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an Anvil Arrow", "kind": "ship", "categories": ["small_fighter"], "where": "in its rear hangar", "sources": ["community_fit_4103"], "evidence_cell": "BG11", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "an RSI Salvation", "kind": "ship", "categories": ["medium_fighter"], "activity": "salvage", "where": "in its rear hangar", "sources": ["galaxy_golem_salvation"], "date": "2026-11-13", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Drake Golem", "kind": "ship", "categories": ["medium_fighter"], "activity": "mining", "where": "in its rear hangar", "sources": ["galaxy_golem_salvation"], "date": "2026-11-13", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
+   "fits_together": [
+    {"items": ["an RSI Salvation", "a Drake Golem"], "sources": ["galaxy_golem_salvation"], "date": "2026-11-13", "note": "The player parked the Golem along the side wall and left cargo boxes out of the rear hangar to make room for both ships.", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ]
   },
   "RSI_Galaxy_TEMP_Cargo": {
    "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]},
-   "fits_inside": [{"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}, {"what": "an Ursa rover", "kind": "vehicle", "where": "on the cargo-module lift", "sources": ["galaxy_modules_4103"], "date": "2026-12-09"}],
+   "fits_inside": [{"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}, {"what": "an Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "on the cargo-module lift", "sources": ["galaxy_modules_4103"], "date": "2026-12-09"}],
    "loading": {"text": "The cargo module has a lift and tractor beam consoles for loading", "sources": ["live_4103_ship_release"], "date": "2026-11-12", "game_versions": ["4.10.3-LIVE.13165946"]}
   },
   "RSI_Galaxy_TEMP_Medical": {
    "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]},
-   "fits_inside": [{"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}, {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "medivac": true, "where": "on the medical-module lift", "sources": ["galaxy_modules_4103"], "date": "2026-12-09"}]
+   "fits_inside": [{"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}, {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "categories": ["medium_vehicle"], "medivac": true, "where": "on the medical-module lift", "sources": ["galaxy_modules_4103"], "date": "2026-12-09"}]
   },
   "ANVL_Paladin": {
    "name": "Anvil Paladin",
@@ -585,6 +917,11 @@
    ]
   },
   "GLSN_Shiv": {
+   "fits_inside": [
+    {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AM97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "AM104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["community_fit_4103"], "evidence_cell": "AM51", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Grey's Shiv",
    "fight": [
     {"fight": "players", "verdict": "fair", "text": "A handy all-rounder, not a duelling ship.", "sources": ["S60"], "date": "2026-10-11"},
@@ -639,6 +976,9 @@
    ]
   },
   "RSI_Aurora_Mk2": {
+   "fits_inside": [
+    {"what": "a Pulse hoverbike", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "BA99", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "RSI Aurora Mk II",
    "fight": [
     {"fight": "players", "verdict": "fair", "text": "Useful in a fight, with broader compromises than the dedicated fighters.", "sources": ["S60"], "date": "2026-10-11"}
@@ -679,6 +1019,20 @@
   }
  },
  "sources": {
+  "liberator_combined_dragonfly": {"title": "Liberator player load with Nova, M80, Marauder, rover and Dragonfly", "url": "https://www.reddit.com/r/starcitizen/comments/1y7txtj/comment/19tc9lfi80d6t/", "date": "2026-12-10"},
+  "liberator_combined_fleet": {"title": "Liberator player fleet stored and flown in quantum", "url": "https://www.reddit.com/r/starcitizen_fleets/comments/1xz12n2/lets_see_those_liberator_setups/", "date": "2026-12-10"},
+  "liberator_combined_utv": {"title": "Liberator player load with a UTV, Fury LX and Gladius", "url": "https://www.reddit.com/r/starcitizen_fleets/comments/1xz12n2/comment/19sssxjfehrc0/", "date": "2026-12-10"},
+  "liberator_nova_vulture": {"title": "Liberator player load with Nova, M80, Vulture and Prospector", "url": "https://www.reddit.com/r/starcitizen/comments/1xw3a16/comment/19smp1298zemb/", "date": "2026-11-14"},
+  "liberator_nova_salvation": {"title": "Liberator player load with Nova, M80, Salvation and Golem", "url": "https://www.reddit.com/r/starcitizen/comments/1y7txtj/comment/19tc1m91m3gzk/", "date": "2026-11-28"},
+  "liberator_utv_salvation": {"title": "Liberator player load with UTV, Salvation and Prospector", "url": "https://www.reddit.com/r/starcitizen/comments/1xw3a16/comment/19smnlg26z7wi/", "date": "2026-11-14"},
+  "liberator_pulse_vulture": {"title": "Liberator player load with Pulse, M80 and Vulture", "url": "https://www.reddit.com/r/starcitizen/comments/1y7txtj/comment/19tbzwmcfn745/", "date": "2026-11-28"},
+  "galaxy_golem_salvation": {"title": "Galaxy player load with Golem and Salvation in the rear hangar", "url": "https://www.reddit.com/r/starcitizen/comments/1xvg32m/galaxy_as_a_mobile_base/", "date": "2026-11-13"},
+  "asgard_combined_pulse": {"title": "Asgard player report of Furies and Pulse deployed together", "url": "https://www.reddit.com/r/starcitizen/comments/1r9xf24/comment/o6gw6xl/", "date": "2026-12-10"},
+  "tac_combined_stv": {"title": "Starlancer TAC player report of STV in cargo bay and Fury in hangar", "url": "https://www.reddit.com/r/starcitizen/comments/1m0mda9/comment/n3djup4/", "date": "2026-12-10"},
+  "carrack_combined_pisces": {"title": "Carrack player report of Pisces and Fury with Ursa onboard", "url": "https://www.reddit.com/r/starcitizen/comments/1r5d8yp/comment/o5iaa0p/", "date": "2026-12-10"},
+  "ironclad_assault_combined": {"title": "Ironclad Assault player report of STV, Pisces Rescue and Buccaneer", "url": "https://www.reddit.com/r/starcitizen/comments/1xgc3gy/comment/19rpes04j0oys/", "date": "2026-12-10"},
+  "c2_combined_medivac": {"title": "Hercules C2 player report of Ursa Medivac and Furies carried together", "url": "https://www.reddit.com/r/starcitizen/comments/1j5ktxr/comment/mghqjmq/", "date": "2026-12-10"},
+  "community_fit_4103": {"title": "Pegaxsus 4.10.3 LIVE community fitting sheet", "url": "https://docs.google.com/spreadsheets/d/15wiwmRnwqzBDpFF0B02ifxHH3OqNe0CLAtL8NU3hefc/edit#gid=721632403", "read_as": "Green cells selected from COMBINED SHEET, excluding issues flagged in notes or corroboration; cells do not establish persistence or record a test build for every pair.", "patch": "4.10.3", "date": "2026-12-10"},
   "aquila": {"title": "RSI ship matrix, Constellation Aquila", "url": "https://robertsspaceindustries.com/en/ship-matrix", "date": "2026-11-20", "read_as": "Carrier and item evidence", "patch": "reviewed 2026-11-20"},
   "hull_fit": {"title": "Vehicle fit measurements by carrier", "url": "https://citizen-starter-guide.com/what-fits-in-star-citizen-ships/", "date": "2026-11-20", "read_as": "Carrier and item evidence", "patch": "reviewed 2026-11-20"},
   "x1_bay": {"title": "Origin 400i Q&A", "url": "https://robertsspaceindustries.com/comm-link/engineering/18354-Q-A-Origin-400i", "date": "2026-11-20", "read_as": "Carrier and item evidence", "patch": "reviewed 2026-11-20"},
@@ -767,6 +1121,14 @@
   "live_4103_ship_release": {"title": "Star Citizen 4.10.3 ship release notes", "url": "https://starcitizen.tools/Update:Star_Citizen_Alpha_4.10.3#Ships_and_vehicles", "read_as": "Live patch notes reproduced with Galaxy and Liberator capabilities.", "patch": "4.10.3-LIVE.13165946", "date": "2026-11-12"},
   "galaxy_modules_4103": {"title": "Galaxy module layouts and capacities", "url": "https://starcitizen.tools/Galaxy#Modules", "read_as": "Cargo lift and medical lift vehicle limits.", "patch": "4.10.3-LIVE.13165946", "date": "2026-12-09"},
   "liberator_video_4103": {"title": "CIG Behind the Ships: Anvil Liberator", "url": "https://www.youtube.com/watch?v=A5G9beD9Lko&t=100s", "read_as": "Describes two alternately controlled remote stations returning to the pilot, a separate manned turret and vehicles carried in the garage.", "patch": "4.10.3-LIVE.13165946", "date": "2026-11-15"},
+  "liberator_fit_reports": {"title": "Archived Liberator loadout reports", "file": "plans/research-ship-facts-2026-11-19.json", "read_as": "Reports a Prospector on the top pads, an Aurora Mk II inside, and an Ursa Medivac in a side alcove.", "patch": "4.10.3", "date": "2026-11-18"},
+  "liberator_prospector_live": {"title": "Liberator transports two Prospectors in 4.10.3 LIVE", "url": "https://www.youtube.com/watch?v=zo6ydj9b6UU", "date": "2026-11-19"},
+  "liberator_f8c_live": {"title": "Liberator upper pad F8C fit test in 4.10.3 LIVE", "url": "https://www.youtube.com/watch?v=7cfdpd8s6Lg&t=2573s", "date": "2026-11-15"},
+  "liberator_pad_4103": {"title": "CIG explains the Liberator's active landing area", "url": "https://robertsspaceindustries.com/spectrum/community/SC/forum/3/thread/cig-what-s-the-deal-with-the-liberator-rrr-on-top-/9229557", "date": "2026-11-15"},
+  "rsi_included_vessels": {"title": "RSI Knowledge Base included snubs and rovers by parent ship", "url": "https://support.robertsspaceindustries.com/hc/en-us/articles/4408770370455-Included-Vessels-Snub-Fighters-and-Rovers", "date": "2026-12-10"},
+  "asgard_spec": {"title": "Anvil Asgard technical specification, vehicle payload", "url": "https://media.robertsspaceindustries.com/5vdfy10pvs6wf/source.pdf#page=3", "date": "2026-12-10"},
+  "idris_p_bays": {"title": "Idris-P hangar layout and MPUV bay", "url": "https://starcitizen.tools/Idris-P", "date": "2026-12-10"},
+  "idris_p_prospector": {"title": "Idris-P Prospector fit cross-check", "url": "https://openhangar.space/ships/idris-p", "reports": ["https://www.reddit.com/r/starcitizen/comments/1kp2f3u/", "https://www.reddit.com/r/starcitizen/comments/1xgc3gy/it_may_be_pointless_in_the_current_game_but_i/"], "date": "2026-12-10"},
   "liberator_observed_4103": {"title": "Liberator 4.10.3 bridge control observations", "url": "https://www.reddit.com/r/starcitizen/comments/1xujx18/the_liberator_has_the_sexiest_bridge_in_the_game/", "read_as": "A pilot reports the upper turret slaved to the pilot and both remotes available at the bridge gunner station.", "patch": "4.10.3-LIVE.13165946", "date": "2026-11-13"},
   "liberator_qa_4103": {"title": "Liberator release Q&A coverage", "url": "https://starcitizenreferralcodes.com/anvil-liberator-star-citizen-iae-2956/", "read_as": "Reports that one of the two remote turrets is slaved to the pilot during 4.10.3.", "patch": "4.10.3-LIVE.13165946", "date": "2026-11-16"},
   "S103": {"title": "Paladin (RSI ship page)", "url": "https://robertsspaceindustries.com/en/pledge/ships/paladin/Paladin", "date": null, "read_as": "Official ship page"}

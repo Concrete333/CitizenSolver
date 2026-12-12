@@ -12,7 +12,7 @@ const handlers={}, elements={
 const context=vm.createContext({BuildLibrary:lib,$:id=>elements[id],busy:false,
   showShare:async entry=>{context.shared=entry;}});
 vm.runInContext(fs.readFileSync('citizensolver/static/editor.js','utf8'),context);
-context.number=require('../citizensolver/static/ship-ui.js').number;
+context.ShipUI=require('../citizensolver/static/ship-ui.js');
 const detection=context.passiveDetectionHTML({metrics:{em:800,ir:1000},stealth:{axes:{X:50000}}},
   {1:{em:.8,ir:.4},2:{em:.6,ir:.9}});
 assert.match(detection,/S1<\/th><td>640 m/);

@@ -40,7 +40,7 @@ def required_number(item, *path):
     return value
 
 
-def validate_component(item):
+def validate_component(item, *, firing=True):
     """Required calculation fields are distinct from optional display labels."""
     typ = kind(item)
     if typ == "PowerPlant":
@@ -56,7 +56,7 @@ def validate_component(item):
     if typ == "Shield":
         for key in ("MaxShieldHealth", "MaxShieldRegen"):
             required_number(item, "Shield", key)
-    if typ == "WeaponGun":
+    if typ == "WeaponGun" and firing:
         weapon_stats(item)
 
 
@@ -309,7 +309,7 @@ class ShipModel:
                 self.variables.append((key, tuple(choices)))
         self.missiles = missile_inventory(catalogue, ship)
         self._weapon_cached = lru_cache(maxsize=8192)(self._weapon)
-        self._validate_cached = lru_cache(maxsize=None)(lambda name: validate_component(catalogue.items[name]))
+        self._validate_cached = lru_cache(maxsize=None)(lambda name, firing: validate_component(catalogue.items[name], firing=firing))
 
     def _weapon(self, class_name, ratio, duration):
         item = self.catalogue.items[class_name]
@@ -452,8 +452,9 @@ class ShipModel:
         swaps = swaps or {}
         items = self.selection(swaps)
         fitted = {**items, **{p: self.catalogue.items[swaps[p]] for p in self.unoccupied_gun_ports & swaps.keys()}}
+        firing = not stealth_mode or (isinstance(pips, dict) and pips.get('weapons', 0) != 0)
         for item in items.values():
-            self._validate_cached(item['ClassName'])
+            self._validate_cached(item['ClassName'], firing)
         bounds = self.bounds(items, stealth_mode=stealth_mode)
         if pips is None:
             pips = self.allocate(items, profile, full_flight_power)

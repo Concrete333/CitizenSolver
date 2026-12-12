@@ -23,7 +23,7 @@ from .mounts import mount_choices
 from .travel import quantum_comparison
 from .updates import check_updates, read_status, stale, CACHE_SECONDS
 from .precompute import (PreparationPaused, PreparationStopped, build_ship, compile_catalogue, descriptor,
-                         options_payload, stock_generation, stock_index)
+                         options_payload, stealth_catalogue, stock_generation, stock_index)
 
 STATIC = Path(__file__).with_name("static")
 PREPARE_SECONDS = 1800
@@ -37,6 +37,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
              'preparation':{'state':'idle'}}
     stop_maintenance = Event()
     stock_cache = None
+    stealth_lock = Lock()
 
     def stock_document():
         nonlocal stock_cache
@@ -246,6 +247,12 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 self.reply(200, value)
             elif url.path == '/stock.json':
                 self.send_body(200, stock_document(), 'application/json; charset=utf-8', 'no-cache')
+            elif url.path == '/stealth.json':
+                with state_lock:
+                    current, equipment = state['catalogue'], state['equipment']
+                with stealth_lock:
+                    value = stealth_catalogue(current, equipment, data_folder)
+                self.reply(200, value)
             elif url.path == '/api/stock-detail':
                 try:
                     with state_lock:

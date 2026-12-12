@@ -55,7 +55,7 @@ const held=R.rank(index,{scope:'ship',ship:'RSI_Hermes',goal:'fitted_combat',peo
 assert.match(held.skipped[0].reason,/ownership unresolved for the remote turret/i);
 const hermes=R.rank(index,{scope:'ship',ship:'RSI_Hermes',goal:'catalogue',search:{equipment_mode:'stock'}});
 assert.equal(hermes.results[0].metrics.cargo_scu,288);
-const hauling=S.rank(index,base,{who:'alone',length:'hour',activities:['hauling']});
+const hauling=S.rank(index,base,{who:'alone',activities:['hauling']});
 assert.deepEqual(hauling.results.map(r=>r.ship.id),['ARGO_RAFT','MISC_Freelancer_MAX','MISC_Freelancer']);
 const summary={solo:solo.results.map(display), crew:crew.results.map(display),
   freelancer:[text(card(rowOf(solo),0,solo)),text(card(rowOf(crew),0,crew))],

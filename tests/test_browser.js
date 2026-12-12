@@ -33,6 +33,13 @@ const root=path.resolve(__dirname,'..');
     }
     const answer=(key,value)=>page.locator(`[data-answer="${key}"][data-value="${value}"]`);
     const status=page.locator('#search-status'), cards=page.locator('#results .ship-card');
+    assert.equal(await page.locator('[data-question="length"], [data-question="brings"], #item').count(),0);
+    const carryQuestion=page.locator('[data-question="focus"] + [data-question="companion"]');
+    assert.match(await carryQuestion.locator('legend').innerText(),/^What would you like to carry aboard\?/);
+    assert.deepEqual(await carryQuestion.locator('button').allTextContents(),[
+      'Small ground vehicle / hoverbike','Medium ground vehicle','Large ground vehicle',
+      'Small snub craft','Small fighter','Medium fighter / utility ship','Larger fighter / utility ship',
+    ]);
     await page.locator('#solve').click();
     assert.match(await status.textContent(),/Choose at least one preference or set a ship budget/);
     assert.equal(await cards.count(),0);
@@ -62,7 +69,88 @@ const root=path.resolve(__dirname,'..');
     assert.match(await cards.first().textContent(),/gun damage in 120 seconds against/);
     assert.doesNotMatch(await status.textContent(),/being prepared/);
     assert.equal(await page.locator('[data-question="fight"]').count(),0);
+    assert.equal(await cards.getByText('Fits aboard',{exact:true}).count(),0);
     await page.unroute('**/options.json');
+    await page.evaluate(()=>{
+      const key='citizensolver-preferences';
+      const saved=JSON.parse(localStorage.getItem(key));
+      Object.assign(saved.settings.guided.answers,{length:'hour',brings:'vehicle',item:'an Oversize Rover',companion:'medium_vehicle'});
+      localStorage.setItem(key,JSON.stringify(saved));
+    });
+    await page.route('**/stock.json',async route=>{
+      const response=await route.fetch();
+      const stock=await response.json();
+      const ship=stock.ships.find(entry=>entry.ship.id==='TEST_Ship').ship;
+      ship.profile.fits_inside=[
+        {kind:'vehicle',what:'a Test Rover',where:'on its loading ramp',categories:['medium_vehicle']},
+        {kind:'ship',what:'a Test Shuttle',where:'in its hangar',categories:['medium_fighter'],activity:'salvage'},
+        {kind:'ship',what:'a Test Snub',categories:['snub']},
+        {kind:'vehicle',what:'an Oversize Rover',categories:['large_vehicle'],fits:false},
+      ];
+      ship.profile.fits_together=[{items:['a Test Rover','a Test Shuttle'],sources:['test'],date:'2026-12-10'}];
+      await route.fulfill({response,json:stock});
+    });
+    const savedAnswers=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('citizensolver-preferences')).settings.guided.answers);
+    const mediumVehicle=answer('companion','medium_vehicle'), mediumFighter=answer('companion','medium_fighter');
+    const snub=answer('companion','snub');
+    await page.reload();
+    await page.waitForFunction(()=>!document.getElementById('solve').disabled);
+    assert.equal(await answer('who','alone').getAttribute('aria-pressed'),'true');
+    assert.equal(await answer('activities','combat').getAttribute('aria-pressed'),'true');
+    assert.equal(await mediumVehicle.getAttribute('aria-pressed'),'true');
+    await page.locator('#solve').click();
+    await cards.getByText('Fits aboard',{exact:true}).waitFor();
+    assert.deepEqual(await cards.locator('h3').allTextContents(),['Test Ship']);
+    const shipCard=cards.first();
+    for(const label of ['Ground vehicles','Ships and snub craft',/Test Rover.*on its loading ramp/,/Test Shuttle.*in its hangar/]) {
+      assert.equal(await shipCard.getByText(label).isVisible(),true);
+    }
+    assert.doesNotMatch(await shipCard.innerText(),/Oversize Rover|about an hour/);
+    const matches=shipCard.locator('.carry-match');
+    await shipCard.getByText(/Fit confirmed/).waitFor();
+    assert.deepEqual(await matches.allTextContents(),['a Test Rover on its loading ramp']);
+    assert.deepEqual((await savedAnswers()).companion,['medium_vehicle']);
+    assert.match(await status.textContent(),/1 ship has a confirmed fit/);
+    assert.equal(await page.locator('#results .remaining-ships').count(),0);
+
+    await mediumFighter.click();
+    await matches.filter({hasText:/Test Shuttle.*in its hangar/}).waitFor();
+    assert.deepEqual(await matches.allTextContents(),['a Test Rover on its loading ramp','a Test Shuttle in its hangar']);
+    assert.match(await shipCard.locator('.carry-status').innerText(),/have been carried together/);
+    assert.equal(await mediumVehicle.getAttribute('aria-pressed'),'true');
+    assert.equal(await mediumFighter.getAttribute('aria-pressed'),'true');
+    await mediumFighter.click();
+    assert.equal(await mediumFighter.getAttribute('aria-pressed'),'false');
+    assert.equal(await mediumVehicle.getAttribute('aria-pressed'),'true');
+
+    await snub.click();
+    const noCarriers=page.getByRole('heading',{name:'No confirmed carriers match your search',exact:true});
+    await noCarriers.waitFor();
+    assert.equal(await cards.count(),0);
+    assert.equal(await page.locator('#results .remaining-ships, #results [data-suggest]').count(),0);
+    const persisted=await savedAnswers();
+    assert.deepEqual(persisted.activities,['combat']);
+    assert.deepEqual(persisted.companion,['medium_vehicle','snub']);
+    assert.ok(['length','brings','item'].every(field=>!Object.hasOwn(persisted,field)));
+    await page.reload();
+    await page.waitForFunction(()=>!document.getElementById('solve').disabled);
+    assert.equal(await mediumVehicle.getAttribute('aria-pressed'),'true');
+    assert.equal(await snub.getAttribute('aria-pressed'),'true');
+    await page.locator('#solve').click();
+    await noCarriers.waitFor();
+    await page.getByRole('button',{name:'Clear carry choices',exact:true}).click();
+    await shipCard.getByText('Best fit',{exact:true}).waitFor();
+    assert.equal(await carryQuestion.locator('[aria-pressed="true"]').count(),0);
+    assert.equal(await answer('activities','combat').getAttribute('aria-pressed'),'true');
+    assert.deepEqual((await savedAnswers()).companion,[]);
+    await answer('activities','salvage').click();
+    await answer('focus','everything').click();
+    await mediumVehicle.click();
+    await page.locator('#solve').click();
+    await shipCard.getByText('Deploys a Test Shuttle for salvage.',{exact:true}).waitFor();
+    assert.deepEqual(await matches.allTextContents(),['a Test Rover on its loading ramp','a Test Shuttle in its hangar']);
+    assert.match(await shipCard.locator('.carry-status').innerText(),/have been carried together/);
+    await page.unroute('**/stock.json');
     await page.locator('#start-again').click();
     await page.locator('#budget-band').selectOption('500000');
     await page.locator('#solve').click();
@@ -93,7 +181,6 @@ const root=path.resolve(__dirname,'..');
     assert.equal(await page.locator('#results-heading').evaluate(el=>el===document.activeElement),true);
     await page.locator('#guided-view').click();
     await answer('activities','combat').click();
-    await answer('length','hour').click();
     await page.locator('#budget-band').selectOption('');
     await page.locator('#solve').click();
     await page.locator('[data-upgrade="0"]').waitFor();
@@ -101,7 +188,7 @@ const root=path.resolve(__dirname,'..');
     const shortlist=await page.locator('#results .ship-card h3').allTextContents();
     assert.deepEqual(shortlist,['Test Ship']);
     const reason=await page.locator('#results .ship-card .reason').first().textContent();
-    assert.match(reason,/^You play alone for about an hour and want to wander and live aboard, and to fight other ships\. This pick covers fighting other ships\. You fly it and fire its one gun yourself\./);
+    assert.match(reason,/^You play alone and want to wander and live aboard, and to fight other ships\. This pick covers fighting other ships\. You fly it and fire its one gun yourself\./);
     await page.locator('#results .ship-card details.ship-facts summary').first().click();
     assert.equal(await page.locator('#results .ship-card .fact-alone dd').first().textContent(),'Everything works from the pilot seat.');
     await page.locator('[data-upgrade="0"]').click();
@@ -110,7 +197,8 @@ const root=path.resolve(__dirname,'..');
     await page.locator('#guided-view').click();
     assert.deepEqual(await page.locator('#results .ship-card h3').allTextContents(),shortlist);
     assert.equal(await answer('who','alone').getAttribute('aria-pressed'),'true');
-    assert.equal(await answer('length','hour').getAttribute('aria-pressed'),'true');
+    assert.equal(await answer('activities','exploration').getAttribute('aria-pressed'),'true');
+    assert.equal(await answer('activities','combat').getAttribute('aria-pressed'),'true');
     await page.locator('#owned-view').click();
     assert.equal(await page.locator('#ship').inputValue(),selectedShip);
     assert.equal(await page.locator('#ship-fields').isVisible(),true);

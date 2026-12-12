@@ -1,7 +1,6 @@
 'use strict';
-/* Find a ship from a player's session: who plays, for how long, doing what, one ship
-   or a tool, and what comes along. Answers decide which ships qualify, the order of
-   the shortlist and what each reason says. Scores come unchanged from ranking.js. */
+/* Find a ship based on crew, activities, budget, and whether to specialize.
+   Scores come unchanged from ranking.js. */
 const SessionPicks = (() => {
   const Ranking = typeof BuildRanking !== 'undefined' ? BuildRanking : require('./ranking.js');
   // The question's own words; Rescue keeps its activity name.
@@ -9,14 +8,17 @@ const SessionPicks = (() => {
     ['combat','Fighting other ships','fighter'], ['ground','Missions on the ground','ground'], ['hauling','Moving cargo','hauler'],
     ['mining','Mining','mining'], ['salvage','Salvaging wrecks','salvage'], ['exploration','Wandering and living aboard','explorer'],
     ['racing','Racing',null], ['general','A bit of everything','capital'], ['medical','Rescue',null],
+    ['stealth','Stealth',null],
   ];
   const QUESTIONS = {
     who: ['Who plays with you?', [['alone','On my own'],['friend','One friend'],['group','A regular group of three or more']]],
     solo: ['When your friends are offline, should this ship still be useful to you alone?', [['yes','Yes'],['no','No']]],
-    length: ['How long is a normal session?', [['hour','About an hour'],['few','Two or three hours'],['evening','A whole evening']]],
-    activities: ['What do you want to spend it doing?', CHOICES.map(([id,label])=>[id,label])],
+    activities: ['What do you want to do with your ship?', CHOICES.map(([id,label])=>[id,label])],
     focus: ['One ship for everything, or the best tool for one job?', [['everything','One ship for everything'],['one_job','The best tool for one job']]],
-    brings: ['What comes with you?', [['nothing','Nothing'],['vehicle','A ground vehicle'],['ship','A second small ship']]],
+    companion: ['What would you like to carry aboard?', [
+      ['small_vehicle','Small ground vehicle / hoverbike'], ['medium_vehicle','Medium ground vehicle'], ['large_vehicle','Large ground vehicle'],
+      ['snub','Small snub craft'], ['small_fighter','Small fighter'], ['medium_fighter','Medium fighter / utility ship'], ['larger_ship','Larger fighter / utility ship'],
+    ]],
   };
   const WEIGHTS = {general:{cargo:40,shields:20,speed:20,handling:20}, hauling:{cargo:65,shields:15,speed:15,handling:5}};
   const QUICK_MINUTES = 20, LIMIT = 3;
@@ -32,6 +34,7 @@ const SessionPicks = (() => {
   const allGuns = n => n===1 ? 'its one gun' : n===2 ? 'both of its guns' : `all ${count(n)} of its guns`;
   // Cargo matters on these trips; a fighter's empty hold is no loss.
   const CARGO_MATTERS = ['ground','medical','general','hauling','exploration'];
+  const INDUSTRIAL = ['mining','salvage'];
 
   function shortName(name='') {
     const maker = MAKERS.find(m => name.startsWith(m+' '));
@@ -40,15 +43,19 @@ const SessionPicks = (() => {
   function maker(name='') {return MAKERS.find(m => name.startsWith(m+' ')) || '';}
   function normal(answers={}) {
     const pick = (value, allowed) => allowed.includes(value) ? value : null;
-    const activities = [...new Set(Array.isArray(answers.activities) ? answers.activities : [])]
-      .filter(id => CHOICES.some(([choice]) => choice===id)).slice(0,2);
+    const selected = [...new Set(Array.isArray(answers.activities) ? answers.activities : [])]
+      .filter(id => CHOICES.some(([choice]) => choice===id));
+    const jobs = selected.filter(id=>id!=='stealth').slice(0,2);
+    const activities = selected.filter(id=>id==='stealth' || jobs.includes(id));
+    const carry = Array.isArray(answers.companion) ? answers.companion : [answers.companion];
+    const companion = [...new Set(carry)].filter(id=>QUESTIONS.companion[1].some(([choice])=>choice===id));
     const who = pick(answers.who,['alone','friend','group']);
     return {who, ...(who && who!=='alone' && answers.jobs==='passengers'?{jobs:'passengers'}:{}), ...(who==='group' && Number.isInteger(answers.people) && answers.people>=3 ? {people:answers.people}:{}),
-      ...(answers.item && ['vehicle','ship'].includes(answers.brings)?{item:answers.item}:{}), solo: who && who!=='alone' ? pick(answers.solo,['yes','no']) : null,
-      length: pick(answers.length,['hour','few','evening']), activities,
-      focus: pick(answers.focus,['everything','one_job']), brings: pick(answers.brings,['nothing','vehicle','ship'])};
+      solo: who && who!=='alone' ? pick(answers.solo,['yes','no']) : null,
+      activities, focus: pick(answers.focus,['everything','one_job']),
+      companion};
   }
-  const hasPreference = (a, base) => !!(a.activities.length || a.who || a.length || a.focus || a.brings ||
+  const hasPreference = (a, base) => !!(a.activities.length || a.who || a.focus || a.companion.length ||
     base.max_auec!=null || base.max_usd!=null);
   const friends = a => a.who==='friend' ? 1 : a.who==='group' ? (a.people || 3)-1 : 0;
   // A seat that needs a second person adds nothing when the ship must work alone.
@@ -58,11 +65,6 @@ const SessionPicks = (() => {
     const p=profile(row), seats=p.jobs || {};
     if(activity==='hauling') return p.cargo>0 && (p.loading || p.tractor || p.outside_racks || p.vehicle) ? 1:0;
     return seats[{combat:'gun',mining:'mining',salvage:'salvage'}[activity]] || 0;
-  }
-  function carry(row,a) {
-    if(!['vehicle','ship'].includes(a.brings)) return 1;
-    const facts=(profile(row).fits_inside || []).filter(f=>f.kind===a.brings && (!a.item || f.what===a.item));
-    return facts.some(f=>f.fits!==false) ? 1 : facts.some(f=>f.fits===false && (a.item || f.all)) ? -1 : 0;
   }
   const hangar = row => profile(row).hangar?.size || row.market?.hangar || null;
   const price = (row, currency='auec') => row.market?.[currency] > 0 ? row.market[currency] : null;
@@ -91,38 +93,32 @@ const SessionPicks = (() => {
   const capabilities = row => {const p=profile(row); return [p.pilot_guns>0, p.cargo>0, !!p.vehicle].filter(Boolean).length;};
 
   function request(base, activity, index) {
-    return {...base, scope:'class', guided:true, role_first:true, activity, goal:index.activities[activity].goal,
+    return {...base, scope:'class', guided:true, role_first:activity!=='stealth', activity, goal:index.activities[activity].goal,
       search:{...base.search, equipment_mode:'stock', duration:120, full_flight_power:true, allow_scatterguns:false, limit:50,
         ...(WEIGHTS[activity]?{weights:WEIGHTS[activity]}:{})}};
   }
   function passes(row, activity, a) {
     const p = profile(row);
-    if(carry(row,a)<0) return false;
+    if(a.companion.length && !matchCarry(row.ship,a.companion).length) return false;
     if(friends(a) && a.activities.includes('exploration')) {
       const aboard=1+friends(a);
       if((p.travel_seats ?? p.seats ?? row.ship.crew ?? 0)<aboard) return false;
-      if(a.length==='evening' && !(p.bunks>=aboard)) return false;
     }
-    if(friends(a) && a.jobs==='passengers' && (p.seats ?? row.ship.crew ?? 0)<friends(a)+1) return false;
+    if(friends(a) && (a.jobs==='passengers' || activity==='stealth') && (p.seats ?? row.ship.crew ?? 0)<friends(a)+1) return false;
     if(friends(a) && a.jobs!=='passengers' && activity==='combat' && !row.fitted_combat?.gunners) return false;
     if(friends(a) && a.jobs!=='passengers' && activity==='hauling' && !jobs(row,activity)) return false;
     return !alone(a) || soloJob(row, activity);
   }
   function key(row, a, index) {
     const activity=row.activities[0], p=profile(row);
-    return [carry(row,a), a.activities.length>1 && a.focus!=='one_job' ? row.activities.length : 0,
+    return [a.activities.length>1 && a.focus!=='one_job' ? row.activities.length : 0,
       activity==='combat' ? row.score : 0,
       friends(a) && a.jobs!=='passengers' && ['mining','salvage'].includes(activity) ? Math.min(jobs(row,activity),friends(a)):0,
-      activity==='exploration' && friends(a) && a.length==='evening' ? p.quantum_range_km || 0 : 0,
-      activity==='ground' && a.brings==='vehicle' ? Number(!!p.deploys):0,
-      activity==='ground' && a.brings==='vehicle' && friends(a) ? Number(p.cargo>0):0,
       activity==='ground' && friends(a) ? Math.min(friends(a),p.medical?.beds || 0):0,
       activity==='hauling' && friends(a) ? p.cargo:0,
+      Number(!row.activity_craft?.[activity]),
       activity==='mining' && !friends(a) ? Number(!!p.pilot_mines):0,
-      a.length==='hour' ? Number(quick(row)) : 0,
-      activity==='general' && a.length==='hour' ? Number((row.ship.role || '').startsWith('Starter')):0,
       a.focus==='everything' ? capabilities(row) : a.focus==='one_job' ? Number(row.activities.some(x=>builtFor(row,x,index))) : 0,
-      a.activities.length>1 && a.focus!=='one_job' ? row.activities.length : 0,
       -row.position];
   }
   const ahead = (x, y) => {for(let i=0;i<x.length;i++) if(x[i]!==y[i]) return y[i]-x[i]; return 0;};
@@ -153,7 +149,7 @@ const SessionPicks = (() => {
   function otherChoice(pick, rows, a, index, currency) {
     const activity = pick.pick_for || pick.activities[0];
     const others = rows.filter(row => row.ship.id!==pick.ship.id && row.activities.includes(activity));
-    if(activity==='combat') return null;
+    if(activity==='combat' || pick.activity_craft?.[activity]) return null;
     const relevant = g => g==='guns' ? ['combat','general','ground'].includes(activity) : g==='solo' ? a.solo==='yes' : g==='medical' ? activity==='ground' : g==='cargo' ? CARGO_MATTERS.includes(activity) || a.focus==='everything' : true;
     const gains = row => ['solo','jobs','medical','cargo','guns','size','price'].filter(g=>relevant(g) && better(row,pick,g,a,activity,currency));
     for(const compared of profile(pick).compare || []) {
@@ -174,10 +170,15 @@ const SessionPicks = (() => {
   }
   function rankChoices(index, base, a, suggest) {
     const chosen = a.activities.length ? a.activities : ['general'];
+    const industrial = chosen.filter(activity=>INDUSTRIAL.includes(activity));
     const currency = base.max_usd!=null ? 'usd' : 'auec';
     const lists = {}, reports = [], requests = {};
     for(const activity of chosen) {
       const req=request(base,activity,index);
+      if(a.companion.length && !a.activities.length) {
+        req.role_first=false;
+        req.goal='catalogue';
+      }
       if(activity==='combat') req.people=a.jobs==='passengers'?1:1+friends(a);
       const report = Ranking.rank(index, req, false);
       reports.push(report); requests[activity] = report.request;
@@ -187,7 +188,7 @@ const SessionPicks = (() => {
         const canGoAlone=new Set(solo.ordered.map(r=>r.ship.id));
         rows=rows.filter(r=>canGoAlone.has(r.ship.id));
       }
-      if(index.activities[activity].goal==='catalogue') {
+      if(index.activities[activity].goal==='catalogue' && activity!=='stealth') {
         // Ships the game lists only for this job come before starter and mixed ships; then the lower price.
         rows.sort((x,y)=>Number(builtFor(y,activity,index))-Number(builtFor(x,activity,index))
           || (price(x,currency) ?? Infinity)-(price(y,currency) ?? Infinity));
@@ -200,15 +201,114 @@ const SessionPicks = (() => {
       if(seen) {
         seen.activities.push(activity); seen.position=Math.min(seen.position,position);
         if(activity==='combat') seen.combat_fit=row;
+        if(activity==='stealth') seen.quiet=row.quiet;
       } else ships.set(row.ship.id, {...row, activities:[activity], position, ...(activity==='combat'?{combat_fit:row}:{})});
     });
+    if(industrial.length) {
+      const carrierShips = index.ships.filter(({ship})=>!ships.has(ship.id) && fitsAboard(ship).some(f=>industrial.includes(f.activity)));
+      if(carrierShips.length) {
+        const req = {...request(base,industrial[0],index), role_first:false, goal:'catalogue'};
+        const carriers = Ranking.rank({...index,ships:carrierShips},req,false).ordered;
+        carriers.forEach((row,position)=>{
+          if(passes(row,'general',a)) ships.set(row.ship.id,{...row,activities:[],position});
+        });
+      }
+      for(const [id,row] of ships) {
+        const needs = industrial.filter(activity=>!row.activities.includes(activity));
+        const plan = needs.length && industrialPlan(row.ship,a.companion,needs);
+        if(plan) {
+          Object.assign(row,plan);
+          row.activities.push(...Object.keys(plan.activity_craft));
+        }
+        if(!row.activities.length) ships.delete(id);
+      }
+    }
     const rows = [...ships.values()];
+    if(chosen.length>1 || chosen.includes('stealth')) assignCategoryRanks(rows,chosen,lists,index);
+    if(chosen.includes('stealth') && chosen.includes('combat')) {
+      const holds=new Map(index.ships.filter(entry=>entry.combat_hold).map(entry=>[entry.ship.id,entry.combat_hold]));
+      for(const row of rows) if(!row.combat_fit) row.combat_note=holds.get(row.ship.id);
+    }
+    const picks=chosen.includes('stealth') ? stealthPicks(rows,chosen,a,index)
+      : usualPicks(rows,chosen,industrial,a,index,currency);
+    const first = reports[0];
+    let suggestion=null;
+    if(suggest && !rows.length && base['max_'+currency]!=null) {
+      const more=rankChoices(index,{...base,['max_'+currency]:null},a,false);
+      const cheapest=[...more.results,...more.remaining].filter(r=>price(r,currency)!=null).sort((x,y)=>price(x,currency)-price(y,currency))[0];
+      if(cheapest) {
+        const amount=price(cheapest,currency), shown=rankChoices(index,{...base,['max_'+currency]:amount},a,false).results[0];
+        if(shown) suggestion={ship:shown.ship.name,filter:'max_'+currency,amount};
+      }
+    }
+    // Each row keeps the search it was ranked with, under the first activity it came from.
+    return {...first, request:{...base, role_first:first.request.role_first, guided:true, activity:chosen[0], session:a}, requests, session:a, goal:'session',
+      results:picks, remaining:rows.filter(row => !picks.includes(row)), ships_qualified:rows.length,
+      fitted_reference:index.fitted_reference, suggestion, carrier:null,
+      skipped:chosen.includes('stealth') ? reports[chosen.indexOf('stealth')].skipped.filter(s=>!ships.has(s.ship))
+        : chosen.includes('combat') ? reports[chosen.indexOf('combat')].skipped : []};
+  }
+
+  function assignCategoryRanks(rows,chosen,lists,index) {
+    const byId=new Map(rows.map(row=>[row.ship.id,row]));
+    for(const row of rows) row.category_fit={};
+    for(const activity of chosen) {
+      const list=lists[activity];
+      const carriers=rows.filter(row=>row.activity_craft?.[activity]);
+      const total=list.length+carriers.length;
+      let previous, rank=0;
+      list.forEach((candidate,i)=>{
+        const score=activity!=='stealth' && index.activities[activity].goal==='catalogue'
+          ? Number(builtFor(candidate,activity,index)) : candidate.score;
+        if(score!==previous || i===0) rank=i+1;
+        previous=score;
+        byId.get(candidate.ship.id).category_fit[activity]={rank,total,
+          strength:total===1 ? 1 : (total-rank)/(total-1)};
+      });
+      for(const carrier of carriers) carrier.category_fit[activity]={rank:list.length+1,total,
+        strength:total===1 ? 1 : (total-list.length-1)/(total-1)};
+    }
+  }
+  function stealthPicks(rows,chosen,a,index) {
+    const quality=row=>{
+      const fits=Object.values(row.category_fit);
+      return [fits.length, fits.reduce((sum,fit)=>sum+fit.strength,0), Math.min(...fits.map(f=>f.strength))];
+    };
+    rows.sort((x,y)=>ahead(quality(x),quality(y)) || x.ship.name.localeCompare(y.ship.name) || x.ship.id.localeCompare(y.ship.id));
+    const picks=[];
+    function add(row,label) {
+      if(row && !picks.includes(row) && picks.length<LIMIT) {row.stealth_label=label; picks.push(row);}
+    }
+    if(a.focus!=='one_job' || chosen.length===1) {
+      const all=rows[0] && Object.keys(rows[0].category_fit).length===chosen.length;
+      add(rows[0],chosen.length===1?'Stealthiest fit':all?'Best combined fit':'Best partial fit');
+    }
+    if(chosen.length>1) {
+      const dual=rows.filter(row=>Object.keys(row.category_fit).length===chosen.length);
+      const specialists=a.focus==='everything' && dual.length ? dual : rows;
+      for(const activity of chosen) {
+        const order=(x,y)=>(x.category_fit[activity]?.rank ?? Infinity)-(y.category_fit[activity]?.rank ?? Infinity);
+        const best=specialists.filter(row=>row.category_fit[activity]).sort(order)[0];
+        add(best,activity==='stealth'?'Stealth pick':activity==='combat'?'Combat pick':index.activities[activity].name+' pick');
+      }
+      if(picks.length<LIMIT && dual.length) {
+        for(const activity of chosen) {
+          const best=[...dual].sort((x,y)=>x.category_fit[activity].rank-y.category_fit[activity].rank)[0];
+          add(best,activity==='stealth'?'Quietest across your choices':'Strongest '+index.activities[activity].name.toLowerCase()+' across your choices');
+        }
+      }
+    }
+    for(const row of rows) add(row,Object.keys(row.category_fit).length===chosen.length?'Also fits':'Partial fit');
+    return picks;
+  }
+  function usualPicks(rows,chosen,industrial,a,index,currency) {
     const keys = new Map(rows.map(row => [row, key(row,a,index)]));
     rows.sort((x,y)=>ahead(keys.get(x),keys.get(y)));
     const picks = [];
     if(chosen.length>1 && a.focus==='one_job') {
       for(const activity of chosen) {
-        const pool=activity==='combat'?[...rows].sort((x,y)=>(y.combat_fit?.score ?? 0)-(x.combat_fit?.score ?? 0)):rows;
+        const pool=activity==='combat'?[...rows].sort((x,y)=>(y.combat_fit?.score ?? 0)-(x.combat_fit?.score ?? 0))
+          :INDUSTRIAL.includes(activity)?[...rows].sort((x,y)=>Number(!!x.activity_craft?.[activity])-Number(!!y.activity_craft?.[activity])):rows;
         const top = pool.find(row => row.activities.includes(activity) && !picks.includes(row));
         if(top) {top.pick_for=activity; top.pick='best'; picks.push(top);}
       }
@@ -216,7 +316,7 @@ const SessionPicks = (() => {
     for(const row of rows) row.other = otherChoice(row, rows, a, index, currency);
     const lead = picks[0];
     const knownSeats=r=>Math.min(1+friends(a),profile(r).seats ?? r.ship.crew ?? 0);
-    const comparable=r=>(!friends(a) || lead.activities[0]!=='hauling' || knownSeats(r)>=knownSeats(lead)) && carry(r,a)>=carry(lead,a) && (a.focus==='one_job' || r.activities.length>=lead.activities.length) && (a.jobs==='passengers' || !friends(a) || !['combat','mining','salvage','hauling'].includes(lead.activities[0]) ||
+    const comparable=r=>(!friends(a) || lead.activities[0]!=='hauling' || knownSeats(r)>=knownSeats(lead)) && (a.focus==='one_job' || r.activities.length>=lead.activities.length) && (a.jobs==='passengers' || !friends(a) || !['combat','mining','salvage','hauling'].includes(lead.activities[0]) ||
       Math.min(friends(a),jobs(r,lead.activities[0]))>=Math.min(friends(a),jobs(lead,lead.activities[0])));
     const activity = lead?.pick_for || lead?.activities[0], hauling = activity==='hauling';
     const alternatives = rows.filter(r=>!picks.includes(r) && comparable(r) && (activity!=='combat' || r.combat_fit));
@@ -225,29 +325,23 @@ const SessionPicks = (() => {
     const cheaperRows = leadPrice ? alternatives.filter(r => (hauling ? r.activities.includes('hauling') : r!==other)
       && price(r,currency)!=null && price(r,currency)<=leadPrice*.9)
       .sort((x,y)=>(hauling && y.ship.cargo-x.ship.cargo) || price(x,currency)-price(y,currency)) : [];
-    const tiers = row => [0,1,3].map(i=>keys.get(row)[i]).join();
+    const tiers = row => [0,2].map(i=>keys.get(row)[i]).join();
     const cheaper = (!hauling && cheaperRows.find(r=>tiers(r)===tiers(lead))) || cheaperRows[0];
     if(cheaper && other===cheaper) other=cheaperRows[1];
+    const secondary = industrial.length && chosen.find(job=>job!==activity);
+    if(lead && secondary && a.focus!=='one_job' && (!lead.activities.includes(secondary) || !other && !cheaper)) {
+      const options = rows.filter(row=>row!==lead && row.activities.includes(secondary));
+      const specialist = options.find(row=>!row.activity_craft?.[secondary]) || options[0];
+      if(specialist) {
+        specialist.pick='other'; specialist.pick_for=secondary; picks.push(specialist);
+      }
+    }
     if(other && !picks.includes(other) && picks.length<LIMIT-(hauling && cheaper ? 1 : 0)) {other.pick='other'; picks.push(other);}
-    if(cheaper && picks.length<LIMIT) {cheaper.pick='cheaper'; picks.push(cheaper);}
+    if(cheaper && !picks.includes(cheaper) && picks.length<LIMIT) {cheaper.pick='cheaper'; picks.push(cheaper);}
     if(lead && other!==lead.other?.row) lead.other=null;
     const budgetPick=picks.find(r=>r.pick==='cheaper');
     if(budgetPick) lead.cheaper=budgetPick;
-    const first = reports[0];
-    let suggestion=null;
-    if(suggest && !rows.length && base['max_'+currency]!=null) {
-      const more=rankChoices(index,{...base,['max_'+currency]:null},a,false);
-      const cheapest=[...more.results,...more.remaining].filter(r=>price(r,currency)!=null).sort((x,y)=>carry(y,a)-carry(x,a) || price(x,currency)-price(y,currency))[0];
-      if(cheapest) {
-        const amount=price(cheapest,currency), shown=rankChoices(index,{...base,['max_'+currency]:amount},a,false).results[0];
-        if(shown) suggestion={ship:shown.ship.name,filter:'max_'+currency,amount,unchecked:carry(shown,a)===0};
-      }
-    }
-    // Each row keeps the search it was ranked with, under the first activity it came from.
-    return {...first, request:{...base, role_first:true, guided:true, activity:chosen[0], session:a}, requests, session:a, goal:'session',
-      results:picks, remaining:rows.filter(row => !picks.includes(row)), ships_qualified:rows.length,
-      fitted_reference:index.fitted_reference, suggestion, carrier:null,
-      skipped:a.activities.includes('combat') ? (reports[chosen.indexOf('combat')]?.skipped || []) : []};
+    return picks;
   }
 
   // ---------- Words ----------
@@ -255,14 +349,11 @@ const SessionPicks = (() => {
     ground:a=>friends(a)?'to fight on the ground together':'to run missions on the ground',
     hauling:()=>'to move cargo', mining:()=>'to mine', salvage:()=>'to salvage wrecks',
     exploration:()=>'to wander and live aboard', racing:()=>'to race', general:()=>'to do a bit of everything',
-    medical:()=>'to rescue other players'};
-  const HOUR = {combat:'the fight', ground:'the mission', hauling:'the run', mining:'the rocks', salvage:'the wrecks',
-    racing:'the race', medical:'the rescue', exploration:'the trip', general:'playing'};
+    medical:()=>'to rescue other players', stealth:()=>'to stay hidden'};
   function who(a) {
-    const people = {alone:'You play alone', friend:'You play with a friend', group:'You play with a regular group'}[a.who];
-    const time = {hour:'for about an hour', few:'for two or three hours', evening:'for a whole evening'}[a.length];
-    const subject = [people || (time ? 'You play' : ''), time].filter(Boolean).join(' ');
+    const subject = {alone:'You play alone', friend:'You play with a friend', group:'You play with a regular group'}[a.who];
     if(!a.activities.length) return subject ? subject+'.' : null;
+    if(a.activities.length>2) return (subject || 'You')+(subject?' and want ':' want ')+join(a.activities.map(x=>WANT[x](a)))+'.';
     let [one, two] = a.activities.map(x=>WANT[x](a));
     if(two?.endsWith(' together')) one = one.replace(/ together$/, '');
     const wants = 'want '+one+(two ? (one.includes(' and ') ? ', and ' : ' and ')+two : '');
@@ -277,17 +368,54 @@ const SessionPicks = (() => {
     const has = m.beds>1 ? `It has ${count(m.beds)} medical beds.` : 'It has a medical bed.';
     return [`${has} If you die within ${reach(m.reach_km)}, you wake up on board, ${returns(m.returns)} per refill.`, 2];
   }
-  function fitsSentence(p, a, named) {
-    const fits = (p.fits_inside || []).filter(f => f.kind!=='other' && f.fits!==false && (!a.item || f.what===a.item) && f!==named);
-    const wanted = fits.filter(f => f.kind===(a.brings==='ship' ? 'ship' : 'vehicle'));
-    if(!wanted.length) return null;
-    const rest = fits.filter(f => f.kind!==wanted[0].kind && f.fits!==false).slice(0,1);
-    const verb = what => /^(a|an|one|your) /i.test(what) ? 'fits' : 'fits'.slice(0,3);
-    const words = f => f.what==='a ground vehicle' ? 'your ground vehicle' : f.what;
-    const phrase = f => `${words(f)} ${verb(words(f))} ${f.where || 'inside'}`;
-    return capital(join([phrase(wanted[0]), ...rest.map(phrase)]))+'.';
+  const fitsAboard = ship => (ship.profile?.fits_inside || []).filter(f=>f.fits!==false && ['vehicle','ship'].includes(f.kind));
+  function assignCarry([choice,...rest], fits) {
+    if(!choice) return [];
+    for(const fit of fits) {
+      if(!fit.categories?.includes(choice)) continue;
+      const assigned = assignCarry(rest,fits.filter(item=>item!==fit));
+      if(assigned) return [fit,...assigned];
+    }
+    return null;
+  }
+  function matchCarry(ship, choices=[]) {
+    if(!choices.length) return [];
+    const fits=fitsAboard(ship);
+    if(choices.length===1) return fits.filter(f=>f.categories?.includes(choices[0]));
+    for(const items of documentedLoads(ship,fits)) {
+      const match=assignCarry(choices,items);
+      if(match) return match;
+    }
+    return [];
+  }
+  function documentedLoads(ship, fits) {
+    return (ship.profile?.fits_together || []).map(load=>load.items.map(name=>fits.find(f=>f.what===name)))
+      .filter(items=>items.every(Boolean));
+  }
+  function industrialPlan(ship, choices, needs) {
+    const fits=fitsAboard(ship);
+    if(!fits.some(f=>needs.includes(f.activity))) return null;
+    const loads=documentedLoads(ship,fits);
+    if(choices.length<2) loads.push(...fits.map(f=>[f]));
+    let best=null, high=0;
+    for(const items of loads) {
+      const ordered=[...items].sort((x,y)=>Number(needs.includes(y.activity))-Number(needs.includes(x.activity)));
+      const carry=assignCarry(choices,ordered);
+      if(!carry) continue;
+      const used=[...carry,...ordered];
+      const activityCraft=Object.fromEntries(needs.map(activity=>[activity,used.find(item=>item.activity===activity)])
+        .filter(([,craft])=>craft));
+      const craft=Object.values(activityCraft);
+      const priority=(needs.length+1)*craft.length+craft.filter(item=>carry.includes(item)).length;
+      if(priority>high) {
+        high=priority;
+        best={carry_match:carry,activity_craft:activityCraft};
+      }
+    }
+    return best;
   }
   function doing(row, a, activity) {
+    if(row.activity_craft?.[activity]) return [];
     const p = profile(row), out = [];   // [sentence, sentence count, priority]
     const crew = friends(a), seats = p.jobs || {};
     if(crew && a.jobs!=='passengers' && ['combat','mining','salvage'].includes(activity) && jobs(row,activity)<crew)
@@ -304,22 +432,15 @@ const SessionPicks = (() => {
       else if(['combat','general'].includes(activity) && p.pilot_guns>0)
         out.push([`You fly it and fire ${p.crew_guns ? `its ${p.pilot_guns===1 ? 'main gun' : count(p.pilot_guns)+' main guns'}` : allGuns(p.pilot_guns)} yourself.`, 1, 1]);
     }
-    if(a.length==='hour' && quick(row)) {
-      const goal = HOUR[activity];
-      out.push([(p.size || 9)<=2 ? `This ship is small enough to land almost anywhere, so your hour goes on ${goal}.`
-        : `It fits a ${hangar(row).toLowerCase()} hangar and a lost one is back in ${minutes(p.claim.minutes)}, so your hour goes on ${goal}.`, 1, 3]);
-    }
-    let rover = null;
     if(['ground','medical'].includes(activity)) {
       if(activity==='medical' && p.medical) out.push(['Its onboard medical facility can treat an injured player.',1,0]);
       else if(p.medical) {const [text, n]=beds(p, a); out.push([text, n, 0]);}
       else {
-        rover = (p.fits_inside || []).find(f => f.medivac);
-        if(rover) out.push([`${capital(rover.what)} fits ${rover.where || 'in the hold'}, so you wake up near the mission.`, 1, 0]);
+        const rover = fitsAboard(row.ship).find(f=>f.medivac);
+        if(rover) out.push(['You can bring a medical rover for a respawn point near the mission.', 1, 0]);
       }
       if(activity!=='medical' && p.cargo>0) out.push([`It carries ${number(p.cargo)} SCU, room for the loot.`, 1, 1]);
     }
-    if(['vehicle','ship'].includes(a.brings)) {const text = fitsSentence(p, a, rover); if(text) out.push([text, 1, -4]);}
     if(activity==='hauling') {
       out.push([`It carries ${number(p.cargo)} SCU.`, 1, 0]);
       if(p.loading) out.push([p.loading.text+'.', 1, 1]);
@@ -329,26 +450,30 @@ const SessionPicks = (() => {
     if(activity==='salvage' && p.loading) out.push([p.loading.text+'.', 1, 1]);
     if(activity==='general' || a.focus==='everything') {
       const can = [p.pilot_guns>0 && 'fights', p.cargo>0 && `carries ${number(p.cargo)} SCU`,
-        p.vehicle && `holds ${(p.fits_inside || []).find(f=>f.kind==='vehicle' && f.fits!==false).what}`].filter(Boolean);
+        p.vehicle && 'can carry a ground vehicle'].filter(Boolean);
       if(can.length>1) out.push([`It ${join(can)}.`, 1, 1]);
     }
     if(activity==='racing' && row.metrics?.max_speed) out.push([`Its top speed is ${number(row.metrics.max_speed)} m/s.`, 1, 0]);
-    if(activity==='exploration' && crew && p.bunks) out.push([`It has ${plural(p.bunks,'bunk','bunks')}${p.quantum_range_km ? ' and can travel '+reach(p.quantum_range_km)+' on a full quantum tank' : ''}.`,1,0]);
+    if(activity==='exploration' && (p.bunks || p.quantum_range_km)) {
+      const travel = [p.bunks && `has ${plural(p.bunks,'bunk','bunks')}`,
+        p.quantum_range_km && `can travel ${reach(p.quantum_range_km)} on a full quantum tank`].filter(Boolean);
+      out.push([`It ${join(travel)}.`,1,0]);
+    }
     if(activity==='exploration' && p.cargo>0) out.push([`It carries ${number(p.cargo)} SCU of supplies and finds.`, 1, 2]);
     return out;
   }
   function giving(row, a, activity, other) {
     const p = profile(row), out = [];
     for(const fact of p.gives_up || []) {
-      const applies = !fact.when || fact.when==='alone' && (alone(a) || !a.who) || fact.when==='ground' && activity==='ground' || fact.when==='ship' && a.brings==='ship';
-      if(applies) out.push(a.length==='evening' && /^It is slow[,.]/.test(fact.text) ? fact.text.replace(/\.$/, ', so it suits a long evening.') : fact.text);
+      const applies = !fact.when || fact.when==='alone' && (alone(a) || !a.who) || fact.when==='ground' && activity==='ground';
+      if(applies) out.push(fact.text);
     }
     const light = p.pilot_guns===0 || p.gun_size!=null && p.gun_size<=2;
     if(p.cargo===0 && activity==='ground') out.push(`It has no cargo space${light ? ' and light guns' : ''}, so it gets you there and back and leaves the loot behind.`);
     else if(p.cargo===0 && ['general','hauling','exploration'].includes(activity)) out.push('It has no cargo space.');
     if(activity==='combat' && p.pilot_guns===0 && p.crew_guns>0) out.push('The pilot has no guns; its weapons need a crew.');
     else if(p.crew_guns>p.pilot_guns && other?.gains.includes('solo')!==true && (alone(a) || friends(a))) out.push('With just the pilot, most of its guns go unused.');
-    if(friends(a) && a.jobs!=='passengers' && ['combat','mining','salvage'].includes(activity) && !jobs(row,activity)) out.push(a.who==='friend' ? 'Your friend gets no seat with a job, so they ride along.' : 'Your friends get no seat with a job, so they ride along.');
+    if(friends(a) && a.jobs!=='passengers' && ['combat','mining','salvage'].includes(activity) && !row.activity_craft?.[activity] && !jobs(row,activity)) out.push(a.who==='friend' ? 'Your friend gets no seat with a job, so they ride along.' : 'Your friends get no seat with a job, so they ride along.');
     if(['Large','Extra Large'].includes(hangar(row)) && p.claim) out.push(`It needs ${hangar(row)==='Large' ? 'a large' : 'an extra-large'} hangar, and a lost one takes ${minutes(p.claim.minutes)} to come back.`);
     return out;
   }
@@ -376,7 +501,18 @@ const SessionPicks = (() => {
   }
   const sentences = text => (text.match(/[^.!?]+[.!?]+/g) || []).length;
   function reason(row, report) {
-    const a = report.session || normal(), activity = row.pick_for || row.activities?.[0] || a.activities[0] || 'general';
+    const a = report.session || normal(), activity = row.pick_for || row.activities?.find(id=>id!=='stealth') || row.activities?.[0] || a.activities[0] || 'general';
+    if(a.activities.includes('stealth') && a.activities.includes('combat')) {
+      if(!row.combat_fit) return [row.combat_note || 'There is no verified armed gun-damage rating for this ship in your crew configuration.'];
+      if(!row.quiet) return ['A qualifying Stealth mode fit has not been established for this ship.'];
+      return ['Gun damage uses the ship’s armed fit. Stealth uses its quiet power allocation.'];
+    }
+    if(activity==='stealth' && row.quiet) {
+      const fit=row.quiet;
+      if(!fit.parts.length) return ['Standard parts gave the shortest average detection range found for this ship.'];
+      if(fit.stock_ranges_m) return [`With standard parts, the S2 radar can pick it up at about ${number(fit.stock_ranges_m[1])} m.`];
+      return ['The standard fit did not qualify under the same power and cooling conditions.'];
+    }
     const currency = report.request?.max_usd!=null ? 'usd' : 'auec';
     const first = who(a) || (report.request?.['max_'+currency]!=null ? 'It fits your ship budget.' : null);
     const coverage = a.activities.length>1 && row.activities.length===1 ? 'This pick covers '+CHOICES.find(c=>c[0]===activity)[1].toLowerCase()+'.' : null;
@@ -437,7 +573,7 @@ const SessionPicks = (() => {
     if(friendSeats.length) out.push(['friends', 'With friends', capital(join(friendSeats))+'.']);
     if(p.claim) out.push(['claim', 'Lost ship', `Back in ${minutes(p.claim.minutes)}${p.claim.fee ? `, or ${minutes(p.claim.fast_minutes)} for ${number(p.claim.fee)} aUEC` : ''}.`]);
     if(p.medical) out.push(['medical', 'Medical bed', `${capital(plural(p.medical.beds,'bed','beds'))}. You wake up on board within ${reach(p.medical.reach_km)}, ${returns(p.medical.returns)} per refill.`]);
-    const fits = (p.fits_inside || []).filter(f=>f.fits!==false && f.kind!=='other');
+    const fits = fitsAboard(ship);
     if(fits.length) out.push(['fits', 'Fits inside', capital(fits.map(f=>f.where ? `${f.what} ${f.where}` : f.what).join('; '))+'.']);
     const size = p.hangar?.size || market.hangar;
     if(size) out.push(['hangar', 'Hangar', `Needs ${size==='Extra Large' ? 'an extra-large' : 'a '+size.toLowerCase()} hangar.`]);
@@ -448,12 +584,13 @@ const SessionPicks = (() => {
     return out;
   }
   function label(row, report) {
+    if(row.stealth_label) return row.stealth_label;
     if(row.pick_for) return 'Best for '+CHOICES.find(([id])=>id===row.pick_for)[1].toLowerCase();
     const lead = report?.results?.[0], currency = report?.request?.max_usd!=null ? 'usd' : 'auec';
     if(row.pick==='other' && !report.results.some(r=>r.pick==='cheaper') && price(row,currency)!=null && price(lead,currency)!=null
       && price(row,currency)<=price(lead,currency)*.9) return 'A cheaper start';
     return {best:'Best fit', other:'The other choice', cheaper:'A cheaper start'}[row.pick] || 'Also fits';
   }
-  return {CHOICES, QUESTIONS, normal, hasPreference, rank, reason, three, seven, label, shortName, maker, quick, otherChoice};
+  return {CHOICES, QUESTIONS, normal, hasPreference, rank, reason, three, seven, fitsAboard, matchCarry, label, shortName, maker, otherChoice};
 })();
 if(typeof module!=='undefined') module.exports=SessionPicks;

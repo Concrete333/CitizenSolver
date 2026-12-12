@@ -180,7 +180,15 @@ const BuildRanking = (() => {
       if(reason) {skipped.push({ship:ship.id,name:ship.name,reason}); continue;}
       eligible++;
       let selected;
-      if(goal==='catalogue') selected=entry.facts?[{id:'facts',metrics:entry.facts.metrics,score:0}]:[];
+      if(goal==='catalogue' && body.activity==='stealth') {
+        const quiet=index.stealth?.ships[ship.id];
+        if(!quiet?.ranges_m) {
+          skipped.push({ship:ship.id,name:ship.name,reason:quiet?.reason || 'Stealth fit unavailable'});
+          continue;
+        }
+        selected=[{id:'stealth',quiet,metrics:{em:quiet.em,ir:quiet.ir},score:-quiet.ranges_m.reduce((sum,r)=>sum+r,0)/3}];
+      }
+      else if(goal==='catalogue') selected=entry.facts?[{id:'facts',metrics:entry.facts.metrics,score:0}]:[];
       else if(goal==='cargo') selected=entry.cargo?[{id:'cargo',metrics:entry.cargo.metrics,score:entry.cargo.metrics.cargo_scu}]:[];
       else {
         const required={handling:'maneuverability_score',pvp:'maneuverability_score',speed:'max_speed',scm_speed:'scm_speed',stealth:'signature',balanced:'signature'}[goal];
@@ -212,7 +220,7 @@ const BuildRanking = (() => {
     results.sort((a,b)=>b.score-a.score);
     const currency=body.max_usd!=null?'usd':'auec';
     const priceOrder=(a,b)=>(a.market[currency] || Infinity)-(b.market[currency] || Infinity);
-    if(goal==='catalogue') results.sort(priceOrder);
+    if(goal==='catalogue' && body.activity!=='stealth') results.sort(priceOrder);
     const selected=goal==='catalogue' ? results.slice(0,Math.min(5,s.limit)) : body.guided ?
       shortlist(results,Math.min(5,s.limit),goal,s.weights,index.objectives,currency,body.role_first):
       body.upgrade && body.scope==='ship'?results:results.slice(0,s.limit);
@@ -236,7 +244,7 @@ const BuildRanking = (() => {
     const lowest=explainEmpty?null:results.filter(r=>positive(r.market[currency])).sort(priceOrder)[0];
     return {scope:body.scope,goal,results:selected,baseline:null,request:body,ships_considered:considered,ships_eligible:eligible,
       ...(fitted?{fitted_reference:index.fitted_reference}:{}),
-      ...(body.role_first?{remaining:results.filter(row=>!selected.includes(row)),ordered:results}:{}),
+      ...(body.role_first || body.guided?{remaining:results.filter(row=>!selected.includes(row)),ordered:results}:{}),
       ships_qualified:results.length,suggestion,carrier,lowest_price:lowest,skipped,searches,market_downloaded_at:index.market.downloaded_at,data:index.data,
       price_coverage:{excluded_for_missing_budget_price:priceExclusions,returned_with_unknown_budget_price:selected.filter(r=>r.budget_unknown.length).length},globally_optimal:goal==='cargo'?null:false,
       precomputed:{generation:index.generation,created_at:index.created_at,scope:index.scope}};
