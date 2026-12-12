@@ -1,5 +1,5 @@
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 
 from citizensolver.travel import quantum_comparison
 
@@ -33,6 +33,8 @@ class QuantumComparison(unittest.TestCase):
             'Tagged': drive('Tagged', 7.5e-9, 250e6, 4, Tags=['$BLOCKED']),
             'Needs tag': drive('Needs tag', 7.5e-9, 250e6, 4, RequiredTags=['mount']),
             'Missing rate': drive('Missing rate', None, 250e6, 4),
+            'Drive_TEST_01': drive('Drive_TEST_01', 7.5e-9, 250e6, 4),
+            'Placeholder': drive('Placeholder', 7.5e-9, 250e6, 4, Name='<= PLACEHOLDER =>'),
         })
         comparison = quantum_comparison(self.catalogue, self.ship)
         self.assertEqual(comparison['port'], 'drive')

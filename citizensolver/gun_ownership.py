@@ -1,11 +1,10 @@
 """Operating stations reviewed against the 4.10.3 export."""
-from functools import lru_cache
 import hashlib
 import json
+from functools import lru_cache
 from pathlib import Path
 
 from .catalogue import kind
-
 
 TURRETS = ('RemoteTurrets', 'MannedTurrets', 'PdcTurrets', 'AutonomousTurrets')
 

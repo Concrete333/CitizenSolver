@@ -1,15 +1,15 @@
 """Exercise fitted combat on public 4.10.3 through local and generated static routes."""
 import argparse
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
-from threading import Thread
 import time
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
 from unittest.mock import patch
 from urllib.request import Request, urlopen
 
@@ -20,7 +20,6 @@ from citizensolver.market import read_market
 from citizensolver.precompute import compile_catalogue, export_site
 from citizensolver.server import handler
 from verification.verify_patch_migration import spec
-
 
 SHIPS = {'MISC_Freelancer', 'MISC_Freelancer_MAX', 'AEGS_Avenger_Titan', 'AEGS_Gladius',
          'DRAK_Cutlass_Black', 'ANVL_Hurricane', 'RSI_Scorpius', 'RSI_Hermes', 'ARGO_RAFT'}

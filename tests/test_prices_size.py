@@ -1,13 +1,20 @@
 """Portable regressions for the real snapshot's B4/B5 price and size failures."""
 import copy
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from citizensolver.catalogue import write_json
-from citizensolver.market import REVIEWED_UEX, exclusion, limits, read_market, sync_market, uex_prices
+from citizensolver.market import (
+    REVIEWED_UEX,
+    exclusion,
+    limits,
+    read_market,
+    sync_market,
+    uex_prices,
+)
 from citizensolver.workbench import search_workbench, shortlist
 from tests.helpers import REVISION, fixture, market_fixture
 
@@ -121,10 +128,12 @@ class PricesAndSize(unittest.TestCase):
         self.assertEqual(result['ships']['fallback']['price_source'],'FleetYards')
         self.assertEqual(json.loads(cache.read_text(encoding='utf-8')),result)
         before=cache.read_bytes()
-        with patch('citizensolver.market.Catalogue',return_value=self.c), patch(
-                'citizensolver.market.get_json',side_effect=[fy,{'status':'error','data':[]}]):
-            with self.assertRaisesRegex(ValueError,'previous cache retained'):
-                sync_market(self.temp.name)
+        with (
+            patch('citizensolver.market.Catalogue', return_value=self.c),
+            patch('citizensolver.market.get_json', side_effect=[fy, {'status': 'error', 'data': []}]),
+            self.assertRaisesRegex(ValueError, 'previous cache retained'),
+        ):
+            sync_market(self.temp.name)
         self.assertEqual(cache.read_bytes(),before)
 
     def test_unknown_price_opt_in_counts_budget_uncertainty_without_bypassing_routes(self):
@@ -158,9 +167,11 @@ class PricesAndSize(unittest.TestCase):
             self.assertEqual([r['score'] for r in rows],sorted([scores[r['ship']['id']] for r in rows],reverse=True))
             self.assertTrue(any(r['reason']=='Ship size unknown' for r in report['skipped']))
             self.assertEqual(report['request']['ship_size'],band)
-        for bad in ('capital',4,True):
-            with self.assertRaises(ValueError): limits({'ship_size':bad})
-        with self.assertRaises(ValueError): limits({'include_unknown_prices':'true'})
+        for bad in ('capital', 4, True):
+            with self.assertRaises(ValueError):
+                limits({'ship_size': bad})
+        with self.assertRaises(ValueError):
+            limits({'include_unknown_prices': 'true'})
 
     def test_guided_alternatives_are_ranked_even_when_cheapest_is_selected_first(self):
         def row(score,damage,price):

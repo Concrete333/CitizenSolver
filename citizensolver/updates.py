@@ -1,11 +1,17 @@
 """Cached public update discovery and validated activation; shared by local/hosted adapters."""
-from datetime import datetime, timezone
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
-from .catalogue import Catalogue, DEFAULT_DATA, SOURCE, get_json, sync, write_json
+from .catalogue import DEFAULT_DATA, SOURCE, Catalogue, get_json, sync, write_json
 from .engine import MODEL_VERSION
-from .validation import CONTRACT_VERSION, IDENTITY_REPORT_FIELDS, SnapshotValidationError, validate_snapshot, version_parts
+from .validation import (
+    CONTRACT_VERSION,
+    IDENTITY_REPORT_FIELDS,
+    SnapshotValidationError,
+    validate_snapshot,
+    version_parts,
+)
 
 CHECK_SECONDS = 6 * 60 * 60
 CACHE_SECONDS = 24 * 60 * 60
@@ -13,7 +19,7 @@ CACHE_SECONDS = 24 * 60 * 60
 
 def stale(timestamp, seconds):
     try:
-        return (datetime.now(timezone.utc) - datetime.fromisoformat(timestamp)).total_seconds() >= seconds
+        return (datetime.now(UTC) - datetime.fromisoformat(timestamp)).total_seconds() >= seconds
     except (TypeError, ValueError):
         return True
 
@@ -33,7 +39,7 @@ def check_updates(folder=DEFAULT_DATA, *, force=False):
     if (not force and status.get('model_version') == MODEL_VERSION and status.get('contract_version') == CONTRACT_VERSION
             and status.get('state') != 'checking' and not stale(status.get('checked_at'), CHECK_SECONDS)):
         return status
-    status = {'checked_at':datetime.now(timezone.utc).isoformat(), 'model_version':MODEL_VERSION, 'contract_version':CONTRACT_VERSION,
+    status = {'checked_at':datetime.now(UTC).isoformat(), 'model_version':MODEL_VERSION, 'contract_version':CONTRACT_VERSION,
               'state':'checking', 'message':'Checking public candidates; saved calculations are unchanged.'}
     write_json(folder / 'update-status.json', status)
     try:

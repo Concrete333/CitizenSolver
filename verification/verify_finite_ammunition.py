@@ -5,8 +5,8 @@ The stock weapon and ship records are read-only. Short magazines are in memory.
 """
 import argparse
 import math
-from pathlib import Path
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -15,7 +15,6 @@ from citizensolver.catalogue import Catalogue
 from citizensolver.comparison import compare_loadouts
 from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.equipment import read_equipment
-
 
 GLADIUS = 'AEGS_Gladius'
 TITAN = 'AEGS_Avenger_Titan'

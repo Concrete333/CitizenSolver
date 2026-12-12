@@ -28,7 +28,7 @@ FIT_CATEGORIES = {
 # A person sits in these to work what they carry.
 CREWED = ('TurretBase.MannedTurret', 'UtilityTurret.MannedTurret', 'WeaponMount.WeaponControl')
 # Seats that work remote turrets or torpedoes from inside the ship.
-OPERATOR_SEAT = re.compile(r'gunner|turret_?console|turretseat|remote_?turret|support|torpedo', re.I)
+OPERATOR_SEAT = re.compile(r'gunner|turret_?console|turretseat|remote_?turret|support|torpedo', re.IGNORECASE)
 DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
 FIGHTS = ('players', 'small', 'big')
 VERDICTS = ('good', 'fair', 'poor')
@@ -367,7 +367,7 @@ def profile(catalogue, ship, facts=None):
     seating = ship.get('Seating') or {}
     seats = seating.get('Seats') or []
     # Some escape-pod bunks are exported as seats, along with their loose bedding.
-    seat_beds = [s for s in seats if re.search(r'_seat_bed(?:_|$)', s.get('ClassName', ''), re.I)]
+    seat_beds = [s for s in seats if re.search(r'_seat_bed(?:_|$)', s.get('ClassName', ''), re.IGNORECASE)]
     bedding = [s for s in seats if 'bedding' in s.get('ClassName', '').lower()]
     out['bunks'] = max(len(seat_beds), sum(not bed.get('IsMedical') for bed in seating.get('Beds') or []))
     if seats:

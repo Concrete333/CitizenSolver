@@ -1,15 +1,29 @@
 import copy
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from citizensolver.catalogue import Catalogue, PATCH_4103_REVISION, PATCH_4103_VERSION, combat_input_digest, sync, write_json
+from citizensolver.catalogue import (
+    PATCH_4103_REVISION,
+    PATCH_4103_VERSION,
+    Catalogue,
+    combat_input_digest,
+    sync,
+    write_json,
+)
 from citizensolver.updates import check_updates, ensure_data
-from citizensolver.validation import IDRIS_P_CONFLICTS, IDRIS_P_OWNERSHIP_DIGESTS, SnapshotValidationError, combat_hold, ownership_digest, validate_snapshot
+from citizensolver.validation import (
+    IDRIS_P_CONFLICTS,
+    IDRIS_P_OWNERSHIP_DIGESTS,
+    SnapshotValidationError,
+    combat_hold,
+    ownership_digest,
+    validate_snapshot,
+)
 from citizensolver.workbench import search_workbench
-from tests.helpers import fixture, REVISION
+from tests.helpers import REVISION, fixture, snapshot_source
 
 
 class Updates(unittest.TestCase):
@@ -63,11 +77,18 @@ class Updates(unittest.TestCase):
             self.active_version()
             original = (self.root/'manifest.json').read_bytes()
             items, ships = copy.deepcopy(self.item_rows), copy.deepcopy(self.ship_rows)
-            if problem == 'duplicate': ships.append(copy.deepcopy(ships[0]))
-            if problem == 'physics': next(r['stdItem'] for r in items if r['stdItem']['ClassName']=='shield')['Shield'].pop('MaxShieldHealth')
-            if problem == 'identity': ships[0]['UUID']='different'
-            def read(url): return ships if url.endswith('/ships.json') else items
-            with patch('citizensolver.catalogue.get_json', side_effect=read), self.assertRaises(ValueError):
+            if problem == 'duplicate':
+                ships.append(copy.deepcopy(ships[0]))
+            elif problem == 'physics':
+                shield = next(r['stdItem'] for r in items if r['stdItem']['ClassName'] == 'shield')
+                shield['Shield'].pop('MaxShieldHealth')
+            elif problem == 'identity':
+                ships[0]['UUID'] = 'different'
+
+            with (
+                patch('citizensolver.catalogue.get_json', side_effect=snapshot_source(ships, items)),
+                self.assertRaises(ValueError),
+            ):
                 sync(self.root, {'duplicate':'c','physics':'d','identity':'e'}[problem]*40, '4.10.2-LIVE.124')
             self.assertEqual((self.root/'manifest.json').read_bytes(), original)
 
@@ -96,9 +117,11 @@ class Updates(unittest.TestCase):
         self.assertEqual((self.root / 'manifest.json').read_bytes(), original)
         self.ship_rows[0]['UUID'] = 'fixture-small'
         self.ship_rows[1]['Armor'].pop('Deflection')
-        with patch('citizensolver.catalogue.get_json', side_effect=self.source_json):
-            with self.assertRaisesRegex(ValueError, 'Reference armor targets missing: medium'):
-                sync(self.root, 'c'*40, '5.0.0-LIVE.125')
+        with (
+            patch('citizensolver.catalogue.get_json', side_effect=self.source_json),
+            self.assertRaisesRegex(ValueError, 'Reference armor targets missing: medium'),
+        ):
+            sync(self.root, 'c'*40, '5.0.0-LIVE.125')
         self.assertEqual((self.root / 'manifest.json').read_bytes(), original)
 
     def test_automatic_failed_download_and_older_public_candidate_preserve_local(self):

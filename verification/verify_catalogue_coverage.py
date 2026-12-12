@@ -6,13 +6,13 @@ current bank against that receipt and tests lossless transport in Node.
 import argparse
 import gzip
 import json
-from pathlib import Path
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from citizensolver.catalogue import Catalogue, DEFAULT_DATA
+from citizensolver.catalogue import DEFAULT_DATA, Catalogue
 from citizensolver.equipment import read_equipment
 from citizensolver.market import read_market
 from citizensolver.optimizer import Search, optimize

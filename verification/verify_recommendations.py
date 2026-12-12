@@ -1,23 +1,31 @@
 """Check current recommendations or replay the 20 November capture, offline."""
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from citizensolver.precompute import identity
-from citizensolver.catalogue import Catalogue, DEFAULT_DATA
+from citizensolver.catalogue import DEFAULT_DATA, Catalogue
 from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.equipment import annotate_equipment, read_equipment
 from citizensolver.fight_loadouts import context, evaluate_fit, scenario
 from citizensolver.market import read_market
-from citizensolver.precompute import (candidate_row, compact_write, encode_index, export_site, fit_key,
-                                      options_payload, read_fight, refresh_index, stock_index)
+from citizensolver.precompute import (
+    candidate_row,
+    compact_write,
+    encode_index,
+    export_site,
+    fit_key,
+    identity,
+    options_payload,
+    read_fight,
+    refresh_index,
+    stock_index,
+)
 from citizensolver.workbench import search_workbench
-
 
 HISTORICAL_REVISION = '1fc283c48f620d2e43974cb99b0dfb6ac68ddb28'
 HISTORICAL_MARKET = '2026-11-20T21:28:26.247113+00:00'

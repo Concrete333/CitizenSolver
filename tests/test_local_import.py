@@ -1,14 +1,14 @@
 import copy
 import hashlib
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from citizensolver.catalogue import Catalogue, write_json
 from citizensolver.engine import weapon_stats
 from citizensolver.fight import read
 from citizensolver.local_import import import_local, sequence_entries
-from helpers import fixture, market_fixture
+from tests.helpers import fixture, market_fixture
 
 
 class LocalImport(unittest.TestCase):

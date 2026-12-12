@@ -4,22 +4,22 @@
 The normal run checks current discovery, prices, role coverage and exact scores.
 """
 import argparse
-from copy import deepcopy
 import json
-from pathlib import Path
 import subprocess
 import sys
 import time
+from copy import deepcopy
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from citizensolver.catalogue import Catalogue, DEFAULT_DATA
+from citizensolver.catalogue import DEFAULT_DATA, Catalogue
 from citizensolver.equipment import read_equipment
 from citizensolver.market import read_market
+from citizensolver.optimizer import Search, optimize, score
 from citizensolver.precompute import compile_catalogue, descriptor, identity
-from citizensolver.optimizer import score, Search, optimize
 from citizensolver.workbench import ACTIVITIES
-from tests.precomputed_oracle import reference_rank, projection
+from tests.precomputed_oracle import projection, reference_rank
 
 
 def node(script, payload):

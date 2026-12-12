@@ -1,9 +1,5 @@
 """Stealth mode keeps exact gear while switching modeled subsystems offline."""
 import json
-from http.server import ThreadingHTTPServer
-from threading import Thread
-import tempfile
-import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -13,7 +9,7 @@ from citizensolver.fight_loadouts import fitted_defenses
 from citizensolver.server import handler
 from citizensolver.stealth_finder import quiet_fit
 from citizensolver.workbench import search_workbench
-from tests.helpers import fixture, item
+from tests.helpers import CatalogueTestCase, item, running_server
 
 
 def spec(build):
@@ -24,12 +20,9 @@ def spec(build):
             'fight_ports': build.get('fight_ports'), 'gun_ownership': build.get('gun_ownership')}
 
 
-class StealthMode(unittest.TestCase):
+class StealthMode(CatalogueTestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.catalogue = fixture(self.temp.name)
-        self.ship = self.catalogue.ship('TEST_Ship')
+        super().setUp()
         self.cooler = self.catalogue.items['cooler']
         self.cooler['ResourceNetwork']['Generation']['Coolant'] = 6
         self.catalogue.items['plant']['Emission']['Ir'] = 100
@@ -146,43 +139,36 @@ class StealthMode(unittest.TestCase):
 
     def test_http_exact_replay_and_comparison_keep_the_magazine_untouched(self):
         self.cooler['ResourceNetwork']['Generation']['Coolant'] = 12
-        with ThreadingHTTPServer(('127.0.0.1', 0), handler(self.catalogue, data_folder=self.temp.name)) as server:
-            server_thread = Thread(target=server.serve_forever, daemon=True)
-            server_thread.start()
-
+        with running_server(handler(self.catalogue, data_folder=self.root), join_timeout=None) as base:
             def post(route, payload):
-                request = Request(f'http://127.0.0.1:{server.server_port}/api/{route}',
+                request = Request(f'{base}/api/{route}',
                                   data=json.dumps(payload).encode(), headers={'Content-Type': 'application/json'})
                 with urlopen(request, timeout=10) as response:
                     return json.load(response)
 
-            try:
-                source = {'ship': 'TEST_Ship', 'swaps': {'p0': 'cannon'}, 'fight_ports': ['p0']}
-                build = post('evaluate', {**source, 'profile': STEALTH_MODE})
-                saved = json.loads(json.dumps(spec(build)))
-                self.assertEqual(post('replay', saved), build)
-                outgoing = post('compare', {'builds': [saved], 'scenario': {'duration': 60, 'hit_fraction': .3}})
-                self.assertEqual(outgoing['results'][0]['weapons'], [])
-                for row in outgoing['results'][0]['timeline']:
-                    self.assertEqual(sum(row['potential_damage'].values()), 0)
-                    self.assertEqual(row['ammunition_remaining'], {'p0': 15})
-                awake = post('evaluate', {**source, 'profile': 'damage'})
-                self.assertTrue(awake['feasible'])
-                self.assertEqual(awake['equipment'], build['equipment'])
-                self.assertEqual(awake['fight_ports'], build['fight_ports'])
-                self.assertGreater(awake['metrics']['duration_dps'], 0)
-                mixed = post('compare', {'builds': [spec(awake), saved], 'target': saved,
-                                         'scenario': {'duration': 60, 'hit_fraction': .3}})
-                firing, parked = [row['timeline'][-1] for row in mixed['results']]
-                self.assertGreater(firing['potential_damage']['Physical'], 0)
-                self.assertLess(firing['ammunition_remaining']['p0'], 15)
-                self.assertEqual(sum(parked['potential_damage'].values()), 0)
-                self.assertEqual(parked['ammunition_remaining'], {'p0': 15})
-                self.assertEqual(mixed['target_defense']['shield_hp'], build['metrics']['shield_hp'])
-                self.assertEqual(mixed['target_defense']['nominal_regen_per_second'], build['metrics']['shield_regen'])
-                with self.assertRaises(HTTPError) as error:
-                    post('optimize', {**source, 'profile': STEALTH_MODE})
-                self.assertIn('Restore ordinary power', error.exception.read().decode())
-            finally:
-                server.shutdown()
-                server_thread.join()
+            source = {'ship': 'TEST_Ship', 'swaps': {'p0': 'cannon'}, 'fight_ports': ['p0']}
+            build = post('evaluate', {**source, 'profile': STEALTH_MODE})
+            saved = json.loads(json.dumps(spec(build)))
+            self.assertEqual(post('replay', saved), build)
+            outgoing = post('compare', {'builds': [saved], 'scenario': {'duration': 60, 'hit_fraction': .3}})
+            self.assertEqual(outgoing['results'][0]['weapons'], [])
+            for row in outgoing['results'][0]['timeline']:
+                self.assertEqual(sum(row['potential_damage'].values()), 0)
+                self.assertEqual(row['ammunition_remaining'], {'p0': 15})
+            awake = post('evaluate', {**source, 'profile': 'damage'})
+            self.assertTrue(awake['feasible'])
+            self.assertEqual(awake['equipment'], build['equipment'])
+            self.assertEqual(awake['fight_ports'], build['fight_ports'])
+            self.assertGreater(awake['metrics']['duration_dps'], 0)
+            mixed = post('compare', {'builds': [spec(awake), saved], 'target': saved,
+                                     'scenario': {'duration': 60, 'hit_fraction': .3}})
+            firing, parked = [row['timeline'][-1] for row in mixed['results']]
+            self.assertGreater(firing['potential_damage']['Physical'], 0)
+            self.assertLess(firing['ammunition_remaining']['p0'], 15)
+            self.assertEqual(sum(parked['potential_damage'].values()), 0)
+            self.assertEqual(parked['ammunition_remaining'], {'p0': 15})
+            self.assertEqual(mixed['target_defense']['shield_hp'], build['metrics']['shield_hp'])
+            self.assertEqual(mixed['target_defense']['nominal_regen_per_second'], build['metrics']['shield_regen'])
+            with self.assertRaises(HTTPError) as error:
+                post('optimize', {**source, 'profile': STEALTH_MODE})
+            self.assertIn('Restore ordinary power', error.exception.read().decode())

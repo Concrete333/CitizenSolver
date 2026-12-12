@@ -1,6 +1,5 @@
 'use strict';
-/* Find a ship based on crew, activities, budget, and whether to specialize.
-   Scores come unchanged from ranking.js. */
+/* Group the ranked results by activity and select a shortlist for the crew and budget. */
 const SessionPicks = (() => {
   const Ranking = typeof BuildRanking !== 'undefined' ? BuildRanking : require('./ranking.js');
   // The question's own words; Rescue keeps its activity name.
@@ -37,8 +36,8 @@ const SessionPicks = (() => {
   const INDUSTRIAL = ['mining','salvage'];
 
   function shortName(name='') {
-    const maker = MAKERS.find(m => name.startsWith(m+' '));
-    return maker ? name.slice(maker.length+1) : name;
+    const prefix = maker(name);
+    return prefix ? name.slice(prefix.length+1) : name;
   }
   function maker(name='') {return MAKERS.find(m => name.startsWith(m+' ')) || '';}
   function normal(answers={}) {

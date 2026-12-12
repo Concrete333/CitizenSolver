@@ -1,13 +1,13 @@
 """Dated UEX purchase/rental quotes and FleetYards pledge/dock references."""
-from collections import defaultdict
-from datetime import datetime, timezone
 import json
 import math
-from pathlib import Path
 import re
+from collections import defaultdict
+from datetime import UTC, datetime
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from .catalogue import Catalogue, DEFAULT_DATA, get_json, write_json
+from .catalogue import DEFAULT_DATA, Catalogue, get_json, write_json
 from .combat import BANDS
 
 UEX_API = 'https://api.uexcorp.uk/2.0/'
@@ -138,7 +138,7 @@ def sync_market(folder=DEFAULT_DATA):
             record.update(fleetyards_auec=record.get('auec'), fleetyards_locations=record.get('locations', []),
                           auec=buy, locations=locations, in_game_listing=True, price_source='UEX')
     result = {'schema_version': 2, 'source': 'UEX + FleetYards',
-              'downloaded_at': datetime.now(timezone.utc).isoformat(),
+              'downloaded_at': datetime.now(UTC).isoformat(),
               'identity_game_version': catalogue.manifest['game_version'],
               'identity_revision': catalogue.manifest['revision'], 'ships': records,
               'uex_unresolved_ship_ids': unresolved,

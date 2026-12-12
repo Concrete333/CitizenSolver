@@ -4,7 +4,13 @@ import tempfile
 import unittest
 
 from citizensolver.engine import ShipModel
-from citizensolver.ship_roster import exclusion, review_changes, reviewed_removals, reviewed_ships, seller_exceptions
+from citizensolver.ship_roster import (
+    exclusion,
+    review_changes,
+    reviewed_removals,
+    reviewed_ships,
+    seller_exceptions,
+)
 from citizensolver.validation import export_checks, validate_snapshot
 from citizensolver.workbench import search_workbench, shortlist
 from tests.helpers import fixture, market_fixture
@@ -117,12 +123,16 @@ class ReviewSearch(unittest.TestCase):
         report=validate_snapshot(self.c)
         self.assertEqual(report['export_checks']['counts'],{})
         self.assertEqual(report['shield_hp_source_disagreements'][0]['modeled_fitted_hp'],3000)
-        model=ShipModel(self.c,self.ship); r=model.evaluate(); r['metrics']['shield_hp']=2000
+        model = ShipModel(self.c, self.ship)
+        r = model.evaluate()
+        r['metrics']['shield_hp'] = 2000
         self.assertEqual(export_checks(model,r)[0]['field'],'fitted_shield_hp')
         # An active replacement changes HP while the spare's HP stays in the pool.
         replacement=copy.deepcopy(self.c.items['shield'])
-        replacement.update(ClassName='replacement');replacement['Shield']['MaxShieldHealth']=2500
-        self.c.items['replacement']=replacement;self.c.by_type['Shield'].append(replacement)
+        replacement.update(ClassName='replacement')
+        replacement['Shield']['MaxShieldHealth'] = 2500
+        self.c.items['replacement'] = replacement
+        self.c.by_type['Shield'].append(replacement)
         self.c._options.clear()
         self.assertEqual(ShipModel(self.c,self.ship).evaluate({'p3':'replacement'})['metrics']['shield_hp'],4500)
 

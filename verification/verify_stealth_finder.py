@@ -2,12 +2,12 @@
 import argparse
 import csv
 import json
+import sys
 from collections import Counter
 from pathlib import Path
-import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from citizensolver.catalogue import Catalogue, DEFAULT_DATA
+from citizensolver.catalogue import DEFAULT_DATA, Catalogue
 from citizensolver.engine import MODEL_VERSION, STEALTH_MODE, ShipModel
 from citizensolver.equipment import offers_for, read_equipment, reported_unit_price
 from citizensolver.insights import military_a_radars

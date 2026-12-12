@@ -1,13 +1,13 @@
 """Verify the 4.10.3 gun review against immutable data and the local player paths."""
 import argparse
-from collections import Counter
-from copy import deepcopy
-from http.server import ThreadingHTTPServer
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from collections import Counter
+from copy import deepcopy
+from http.server import ThreadingHTTPServer
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from types import SimpleNamespace
@@ -15,11 +15,11 @@ from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from citizensolver import fight
 from citizensolver.catalogue import Catalogue, walk_ports
 from citizensolver.comparison import replay
 from citizensolver.engine import ShipModel
 from citizensolver.equipment import read_equipment
-from citizensolver import fight
 from citizensolver.fight_loadouts import fighting_stations
 from citizensolver.gun_ownership import load_review, mount_evidence, reviewed_mounts
 from citizensolver.market import read_market
@@ -28,7 +28,6 @@ from citizensolver.server import handler
 from citizensolver.ship_facts import gun_ports, load_facts
 from citizensolver.validation import IDRIS_P_CONFLICTS, combat_hold, validate_snapshot
 from verification.verify_patch_migration import assert_exact, spec
-
 
 PINNED = '67ba5ef30b0a2fca4293af2b8d236df9be7371a2'
 OLD_BANK = 'e4f4a2adecc7b504a7c35f627dae2b631b249334b16ce75c842f13a4f6a4339b'

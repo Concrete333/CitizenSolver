@@ -1,5 +1,6 @@
 """Conservative removal/reinstallation of exported, editable single-gun gimbals."""
 from copy import deepcopy
+
 from .catalogue import compatible, kind, tags, walk_ports
 
 

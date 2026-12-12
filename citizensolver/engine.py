@@ -1,12 +1,12 @@
 """Deterministic experimental SCM model. See docs/model.md for assumptions."""
 from __future__ import annotations
 
-from functools import lru_cache
 import math
+from functools import lru_cache
 
 from .catalogue import display_name, kind, walk_ports
-from .insights import finite, stealth_profile, handling_profile
-from .combat import weapon_references, aggregate_references, missile_inventory
+from .combat import aggregate_references, missile_inventory, weapon_references
+from .insights import finite, handling_profile, stealth_profile
 
 MODEL_VERSION = "scm-estimate-11"
 STEALTH_MODE = "stealth_mode"
@@ -230,7 +230,13 @@ class ShipModel:
         self.combat_hold = combat_hold(catalogue, ship['ClassName'])
         self.ports = dict((p["PortId"], (p, editable)) for p, editable in walk_ports(ship["Loadout"]))
         self.stock = {key: p["ClassName"] for key, (p, _) in self.ports.items() if p.get("ClassName")}
-        from .ship_facts import gun_controls, gun_ports, load_facts, recorded, seat_assignment
+        from .ship_facts import (
+            gun_controls,
+            gun_ports,
+            load_facts,
+            recorded,
+            seat_assignment,
+        )
         kept = recorded(catalogue, ship["ClassName"], load_facts())
         ownership = gun_ports(catalogue, ship, kept)
         self.pilot_ports = {chain[-1]['PortId'] for chain, who in ownership if who == 'pilot'}

@@ -1,29 +1,30 @@
 """Versioned local build catalogue. Ranking consumes files, never a live solve."""
-from copy import deepcopy
-from datetime import datetime, timezone
-from functools import lru_cache
 import hashlib
 import json
 import re
-from pathlib import Path
 import shutil
 import time
+from copy import deepcopy
+from datetime import UTC, datetime
+from functools import lru_cache
+from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from . import fight, fitted_combat
 from .catalogue import DEFAULT_DATA, display_name, kind, walk_ports
 from .combat import FINDER_METRIC, FINDER_VERSION
 from .engine import MODEL_VERSION, STEALTH_MODE, ModelError, ShipModel
-from .insights import military_a_radars
 from .equipment import annotate_equipment, offers_for, reported_unit_price
 from .gun_ownership import mark_build, review_key, ship_key
-from .market import HANGARS, BANDS, landing_market
+from .insights import military_a_radars
+from .market import BANDS, HANGARS, landing_market
 from .optimizer import PRIORITIES, Search, optimize
-from .ship_facts import load_facts, profile as ship_profile, ship_art
+from .ship_facts import load_facts, ship_art
+from .ship_facts import profile as ship_profile
 from .ship_roster import exclusion as roster_exclusion
 from .stealth_finder import quiet_fit
 from .validation import combat_hold
-from .workbench import OBJECTIVES, ACTIVITIES, has_quantum_drive, search_workbench
+from .workbench import ACTIVITIES, OBJECTIVES, has_quantum_drive, search_workbench
 
 SCHEMA = 1
 TRANSPORT = "metric-palettes-v1"
@@ -493,7 +494,7 @@ def compile_catalogue(catalogue, market, equipment, folder=DEFAULT_DATA, *, prog
     check_stop()
     index = {'schema': SCHEMA, 'fitted_reference': fitted_combat.reference(catalogue), 'generation': generation, 'data': catalogue.manifest, 'model_version': MODEL_VERSION,
              'gun_ownership': review_key(catalogue),
-             'created_at': datetime.now(timezone.utc).isoformat(), 'conditions': CONDITIONS, 'recipes': recipes,
+             'created_at': datetime.now(UTC).isoformat(), 'conditions': CONDITIONS, 'recipes': recipes,
              'priorities': PRIORITIES, 'objectives': OBJECTIVES, 'hangars': HANGARS, 'size_bands': BANDS,
              'market': market, 'equipment_downloaded_at': equipment.get('downloaded_at'), 'ships': entries,
              'scope': 'Ranked among finite precomputed builds; constraints may require a custom local search.'}

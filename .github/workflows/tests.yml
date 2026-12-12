@@ -17,6 +17,10 @@ jobs:
           node-version: '22'
       - run: python -m unittest discover -s tests -q --durations 10
       - run: python -m compileall -q citizensolver tests
+      - run: node --check citizensolver/static/api.js
+      - run: node --check citizensolver/static/preferences.js
+      - run: node --check citizensolver/static/finder.js
+      - run: node --check citizensolver/static/comparison.js
       - run: node --check citizensolver/static/app.js
       - run: node tests/test_priorities.js
       - run: node tests/test_library.js

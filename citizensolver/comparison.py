@@ -1,6 +1,14 @@
 """Replay exact fits, project outgoing damage, and compare named matchups."""
 import math
-from .engine import MODEL_VERSION, STEALTH_MODE, ModelError, ShipModel, _finite_damage, weapon_stats
+
+from .engine import (
+    MODEL_VERSION,
+    STEALTH_MODE,
+    ModelError,
+    ShipModel,
+    _finite_damage,
+    weapon_stats,
+)
 from .gun_ownership import ship_key
 
 
@@ -41,8 +49,8 @@ def replay(catalogue, spec, *, recalculate=False, duration=None, equipment_marke
 
 def change_mounts(catalogue, spec, mounts):
     """Move each applied gun between its verified sockets, preserving exact pips."""
-    from .mounts import mount_choices, configured_ship
     from .catalogue import compatible, walk_ports
+    from .mounts import configured_ship, mount_choices
     before = replay(catalogue, spec)
     ship = catalogue.ship(spec['ship'])
     configured_ship(catalogue, ship, mounts)  # Validate before moving equipment.

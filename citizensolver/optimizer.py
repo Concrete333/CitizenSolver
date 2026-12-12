@@ -1,14 +1,14 @@
 """Bounded, deterministic beam search; never claims a global optimum."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
-from functools import cache
 import math
 import time
+from dataclasses import asdict, dataclass, field
+from functools import cache
 
-from .engine import STEALTH_MODE, ModelError, ShipModel, validate_component
 from .catalogue import display_name, kind
 from .combat import FINDER_METRIC
+from .engine import STEALTH_MODE, ModelError, ShipModel, validate_component
 from .equipment import offers_for, parts_to_buy, reported_unit_price
 from .validation import combat_hold
 

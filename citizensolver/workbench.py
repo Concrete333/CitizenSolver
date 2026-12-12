@@ -1,14 +1,15 @@
 """User-facing objective definitions and filtered ship searches."""
-from dataclasses import replace
 import math
-from .optimizer import PRIORITIES, Search, optimize, require_optimization_power
-from .engine import ModelError, required_number, ShipModel
+from dataclasses import replace
+
+from .catalogue import kind, walk_ports
 from .combat import FINDER_DURATION, FINDER_METRIC, missile_inventory
-from .catalogue import walk_ports, kind
-from .ship_roster import exclusion as roster_exclusion
-from .market import BANDS, limits, exclusion, missing_budget_prices, landing_market
+from .engine import ModelError, ShipModel, required_number
 from .equipment import annotate_equipment
+from .market import BANDS, exclusion, landing_market, limits, missing_budget_prices
+from .optimizer import PRIORITIES, Search, optimize, require_optimization_power
 from .ship_facts import profile as ship_profile
+from .ship_roster import exclusion as roster_exclusion
 from .validation import combat_hold
 
 OBJECTIVES = [
@@ -56,7 +57,7 @@ def has_quantum_drive(ship):
 
 
 def explain(result, ship, body):
-    m = result['metrics']
+    _ = result['metrics']  # Require metrics before attaching an explanation.
     weights = body.get('search', {}).get('weights', {})
     scores = result.get('priority_scores', {})
     leaders = sorted(scores, key=lambda k: scores[k] * weights.get(k, 0), reverse=True)

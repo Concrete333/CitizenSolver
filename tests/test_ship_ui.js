@@ -132,7 +132,11 @@ assert.match(art,/meteor-400\.webp 400w/);
 assert.doesNotMatch(ui.previewHTML({...ships[1],art:'"><script>'},{}),/<script>/,'Only plain slugs become picture addresses');
 const page=fs.readFileSync(path.join(__dirname,'../citizensolver/static/index.html'),'utf8');
 assert.ok(page.indexOf('class="panel library-panel"')>page.indexOf('id="results"'));
-assert.ok(page.indexOf('/ship-ui.js')<page.indexOf('/app.js'));
+const scripts=Array.from(page.matchAll(/<script defer src="\/(.+?\.js)"><\/script>/g),match=>match[1]);
+assert.equal(new Set(scripts).size,scripts.length,'Each script loads once');
+for(const name of ['ship-ui.js','api.js','preferences.js','finder.js','comparison.js']) {
+  assert.ok(scripts.includes(name) && scripts.indexOf(name)<scripts.indexOf('app.js'),name+' loads before app.js');
+}
 console.log('Ship UI: plain cards, unchanged values, exact picker identities, missing/unsafe images and library order passed.');
 
 const miningNote=ui.miningNote({role:'Light Mining',role_facts:['Pitman Mining Laser','Drake Ore Pod']},['Light Mining']);

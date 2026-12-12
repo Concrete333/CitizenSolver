@@ -1,12 +1,20 @@
 """The hand-kept ship facts and the plain profile built from one exact ship record."""
 import copy
-from operator import itemgetter
-from unittest.mock import patch
 import tempfile
 import unittest
+from operator import itemgetter
+from unittest.mock import patch
 
 from citizensolver.precompute import stock_index
-from citizensolver.ship_facts import crew, load_art, load_facts, profile, recorded, ship_art, validate
+from citizensolver.ship_facts import (
+    crew,
+    load_art,
+    load_facts,
+    profile,
+    recorded,
+    ship_art,
+    validate,
+)
 from tests.helpers import fixture, market_fixture
 
 

@@ -3,12 +3,19 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
-from .catalogue import Catalogue, DEFAULT_DATA, DEFAULT_REVISION, display_name, sync, write_json
-from .engine import MODEL_VERSION, POWER_PROFILES, ShipModel
+from .catalogue import (
+    DEFAULT_DATA,
+    DEFAULT_REVISION,
+    Catalogue,
+    display_name,
+    sync,
+    write_json,
+)
 from .comparison import replay
+from .engine import MODEL_VERSION, POWER_PROFILES, ShipModel
 from .gun_ownership import mark_build
 from .optimizer import GOALS, Search, compare, optimize
 
@@ -149,9 +156,10 @@ def main(argv=None):
         if args.command == "precompute":
             import math
             import time
-            from .precompute import compile_catalogue, export_site
-            from .market import read_market
+
             from .equipment import read_equipment
+            from .market import read_market
+            from .precompute import compile_catalogue, export_site
             market, equipment = read_market(args.data, catalogue=catalogue), read_equipment(args.data)
             if not math.isfinite(args.time_limit) or args.time_limit <= 0:
                 raise ValueError('Precompute time limit must be positive and finite')

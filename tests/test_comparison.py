@@ -1,23 +1,15 @@
 import copy
-import tempfile
-import unittest
 from unittest.mock import patch
 
 from citizensolver.comparison import compare_loadouts, replay
-from citizensolver.engine import MODEL_VERSION, ShipModel
+from citizensolver.engine import ShipModel
 from citizensolver.equipment import annotate_equipment
 from citizensolver.precompute import options_payload
 from citizensolver.workbench import search_workbench, shortlist
-from tests.helpers import market_fixture, fixture, gun, item
+from tests.helpers import CatalogueTestCase, gun, item, market_fixture
 
 
-class SavedComparison(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.catalogue = fixture(self.temp.name)
-        self.ship = self.catalogue.ship('TEST_Ship')
-
+class SavedComparison(CatalogueTestCase):
     def spec(self, build):
         return {'ship':build['ship']['id'], 'equipment':build['equipment'], 'pips':build['power']['allocation'],
                 'duration':build['scenario']['duration_seconds'], 'revision':build['data']['revision'],
@@ -43,7 +35,8 @@ class SavedComparison(unittest.TestCase):
 
     def test_version_requires_explicit_copy_and_exact_equipment_survives_changed_stock(self):
         build=ShipModel(self.catalogue,self.ship).evaluate()
-        spec=self.spec(build); spec['revision']='old'
+        spec = self.spec(build)
+        spec['revision'] = 'old'
         with self.assertRaisesRegex(ValueError,'explicitly recalculate'):
             replay(self.catalogue,spec)
         result=replay(self.catalogue,spec,recalculate=True)
@@ -364,7 +357,9 @@ class SavedComparison(unittest.TestCase):
 
     def test_multiple_generators_power_and_regeneration_at_low_high_power(self):
         for port_id, source in [('plant2',self.ship['Loadout'][1]),('shield2',self.ship['Loadout'][3])]:
-            port=copy.deepcopy(source); port['PortId']=port_id; self.ship['Loadout'].append(port)
+            port = copy.deepcopy(source)
+            port['PortId'] = port_id
+            self.ship['Loadout'].append(port)
         model=ShipModel(self.catalogue,self.ship)
         low=model.evaluate(profile='stealth')
         high=model.evaluate(pips={**low['power']['allocation'],'p3':3,'shield2':3})

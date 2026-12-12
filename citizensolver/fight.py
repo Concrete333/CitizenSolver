@@ -13,7 +13,14 @@ from .catalogue import kind
 from .engine import MODEL_VERSION, ModelError, ShipModel, weapon_stats
 from .equipment import offers_for
 from .gun_ownership import review_key
-from .ship_facts import FIGHTS, gun_controls, gun_ports, load_facts, recorded, seat_assignment
+from .ship_facts import (
+    FIGHTS,
+    gun_controls,
+    gun_ports,
+    load_facts,
+    recorded,
+    seat_assignment,
+)
 from .validation import combat_hold
 from .workbench import ACTIVITIES
 
@@ -74,7 +81,7 @@ def read(catalogue, equipment, facts, folder, *, ships_to_read=None):
             if not item:
                 return None
             try:
-                st, mode = weapon_stats(item), item['Weapon']['Modes'][0]
+                st = weapon_stats(item)
             except (ModelError, KeyError, IndexError, TypeError, ValueError):
                 return None
             d = st['damage_by_type']

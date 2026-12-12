@@ -1,14 +1,14 @@
 """The shared model/data activation contract. Software checks are not game measurements."""
-from collections import Counter
-import hashlib
 import json
 import math
 import re
-from datetime import datetime, timezone
+from collections import Counter
+from datetime import UTC, datetime
 
+from . import gun_ownership as _ownership
 from .catalogue import PATCH_4103_VERSION, SOURCE, kind
-from .engine import MODEL_VERSION, ModelError, ShipModel, weapon_stats
 from .combat import nonnegative as nonnegative_actual
+from .engine import MODEL_VERSION, ModelError, ShipModel, weapon_stats
 from .gun_ownership import review_hold
 from .ship_roster import review_changes, reviewed_identity_rows, reviewed_removals
 
@@ -28,14 +28,7 @@ IDRIS_P_OWNERSHIP_DIGESTS = {
     'AEGS_Idris_P_TSG': 'd6d5e5d0d9417ae79250082282974b803f3e210b184e3a41e647546414a3a148',
     'AEGS_Idris_P_Collector_Military': 'cf19608f96bbde0c5f9bc13da4e8d476937c1ba76b2b7b4b4d3818b099bff2e6',
 }
-TURRET_GROUPS = ('RemoteTurrets', 'MannedTurrets', 'PdcTurrets', 'AutonomousTurrets')
-
-
-def _port_paths(ports, ancestors=()):
-    for port in ports:
-        lineage = (*ancestors, port)
-        yield lineage
-        yield from _port_paths(port.get('Loadout', []), lineage)
+TURRET_GROUPS = _ownership.TURRETS
 
 
 def ownership_digest(ship):
@@ -46,16 +39,14 @@ def ownership_digest(ship):
     def ordered(rows):
         return sorted(rows, key=json.dumps)
 
-    def controls(row):
-        return fields(row, ('HardpointName', 'ClassName', 'UUID', 'Type', 'MountType', 'TurretRole', 'IsPilotSlaveable'))
-
+    controls = _ownership.controls
     fixed = ship.get('Weaponry', {}).get('FixedWeapons', {}).get('Weapons', [])
     evidence = {
         'fixed': ordered(controls(row) for row in fixed),
         'summary': {group: ordered((controls(row), row.get('TurretClassName'), row.get('TurretType'),
                                     ordered(controls(gun) for gun in row.get('Weapons', [])))
                                    for row in ship.get(group, [])) for group in TURRET_GROUPS},
-        'loadout': ordered(tuple(controls(port) for port in path) for path in _port_paths(ship['Loadout'])
+        'loadout': ordered(tuple(controls(port) for port in path) for path in _ownership.paths(ship['Loadout'])
                            if kind(path[-1]) == 'WeaponGun' and path[-1].get('ClassName')),
         'mounts': ordered((controls(mount), ordered(controls(gun) for gun in payload),
                            ordered(fields(station, ('Kind', 'SeatPortId')) for station in mount.get('OperatingStations', [])))
@@ -65,7 +56,7 @@ def ownership_digest(ship):
                          for seat in (ship.get('Seating') or {}).get('Seats', [])),
         'weapon_crew': ship.get('WeaponCrew'),
     }
-    return hashlib.sha256(json.dumps(evidence, sort_keys=True).encode('utf-8')).hexdigest()
+    return _ownership.digest(evidence)
 
 
 def _reviewed_ownership(catalogue, ship_id):
@@ -107,7 +98,7 @@ def export_checks(model, result=None):
     ship = model.ship
     expected_guns = exported_guns(ship)
     actual_guns = Counter(model.stock[p] for p in model.exported_control_ports)
-    all_paths = list(_port_paths(ship['Loadout']))
+    all_paths = list(_ownership.paths(ship['Loadout']))
     fitted_hp = sum(model.catalogue.items[p[-1]['ClassName']]['Shield']['MaxShieldHealth']
                     for p in all_paths if p[-1].get('Type', '').split('.')[0] == 'Shield') if result else 0
     active_hp = sum(model.catalogue.items[p['id']]['Shield']['MaxShieldHealth']
@@ -243,7 +234,7 @@ def validate_snapshot(catalogue, previous=None):
     public_live = channel == 'LIVE' and catalogue.manifest.get('source') == SOURCE
     report = coverage(catalogue)
     report.update(contract_version=CONTRACT_VERSION, model_version=MODEL_VERSION, channel=channel,
-                  checked_at=datetime.now(timezone.utc).isoformat(),
+                  checked_at=datetime.now(UTC).isoformat(),
                   scope='Fitted shield sum, active shield export total, power, gun and missile inventory, reference damage coverage, exact replay and applicable references. Not gameplay certification.')
     report.update(review_changes(version, previous.ships if previous else None, catalogue.ships))
     report['reviewed_ship_count'] = len(catalogue.reviewed_ships)

@@ -1,24 +1,15 @@
 import copy
-import tempfile
-import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from citizensolver.engine import ShipModel
 from citizensolver.equipment import normalize_equipment, offers_for, sync_equipment
-from citizensolver.insights import stealth_profile, handling_profile
+from citizensolver.insights import handling_profile, stealth_profile
 from citizensolver.optimizer import Search, optimize
 from citizensolver.workbench import search_workbench
-from tests.helpers import market_fixture, fixture
+from tests.helpers import CatalogueTestCase, market_fixture
 
 
-class EquipmentAndInsights(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.catalogue = fixture(self.temp.name)
-        self.ship = self.catalogue.ship('TEST_Ship')
-
+class EquipmentAndInsights(CatalogueTestCase):
     def test_exact_identity_npc_price_and_report_provenance(self):
         items = [{'id': 1, 'uuid': 'ABC', 'name': 'Same name'}, {'id': 2, 'uuid': 'DEF', 'name': 'Same name'}]
         row = {'id_item': 1, 'price_buy': 200, 'terminal_name': 'NPC shop', 'terminal_is_player_owned': 0,
@@ -36,11 +27,13 @@ class EquipmentAndInsights(unittest.TestCase):
         self.assertTrue(offers_for({'UUID': 'ABC'}, {'items': normalized}))
 
     def test_failed_refresh_keeps_previous_cache(self):
-        path = Path(self.temp.name) / 'equipment-market.json'
+        path = self.root / 'equipment-market.json'
         path.write_text('{"old":true}')
-        with patch('citizensolver.equipment.get_json', return_value={'status': 'ok', 'data': []}):
-            with self.assertRaises(ValueError):
-                sync_equipment(self.temp.name)
+        with (
+            patch('citizensolver.equipment.get_json', return_value={'status': 'ok', 'data': []}),
+            self.assertRaises(ValueError),
+        ):
+            sync_equipment(self.root)
         self.assertEqual(path.read_text(), '{"old":true}')
 
     def test_shop_mode_retains_stock_and_excludes_unlisted_upgrades(self):

@@ -11,15 +11,20 @@ plans/research-combat-facts-2026-11-20.json. It writes nothing. Standard library
 The measure asks four things of every pair of ships: can it hurt the other, can it hit it, who picks the
 distance, and who lasts longer. One fight is built from those; a ship's rating is how it does across the field.
 """
-import itertools, json, math, statistics, sys, time
+import itertools
+import json
+import math
+import statistics
+import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from citizensolver.catalogue import Catalogue, kind, walk_ports          # noqa: E402
-from citizensolver.engine import ShipModel, weapon_stats                  # noqa: E402
-from citizensolver.equipment import read_equipment, offers_for            # noqa: E402
-from citizensolver.workbench import ACTIVITIES                            # noqa: E402
+from citizensolver.catalogue import Catalogue, kind, walk_ports  # noqa: E402
+from citizensolver.engine import ShipModel, weapon_stats  # noqa: E402
+from citizensolver.equipment import offers_for, read_equipment  # noqa: E402
+from citizensolver.workbench import ACTIVITIES  # noqa: E402
 
 # Every number that is not read from the game files. The sweep changes each in turn.
 P = {

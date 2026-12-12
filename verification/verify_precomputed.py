@@ -3,20 +3,20 @@
 Writes ignored evidence beside this script. No downloads, activation or deployment.
 """
 import json
-from pathlib import Path
 import statistics
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from citizensolver.catalogue import Catalogue, DEFAULT_DATA
-from citizensolver.engine import ShipModel, MODEL_VERSION
-from citizensolver.market import read_market
+from citizensolver.catalogue import DEFAULT_DATA, Catalogue
+from citizensolver.engine import MODEL_VERSION, ShipModel
 from citizensolver.equipment import read_equipment
+from citizensolver.market import read_market
 from citizensolver.precompute import identity
 from citizensolver.workbench import OBJECTIVES
-from tests.precomputed_oracle import reference_rank, projection
+from tests.precomputed_oracle import projection, reference_rank
 
 
 def main(receipt_name='precompute-verified-2026-11-13.json'):

@@ -3,12 +3,19 @@ from __future__ import annotations
 
 import hashlib
 import json
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
-from pathlib import Path
 import re
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
 
-from .catalogue import Catalogue, DEFAULT_DATA, kind, walk_ports, write_bytes, write_json
+from .catalogue import (
+    DEFAULT_DATA,
+    Catalogue,
+    kind,
+    walk_ports,
+    write_bytes,
+    write_json,
+)
 
 
 def sequence_entries(sequence):
@@ -158,7 +165,7 @@ def import_local(export_folder, game_folder, unpacked_folder, exporter_revision,
     hashes = {name: hashlib.sha256(data).hexdigest() for name, data in encoded.items()}
     revision = hashlib.sha1(json.dumps([version, dcb_hash, hashes], sort_keys=True).encode()).hexdigest()
     manifest = {"source": "Local Star Citizen client / ScDataDumper", "revision": revision,
-                "game_version": version, "downloaded_at": datetime.now(timezone.utc).isoformat(),
+                "game_version": version, "downloaded_at": datetime.now(UTC).isoformat(),
                 "game_version_evidence": version_evidence,
                 "channel": channel, "observed_at": None,
                 "sha256": hashes, "build_manifest": build,

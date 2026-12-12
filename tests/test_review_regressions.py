@@ -1,25 +1,19 @@
 """Portable reproductions of the 12913470 review failures; no local game files."""
 import copy
 import json
-from pathlib import Path
-import tempfile
-import unittest
 from unittest.mock import patch
 
 from citizensolver.catalogue import sync
 from citizensolver.engine import ShipModel
-from citizensolver.validation import SnapshotValidationError, coverage, validate_snapshot
-from tests.helpers import fixture
+from citizensolver.validation import (
+    SnapshotValidationError,
+    coverage,
+    validate_snapshot,
+)
+from tests.helpers import CatalogueTestCase, snapshot_source
 
 
-class ReviewRegressions(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
-        self.catalogue = fixture(self.root)
-        self.ship = self.catalogue.ship('TEST_Ship')
-
+class ReviewRegressions(CatalogueTestCase):
     def test_same_class_manned_gun_excluded_remote_separate_and_new_fixed_class_counted(self):
         base = self.ship['Loadout'][0]
         manned = {**base, 'PortId':'manned.loadout.0', 'IsPilotSlaveable':True}
@@ -100,10 +94,11 @@ class ReviewRegressions(unittest.TestCase):
         original = (self.root / 'manifest.json').read_bytes()
         ships = copy.deepcopy(list(self.catalogue.ships.values()))
         ships[0]['ShieldHp'] = 3000
-        items = [{'stdItem':i} for i in self.catalogue.items.values()]
-        def source(url):
-            return ships if url.endswith('/ships.json') else items
-        with patch('citizensolver.catalogue.get_json', side_effect=source), self.assertRaisesRegex(ValueError, 'mismatches increased'):
+        items = [{'stdItem': i} for i in self.catalogue.items.values()]
+        with (
+            patch('citizensolver.catalogue.get_json', side_effect=snapshot_source(ships, items)),
+            self.assertRaisesRegex(ValueError, 'mismatches increased'),
+        ):
             sync(self.root, 'b'*40, 'synthetic')
         self.assertEqual((self.root/'manifest.json').read_bytes(), original)
         rejected = json.loads((self.root/'staging'/('b'*40)/'manifest.json').read_text())

@@ -47,7 +47,7 @@ for(const [, , p] of Object.values(SHIPS)) {
   const fits=p.fits_inside || [];
   Object.assign(p,{ground:!!p.medical || fits.some(f=>f.medivac),vehicle:fits.some(f=>f.kind==='vehicle'),small_ship:fits.some(f=>f.kind==='ship')});
 }
-const metrics=(p,m)=>({reference_duration_dps:(p.pilot_guns || 0)*100,reference_medium_duration_dps:(p.pilot_guns || 0)*100,shield_hp:5000,maneuverability_score:.4,cargo_scu:p.cargo,max_speed:1000,
+const metrics=p=>({reference_duration_dps:(p.pilot_guns || 0)*100,reference_medium_duration_dps:(p.pilot_guns || 0)*100,shield_hp:5000,maneuverability_score:.4,cargo_scu:p.cargo,max_speed:1000,
   pitch:30,yaw:30,signature:5000,em:1000,ir:1000,minimum_weapon_range:2000,minimum_projectile_speed:1000});
 const market={};
 const index={schema:1,generation:'g',data:{revision:'r'},model_version:'m',conditions:{duration:120,full_flight_power:true,allow_scatterguns:false},

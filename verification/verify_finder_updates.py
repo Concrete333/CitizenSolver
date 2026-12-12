@@ -6,11 +6,11 @@ caches. Discovery and download responses are supplied from that seed. Every
 candidate beyond the pinned public export is simulated.
 """
 import argparse
-from http.server import ThreadingHTTPServer
 import json
-from pathlib import Path
 import shutil
 import subprocess
+from http.server import ThreadingHTTPServer
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import patch
@@ -18,6 +18,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from verify_patch_migration import assert_exact, checkpoint, read, run_guided, spec
+
 from citizensolver import catalogue, fight, updates
 from citizensolver.comparison import replay
 from citizensolver.engine import ShipModel
@@ -30,7 +31,6 @@ from citizensolver.server import handler
 from citizensolver.ship_facts import load_facts, recorded
 from citizensolver.ship_roster import exclusion
 from citizensolver.validation import IDRIS_P_CONFLICTS, combat_hold
-
 
 SNAPSHOT = '67ba5ef30b0a2fca4293af2b8d236df9be7371a2'
 PINNED = catalogue.PATCH_4103_REVISION

@@ -1,12 +1,12 @@
 """Compare exact saved fits and their stock baselines against one stock ship."""
-from copy import deepcopy
 import math
+from copy import deepcopy
 
 from . import fight
 from .catalogue import walk_ports
 from .combat import clears_deflection
 from .engine import ModelError, ShipModel
-from .fight_loadouts import fitted_defenses, fighting_stations
+from .fight_loadouts import fighting_stations, fitted_defenses
 from .mounts import configured_ship
 from .validation import combat_hold
 

@@ -140,9 +140,17 @@ Raw game data and imagery are not included in this Git repository. See [data and
 
 ## Verification
 
+Run `ruff check .` with Ruff installed to check Python imports, unused code, whitespace and commented-out code. The rules in `pyproject.toml` keep unsafe fixes disabled. Ruff is optional for running the app and tests.
+
+The workbench uses deferred scripts in the order listed in `citizensolver/static/index.html`. `api.js` handles requests and jobs, `preferences.js` saves view settings, `finder.js` handles questions and search results, and `comparison.js` manages the two comparison lists. `app.js` coordinates startup and view changes.
+
 ```powershell
 python -m unittest discover -s tests -q --durations 10
 python -m compileall -q citizensolver tests
+node --check citizensolver/static/api.js
+node --check citizensolver/static/preferences.js
+node --check citizensolver/static/finder.js
+node --check citizensolver/static/comparison.js
 node --check citizensolver/static/app.js
 node tests/test_priorities.js
 node tests/test_library.js

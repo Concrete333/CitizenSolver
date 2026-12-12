@@ -1,36 +1,26 @@
-from contextlib import redirect_stdout, redirect_stderr
 import io
 import json
-from pathlib import Path
-import tempfile
-from threading import Thread
-from http.server import ThreadingHTTPServer
+from contextlib import redirect_stderr, redirect_stdout
 from types import SimpleNamespace
-import unittest
 from unittest.mock import patch
-from urllib.request import Request, urlopen
 from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
-from citizensolver.catalogue import Catalogue, sync, write_json
+from citizensolver.catalogue import Catalogue, sync, write_bytes, write_json
 from citizensolver.cli import main
 from citizensolver.server import handler
-from helpers import fixture, REVISION
+from tests.helpers import REVISION, CatalogueTestCase, running_server
 
 
-class Interfaces(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.catalogue = fixture(self.temp.name)
-
+class Interfaces(CatalogueTestCase):
     def cli(self, *args):
         out = io.StringIO()
         with redirect_stdout(out), redirect_stderr(out), patch('citizensolver.combat.reference_targets', return_value=self.catalogue.reference_targets):
-            code = main(["--data", self.temp.name, *args])
+            code = main(["--data", str(self.root), *args])
         return code, out.getvalue()
 
     def test_save_replay_and_revision_check(self):
-        file = Path(self.temp.name) / "build.json"
+        file = self.root / "build.json"
         code, _ = self.cli("optimize", "TEST_Ship", "--limit", "1", "--out", str(file))
         self.assertEqual(code, 0)
         saved = json.loads(file.read_text(encoding="utf-8"))
@@ -49,26 +39,33 @@ class Interfaces(unittest.TestCase):
             self.catalogue.ship("Ship")
         self.assertEqual(self.catalogue.ship("TEST_Ship")["ClassName"], "TEST_Ship")
 
+    def test_failed_writes_leave_the_previous_file_intact(self):
+        path = self.root / "cache" / "record.json"
+        original = b"\x00\xff\r\n"
+        write_bytes(path, original)
+        with self.assertRaises(ValueError):
+            write_json(path, {"invalid": float("nan")})
+        self.assertEqual(path.read_bytes(), original)
+        with patch("citizensolver.catalogue.os.replace", side_effect=OSError("busy")), self.assertRaises(OSError):
+            write_bytes(path, b"replacement")
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(list(path.parent.iterdir()), [path])
+
     def test_failed_sync_preserves_active_revision(self):
-        with patch("citizensolver.catalogue.get_json", return_value=[]):
-            with self.assertRaises(ValueError):
-                sync(self.temp.name, revision="b" * 40)
-        self.assertEqual(Catalogue(self.temp.name).manifest["revision"], REVISION)
+        with patch("citizensolver.catalogue.get_json", return_value=[]), self.assertRaises(ValueError):
+            sync(self.root, revision="b" * 40)
+        self.assertEqual(Catalogue(self.root).manifest["revision"], REVISION)
 
     def test_snapshot_checksums_detect_corruption(self):
-        manifest = sync(self.temp.name, revision=REVISION, version="synthetic")
+        manifest = sync(self.root, revision=REVISION, version="synthetic")
         self.assertEqual(len(manifest["sha256"]), 2)
-        path = Path(self.temp.name) / manifest['revision'] / "ships.json"
+        path = self.root / manifest['revision'] / "ships.json"
         path.write_text("[]", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "checksum"):
-            Catalogue(self.temp.name)
+            Catalogue(self.root)
 
     def test_http_health_evaluate_optimize_and_errors(self):
-        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(self.catalogue, data_folder=self.temp.name))
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        base = f"http://127.0.0.1:{server.server_port}"
-        try:
+        with running_server(handler(self.catalogue, data_folder=self.root)) as base:
             with urlopen(base + "/api/health", timeout=10) as r:
                 self.assertEqual(json.load(r)["status"], "ok")
             with urlopen(base + "/api/components?ship=TEST_Ship", timeout=10) as r:
@@ -99,29 +96,20 @@ class Interfaces(unittest.TestCase):
                 urlopen(req, timeout=10)
             self.assertEqual(ctx.exception.code, 403)
             ctx.exception.close()
-        finally:
-            server.shutdown()
-            thread.join(timeout=5)
-            server.server_close()
 
     def test_http_rejected_update_retains_market_and_replay(self):
-        root = Path(self.temp.name)
         market = {'identity_revision': REVISION, 'ships': {'test_ship': {'auec': 500}}}
-        write_json(root / 'market.json', market)
-        prices = (root / 'market.json').read_bytes()
-        active = (root / 'manifest.json').read_bytes()
-        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(self.catalogue, market, data_folder=root))
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+        write_json(self.root / 'market.json', market)
+        prices = (self.root / 'market.json').read_bytes()
+        active = (self.root / 'manifest.json').read_bytes()
+        with running_server(handler(self.catalogue, market, data_folder=self.root)) as base:
+            def request(path, body=None):
+                req = Request(f"{base}/api/{path}",
+                              data=json.dumps(body).encode() if body is not None else None,
+                              headers={"Content-Type": "application/json"})
+                with urlopen(req, timeout=5) as response:
+                    return json.load(response)
 
-        def request(path, body=None):
-            req = Request(f"http://127.0.0.1:{server.server_port}/api/{path}",
-                          data=json.dumps(body).encode() if body is not None else None,
-                          headers={"Content-Type": "application/json"})
-            with urlopen(req, timeout=5) as response:
-                return json.load(response)
-
-        try:
             build = request('evaluate', {'ship': 'TEST_Ship'})
             spec = {'ship': 'TEST_Ship', 'revision': REVISION, 'model_version': build['model_version'],
                     'pips': build['power']['allocation'], 'equipment': build['equipment']}
@@ -136,12 +124,8 @@ class Interfaces(unittest.TestCase):
             self.assertIn('offline', status['result']['message'])
             self.assertEqual(request('options')['market']['ships'], market['ships'])
             self.assertEqual(request('replay', spec)['metrics'], build['metrics'])
-            self.assertEqual((root / 'manifest.json').read_bytes(), active)
-            self.assertEqual((root / 'market.json').read_bytes(), prices)
-        finally:
-            server.shutdown()
-            thread.join(timeout=5)
-            server.server_close()
+            self.assertEqual((self.root / 'manifest.json').read_bytes(), active)
+            self.assertEqual((self.root / 'market.json').read_bytes(), prices)
 
     def test_maintenance_keeps_quotes_on_rejection_then_refreshes_independently(self):
         status = {'state': 'held', 'checked_at': '2026-12-09T16:00:00Z'}
@@ -149,7 +133,7 @@ class Interfaces(unittest.TestCase):
                 'citizensolver.server.sync_market', return_value={'ships': {}}) as market, patch(
                 'citizensolver.server.sync_equipment', return_value={'items': {}}) as equipment, patch(
                 'citizensolver.server.compile_catalogue') as prepare:
-            handler(self.catalogue, data_folder=self.temp.name, automatic_updates=True)
+            handler(self.catalogue, data_folder=self.root, automatic_updates=True)
             event.return_value.is_set.side_effect = lambda: event.return_value.wait.call_count >= 2
 
             def check(*args, **kwargs):

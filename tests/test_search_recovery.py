@@ -1,21 +1,13 @@
 import copy
-import tempfile
-import unittest
 from unittest.mock import patch
 
 from citizensolver.engine import ModelError, ShipModel
 from citizensolver.optimizer import Search, optimize
 from citizensolver.workbench import search_workbench
-from tests.helpers import market_fixture, fixture, item
+from tests.helpers import CatalogueTestCase, item, market_fixture
 
 
-class SearchRecovery(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.catalogue = fixture(self.temp.name)
-        self.ship = self.catalogue.ship('TEST_Ship')
-
+class SearchRecovery(CatalogueTestCase):
     def nameless_radar(self):
         radar = item('exact_radar_id', 'Radar')
         radar.pop('Name')
@@ -53,9 +45,11 @@ class SearchRecovery(unittest.TestCase):
         self.assertIn('Power.Maximum', report['skipped'][0]['reason'])
 
     def test_programming_errors_are_not_converted_to_exclusions(self):
-        with patch('citizensolver.workbench.optimize', side_effect=KeyError('programming error')):
-            with self.assertRaises(KeyError):
-                search_workbench(self.catalogue, {'scope': 'class'},market=market_fixture(self.catalogue))
+        with (
+            patch('citizensolver.workbench.optimize', side_effect=KeyError('programming error')),
+            self.assertRaises(KeyError),
+        ):
+            search_workbench(self.catalogue, {'scope': 'class'}, market=market_fixture(self.catalogue))
 
     def test_unsupported_stock_can_use_only_supported_replacement_and_locked_seed(self):
         for fire_type in ('charged', 'sequence'):

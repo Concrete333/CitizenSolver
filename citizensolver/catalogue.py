@@ -4,11 +4,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import tempfile
-from datetime import datetime, timezone
+from contextlib import contextmanager
+from datetime import UTC, datetime
 from functools import cached_property
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -36,33 +37,32 @@ def get_bytes(url):
         return response.read()
 
 
-def write_json(path, value):
-    """Replace a complete JSON file atomically; leave existing files intact on failure."""
+@contextmanager
+def _atomic_writer(path, mode, *, encoding=None):
+    """Replace the destination only after the temporary file closes successfully."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(value, stream, ensure_ascii=False, allow_nan=False, indent=2)
-            stream.write("\n")
+        with os.fdopen(fd, mode, encoding=encoding) as stream:
+            yield stream
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def write_json(path, value):
+    """Atomically write indented UTF-8 JSON with a trailing newline."""
+    with _atomic_writer(path, "w", encoding="utf-8") as stream:
+        json.dump(value, stream, ensure_ascii=False, allow_nan=False, indent=2)
+        stream.write("\n")
 
 
 def write_bytes(path, value):
     """Atomically write a file while preserving its exact bytes."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(dir=path.parent, suffix='.tmp')
-    try:
-        with os.fdopen(fd, 'wb') as stream:
-            stream.write(value)
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    with _atomic_writer(path, "wb") as stream:
+        stream.write(value)
 
 
 def combat_input_digest(ships, items, mounts):
@@ -135,7 +135,7 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
         if stamp.get('game_version', version) != version:
             raise ValueError(f'Source revision already recorded as {stamp["game_version"]}; candidate was labeled {version}')
     else:
-        stamp = {'downloaded_at':datetime.now(timezone.utc).isoformat(), 'observed_at':observed_at}
+        stamp = {'downloaded_at':datetime.now(UTC).isoformat(), 'observed_at':observed_at}
     snapshot.mkdir(parents=True, exist_ok=True)
     hashes, exports = {}, {}
     for name in ("ships.json", "ship-items.json"):
@@ -153,6 +153,7 @@ def sync(folder=DEFAULT_DATA, revision=DEFAULT_REVISION, version=None, *, observ
         hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
         exports[name] = contents
     from concurrent.futures import ThreadPoolExecutor
+
     from .local_import import apply_sequences, turret_mounts
     items = exports['ship-items.json']
     sequence_items = [r['stdItem'] for r in items if any(m.get('FireType') == 'sequence'
@@ -238,6 +239,13 @@ def display_name(item):
     """A missing label never changes an exact component/ship identity."""
     name = item.get("Name")
     return name.strip() if isinstance(name, str) and name.strip() else item["ClassName"]
+
+
+def _excluded_replacement(item):
+    """Skip placeholders, temporary records and AI-only parts when listing alternatives."""
+    return display_name(item) == "<= PLACEHOLDER =>" or bool(
+        re.search(r"(?:_temp|_test|_npc|_pu_ai)(?:_|$)", item["ClassName"], re.IGNORECASE)
+    )
 
 
 def tags(value):
@@ -348,9 +356,8 @@ class Catalogue:
             if editable and kind(port) in SWAPPABLE:
                 for item in self.by_type[kind(port)]:
                     name = item["ClassName"]
-                    if name != stock and compatible(port, item) and display_name(item) != "<= PLACEHOLDER =>":
-                        if not re.search(r"(?:_temp|_test|_npc|_pu_ai)(?:_|$)", name, re.I):
-                            options.append(name)
+                    if name != stock and compatible(port, item) and not _excluded_replacement(item):
+                        options.append(name)
             self._options[key] = tuple(sorted(options))
         return self._options[key]
 

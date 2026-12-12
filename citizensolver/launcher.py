@@ -1,16 +1,16 @@
 """Double-click entry point: prepare local data, start the app, open its page."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import time
-from urllib.request import urlopen
 import webbrowser
+from pathlib import Path
+from urllib.request import urlopen
 
 from .catalogue import DEFAULT_DATA
-from .updates import ensure_data
 from .market import sync_market
+from .updates import ensure_data
 
 URL = "http://127.0.0.1:8765"
 
@@ -55,9 +55,9 @@ def prepare():
 
 def main():
     import tkinter as tk
-    from tkinter import messagebox, ttk
-    from threading import Thread
     from queue import Queue
+    from threading import Thread
+    from tkinter import messagebox, ttk
 
     root = tk.Tk()
     root.title("CitizenSolver")

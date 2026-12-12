@@ -1,10 +1,8 @@
 import copy
 import json
-import tempfile
+import re
 import time
 import unittest
-from http.server import ThreadingHTTPServer
-from threading import Thread
 from urllib.request import Request, urlopen
 
 from citizensolver.engine import ShipModel
@@ -12,15 +10,12 @@ from citizensolver.market import exclusion, limits, normalize
 from citizensolver.optimizer import Search, optimize
 from citizensolver.server import handler
 from citizensolver.workbench import search_workbench
-from tests.helpers import market_fixture, fixture
+from tests.helpers import CatalogueTestCase, market_fixture, running_server
 
 
-class Workbench(unittest.TestCase):
+class Workbench(CatalogueTestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.catalogue = fixture(self.temp.name)
-        self.ship = self.catalogue.ship("TEST_Ship")
+        super().setUp()
         self.ship.update(Cargo=6, Health=1000, Armor={**self.ship["Armor"], "Health": 100})
 
     def test_weights_reject_invalid_budgets(self):
@@ -240,21 +235,24 @@ class Workbench(unittest.TestCase):
         self.assertEqual([r["ship"]["id"] for r in limited["results"]], ["TEST_Ship"])
 
     def test_browser_assets_and_background_search(self):
-        server = ThreadingHTTPServer(("127.0.0.1",0), handler(self.catalogue, data_folder=self.temp.name))
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        base = f"http://127.0.0.1:{server.server_port}"
-        try:
+        with running_server(handler(self.catalogue, data_folder=self.root)) as base:
             with urlopen(base + "/") as response:
-                self.assertIn(b'Show my ships', response.read())
+                page = response.read()
+                self.assertIn(b'Show my ships', page)
                 self.assertIn("img-src 'self' https://theconcretefoundry.com https://api.fleetyards.net https://storage.fltyrd.net;",response.headers['Content-Security-Policy'])
-            with urlopen(base + '/session.js') as response:
-                self.assertIn(b'SessionPicks',response.read())
+            scripts = re.findall(r'<script defer src="(/[^"]+\.js)"', page.decode('utf-8'))
+            self.assertIn('/app.js', scripts)
+            for path in scripts:
+                with self.subTest(script=path), urlopen(base + path, timeout=5) as response:
+                    self.assertEqual(response.headers.get_content_type(), 'text/javascript')
+                    source = response.read()
+                    self.assertTrue(source)
+                    if path == '/session.js':
+                        self.assertIn(b'SessionPicks', source)
+                    if path == '/ship-ui.js':
+                        self.assertIn(b'cardHTML', source)
             with urlopen(base + '/brand/tile-ground.webp') as response:
                 self.assertEqual(response.headers.get_content_type(),'image/webp')
-            with urlopen(base + '/ship-ui.js') as response:
-                self.assertIn(b'cardHTML',response.read())
-                self.assertEqual(response.headers.get_content_type(),'text/javascript')
             with urlopen(base + "/api/options") as response:
                 self.assertIn("hangars", json.load(response))
             request = Request(base + "/api/search", data=json.dumps({"scope":"ship","ship":"TEST_Ship","goal":"cargo"}).encode(),headers={"Content-Type":"application/json"})
@@ -270,8 +268,6 @@ class Workbench(unittest.TestCase):
                 time.sleep(.01)
             self.assertEqual(state["status"], "complete")
             self.assertEqual(state["result"]["results"][0]["metrics"]["cargo_scu"], 6)
-        finally:
-            server.shutdown(); thread.join(timeout=5); server.server_close()
 
 
 if __name__ == "__main__":

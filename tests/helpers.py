@@ -1,10 +1,45 @@
 """Synthetic data only. Tests never read the user's downloaded catalogue."""
 import json
+import tempfile
+import unittest
+from contextlib import contextmanager
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
+
 from citizensolver.catalogue import Catalogue
 
-
 REVISION = "a" * 40
+
+
+@contextmanager
+def running_server(request_handler, *, join_timeout=5):
+    """Serve one test on an available loopback port and always release it."""
+    with ThreadingHTTPServer(("127.0.0.1", 0), request_handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join(timeout=join_timeout)
+
+
+class CatalogueTestCase(unittest.TestCase):
+    """Give each test a fresh catalogue and a mutable test ship."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.catalogue = fixture(self.root)
+        self.ship = self.catalogue.ship("TEST_Ship")
+
+
+def snapshot_source(ships, items):
+    """Simulate the two JSON endpoints used by catalogue sync."""
+    def read(url):
+        return ships if url.endswith('/ships.json') else items
+
+    return read
 
 
 def item(name, typ, size=1, power=1, minimum=1, em=100, **extras):
@@ -66,7 +101,7 @@ def fixture(folder):
             "Armor": {"Deflection": dict.fromkeys(("Physical", "Energy", "Thermal"), 1),
                       "DamageMultipliers": dict.fromkeys(("Physical", "Energy", "Thermal"), 1)}}
             for band, size in (("small", 2), ("medium", 3), ("large", 5))}
-    catalogue.reference_targets = reference_targets(refs, dict.fromkeys(refs, {"status": "player"}))
+    catalogue.reference_targets = reference_targets(refs, {band: {"status": "player"} for band in refs})
     return catalogue
 
 

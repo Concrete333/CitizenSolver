@@ -7,11 +7,11 @@ Only the temporary work area receives application data.
 """
 import argparse
 import json
-from http.server import ThreadingHTTPServer
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from http.server import ThreadingHTTPServer
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import patch
@@ -27,7 +27,6 @@ from citizensolver.market import sync_market
 from citizensolver.server import handler
 from citizensolver.ship_facts import gun_ports
 from citizensolver.validation import validate_snapshot
-
 
 OLD_REVISION = '1fc283c48f620d2e43974cb99b0dfb6ac68ddb28'
 TARGET = '1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0'

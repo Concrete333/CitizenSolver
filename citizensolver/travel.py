@@ -1,8 +1,7 @@
 """Read-only standard quantum drive ratings for the selected hull."""
 import math
-import re
 
-from .catalogue import compatible, display_name, kind, walk_ports
+from .catalogue import _excluded_replacement, compatible, display_name, kind, walk_ports
 from .engine import number
 
 
@@ -61,9 +60,7 @@ def quantum_comparison(catalogue, ship):
         for item in catalogue.items.values():
             if kind(item) != 'QuantumDrive' or item['ClassName'] == stock['ClassName']:
                 continue
-            if (display_name(item) == '<= PLACEHOLDER =>'
-                    or re.search(r'(?:_temp|_test|_npc|_pu_ai)(?:_|$)', item['ClassName'], re.I)
-                    or not _fits_drive(port, item)):
+            if _excluded_replacement(item) or not _fits_drive(port, item):
                 continue
             if row := _ratings(item, tank_units):
                 choices.append(row)

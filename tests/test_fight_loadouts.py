@@ -2,8 +2,8 @@ import copy
 import tempfile
 import unittest
 
-from citizensolver.equipment import annotate_equipment
 from citizensolver.engine import ModelError
+from citizensolver.equipment import annotate_equipment
 from citizensolver.fight_loadouts import search
 from citizensolver.optimizer import Search
 from tests.helpers import fixture
@@ -88,8 +88,8 @@ class FightUpgrades(unittest.TestCase):
         self.assertEqual(self.search()[0]['swaps'],{})
 
     def test_unoccupied_purchased_gun_stays_fitted_without_using_weapon_power(self):
-        from citizensolver.engine import ShipModel
         from citizensolver.comparison import replay
+        from citizensolver.engine import ShipModel
         from citizensolver.fight_loadouts import context, fighting_stations
         ship = self.c.ships['TEST_Ship']
         turret = dict(ship['Loadout'][0], PortId='turret', HardpointName='turret', IsPilotSlaveable=False)
@@ -103,12 +103,16 @@ class FightUpgrades(unittest.TestCase):
         self.assertEqual(solo['power'], original.evaluate()['power'])
         crew = fighting_stations(original, measure, 1, swaps).evaluate(swaps)
         self.assertEqual({w['port'] for w in crew['weapons']}, {'p0', 'turret'})
-        spec = dict(ship=ship['ClassName'], equipment=solo['equipment'], pips=solo['power']['allocation'],
-                    fight_ports=solo['fight_ports'], model_version=solo['model_version'], revision=self.c.manifest['revision'])
+        spec = {
+            'ship': ship['ClassName'], 'equipment': solo['equipment'], 'pips': solo['power']['allocation'],
+            'fight_ports': solo['fight_ports'], 'model_version': solo['model_version'],
+            'revision': self.c.manifest['revision'],
+        }
         self.assertEqual(replay(self.c, spec)['swaps'], swaps)
 
     def test_upgrade_search_with_two_turrets_at_one_console(self):
         from unittest.mock import patch
+
         from citizensolver.ship_facts import load_facts
         ship = self.c.ships['TEST_Ship']
         for port in ('bottom', 'rear'):

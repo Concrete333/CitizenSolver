@@ -2,7 +2,7 @@ import copy
 import tempfile
 import unittest
 
-from citizensolver.combat import reference_targets, weapon_references, missile_inventory
+from citizensolver.combat import missile_inventory, reference_targets, weapon_references
 from citizensolver.engine import ShipModel, weapon_stats
 from citizensolver.optimizer import Search, optimize, score
 from citizensolver.validation import export_checks
@@ -40,11 +40,16 @@ class CombatReferences(unittest.TestCase):
         for issue in ('explosion', 'mixed', 'scaling', 'missing', 'equality'):
             with self.subTest(issue=issue):
                 g = gun()
-                if issue == 'explosion': g['Ammunition']['ExplosionRadius'] = {'Maximum': 5}
-                if issue == 'mixed': g['Weapon']['Modes'][0]['AlphaPhysical'] = 20
-                if issue == 'scaling': g['Ammunition']['ImpactDamage']['Energy'] = 50
-                if issue == 'missing': g['Ammunition'].pop('ImpactDamage')
-                if issue == 'equality': self.c.reference_targets['small']['deflection']['Energy'] = 100
+                if issue == 'explosion':
+                    g['Ammunition']['ExplosionRadius'] = {'Maximum': 5}
+                if issue == 'mixed':
+                    g['Weapon']['Modes'][0]['AlphaPhysical'] = 20
+                if issue == 'scaling':
+                    g['Ammunition']['ImpactDamage']['Energy'] = 50
+                if issue == 'missing':
+                    g['Ammunition'].pop('ImpactDamage')
+                if issue == 'equality':
+                    self.c.reference_targets['small']['deflection']['Energy'] = 100
                 rows = weapon_references(g, weapon_stats(g), self.c.reference_targets)
                 self.assertIsNone(rows['small']['duration_dps'])
                 self.assertTrue(rows['small']['unknown'])

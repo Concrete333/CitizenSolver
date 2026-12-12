@@ -1,16 +1,14 @@
 """Optional browser journey fixture; no external data or requests."""
 import json
-from pathlib import Path
 import sys
 import tempfile
-from http.server import ThreadingHTTPServer
-from threading import Thread
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from citizensolver.server import handler
-from citizensolver.precompute import compile_catalogue
 from citizensolver.equipment import read_equipment
-from tests.helpers import fixture, market_fixture
+from citizensolver.precompute import compile_catalogue
+from citizensolver.server import handler
+from tests.helpers import fixture, market_fixture, running_server
 
 with tempfile.TemporaryDirectory() as folder:
     catalogue=fixture(folder)
@@ -28,9 +26,6 @@ with tempfile.TemporaryDirectory() as folder:
     catalogue.items['flight']['Ifcs'].update(ScmSpeed=200,MaxSpeed=1000)
     equipment=read_equipment(folder)
     compile_catalogue(catalogue, market_fixture(catalogue), equipment, folder)
-    with ThreadingHTTPServer(('127.0.0.1',0),handler(catalogue,market=market_fixture(catalogue),data_folder=folder)) as server:
-        thread=Thread(target=server.serve_forever,daemon=True)
-        thread.start()
-        print(json.dumps({'url':f'http://127.0.0.1:{server.server_port}'}),flush=True)
+    with running_server(handler(catalogue, market=market_fixture(catalogue), data_folder=folder)) as base:
+        print(json.dumps({'url': base}), flush=True)
         sys.stdin.readline()
-        server.shutdown(); thread.join(timeout=5)

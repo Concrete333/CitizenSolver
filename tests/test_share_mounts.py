@@ -1,24 +1,22 @@
 """Portable regressions for the real Gladius-style S3 mount topology."""
-from copy import deepcopy
-from contextlib import redirect_stdout
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from copy import deepcopy
+from pathlib import Path
 from unittest.mock import patch
-from http.server import ThreadingHTTPServer
-from threading import Thread
-from urllib.request import Request, urlopen
 from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
-from helpers import fixture, gun
+from citizensolver.cli import main
+from citizensolver.comparison import change_mounts, compare_loadouts, replay
 from citizensolver.engine import ShipModel
 from citizensolver.mounts import mount_choices
-from citizensolver.comparison import replay, change_mounts, compare_loadouts
 from citizensolver.optimizer import Search, optimize
 from citizensolver.server import handler
-from citizensolver.cli import main
+from tests.helpers import fixture, gun, running_server
 
 
 def spec(build):
@@ -91,18 +89,29 @@ class ShareMounts(unittest.TestCase):
         original = deepcopy(self.ship)
         for mutation in ('locked','crew','gun_control','remote','multi','socket','attachment','tag','uneditable'):
             with self.subTest(mutation=mutation):
-                self.ship = deepcopy(original); root=self.ship['Loadout'][0]
+                self.ship = deepcopy(original)
+                root = self.ship['Loadout'][0]
                 self.c.ships['TEST_Ship'] = self.ship
-                mount=deepcopy(self.mount); self.c.items['gimbal']=mount
-                if mutation=='locked': root['Editable']=False
-                if mutation=='crew': root['IsPilotSlaveable']=False
-                if mutation=='gun_control': root['Loadout'][0]['IsPilotSlaveable']=False
-                if mutation=='remote': self.ship['RemoteTurrets']=[{'HardpointName':'wing'}]
-                if mutation=='multi': root['Loadout'].append(deepcopy(root['Loadout'][0]))
-                if mutation=='socket': mount['Ports']=[]
-                if mutation=='attachment': root['Loadout'][0]['Loadout']=[{'ClassName':'fitted_attachment'}]
-                if mutation=='tag': root['RequiredTags']=['bespoke']
-                if mutation=='uneditable': mount['Ports'][0]['Uneditable']=True
+                mount = deepcopy(self.mount)
+                self.c.items['gimbal'] = mount
+                if mutation == 'locked':
+                    root['Editable'] = False
+                elif mutation == 'crew':
+                    root['IsPilotSlaveable'] = False
+                elif mutation == 'gun_control':
+                    root['Loadout'][0]['IsPilotSlaveable'] = False
+                elif mutation == 'remote':
+                    self.ship['RemoteTurrets'] = [{'HardpointName': 'wing'}]
+                elif mutation == 'multi':
+                    root['Loadout'].append(deepcopy(root['Loadout'][0]))
+                elif mutation == 'socket':
+                    mount['Ports'] = []
+                elif mutation == 'attachment':
+                    root['Loadout'][0]['Loadout'] = [{'ClassName': 'fitted_attachment'}]
+                elif mutation == 'tag':
+                    root['RequiredTags'] = ['bespoke']
+                elif mutation == 'uneditable':
+                    mount['Ports'][0]['Uneditable'] = True
                 self.assertFalse(mount_choices(self.c,self.ship))
                 with self.assertRaisesRegex(ValueError,'Unverified or locked'):
                     ShipModel(self.c,self.ship,{'m':'fixed'})
@@ -154,12 +163,13 @@ class ShareMounts(unittest.TestCase):
         self.assertEqual(result['metrics'],build['metrics'])
 
     def test_http_share_replay_and_mounts_validate_exact_build(self):
-        server=ThreadingHTTPServer(('127.0.0.1',0),handler(self.c,data_folder=self.temp.name))
-        thread=Thread(target=server.serve_forever,daemon=True);thread.start()
-        def post(endpoint,body):
-            req=Request(f'http://127.0.0.1:{server.server_port}/api/{endpoint}',data=json.dumps(body).encode(),headers={'Content-Type':'application/json'})
-            with urlopen(req,timeout=5) as response:return json.load(response)
-        try:
+        with running_server(handler(self.c, data_folder=self.temp.name)) as base:
+            def post(endpoint, body):
+                req = Request(f'{base}/api/{endpoint}', data=json.dumps(body).encode(),
+                              headers={'Content-Type': 'application/json'})
+                with urlopen(req, timeout=5) as response:
+                    return json.load(response)
+
             before=ShipModel(self.c,self.ship).evaluate()
             changed=post('mounts',{'build':spec(before),'mounts':{'m':'fixed'}})
             self.assertEqual(changed['port_map'],{'p0':'m'})
@@ -167,7 +177,7 @@ class ShareMounts(unittest.TestCase):
             opened=post('replay',spec(changed['result']))
             self.assertEqual(opened['equipment'],changed['result']['equipment'])
             for saved in ({**spec(before),'revision':'old'}, {**spec(before),'equipment':{}}):
-                with self.assertRaises(HTTPError) as ctx: post('replay',saved)
-                self.assertEqual(ctx.exception.code,400);ctx.exception.close()
-        finally:
-            server.shutdown();thread.join(timeout=5);server.server_close()
+                with self.assertRaises(HTTPError) as ctx:
+                    post('replay', saved)
+                self.assertEqual(ctx.exception.code, 400)
+                ctx.exception.close()

@@ -1,7 +1,7 @@
 """Recorded NPC component sellers, joined to game items by UUID, never by name."""
-from collections import Counter
-from datetime import datetime, timezone
 import math
+from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .catalogue import DEFAULT_DATA, get_json, write_json
@@ -62,7 +62,7 @@ def sync_equipment(folder=DEFAULT_DATA):
     if not normalized:
         raise ValueError("No NPC purchase listings returned; previous cache retained")
     result = {"source": "UEX", "source_url": "https://uexcorp.space/api/documentation/",
-              "downloaded_at": datetime.now(timezone.utc).isoformat(), "items": normalized,
+              "downloaded_at": datetime.now(UTC).isoformat(), "items": normalized,
               "note": "Recorded NPC listings, not live stock. Individual report patches and dates may be older than the active game build."}
     write_json(Path(folder) / "equipment-market.json", result)
     return result

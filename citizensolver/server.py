@@ -1,31 +1,46 @@
 """Browser workbench and loopback API, using the same calculation engine."""
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import json
 import gzip
 import hashlib
+import json
 import logging
 import re
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
-from .catalogue import Catalogue, DEFAULT_DATA, display_name
+from .catalogue import DEFAULT_DATA, Catalogue, display_name
+from .comparison import change_mounts, compare_loadouts, replay
 from .engine import MODEL_VERSION, STEALTH_MODE, ShipModel
-from .equipment import read_equipment, sync_equipment, offers_for, annotate_equipment
+from .equipment import annotate_equipment, offers_for, read_equipment, sync_equipment
 from .gun_ownership import mark_build
 from .market import market_for_catalogue, read_market, sync_market
-from .optimizer import Search, optimize, require_optimization_power
-from .workbench import search_workbench
-from .comparison import replay, compare_loadouts, change_mounts
 from .mounts import mount_choices
+from .optimizer import Search, optimize, require_optimization_power
+from .precompute import (
+    PreparationPaused,
+    PreparationStopped,
+    build_ship,
+    compile_catalogue,
+    descriptor,
+    options_payload,
+    stealth_catalogue,
+    stock_generation,
+    stock_index,
+)
 from .travel import quantum_comparison
-from .updates import check_updates, read_status, stale, CACHE_SECONDS
-from .precompute import (PreparationPaused, PreparationStopped, build_ship, compile_catalogue, descriptor,
-                         options_payload, stealth_catalogue, stock_generation, stock_index)
+from .updates import CACHE_SECONDS, check_updates, read_status, stale
+from .workbench import search_workbench
 
 STATIC = Path(__file__).with_name("static")
+_STATIC_ROUTES = {
+    "/", "/style.css",
+    "/priorities.js", "/library.js", "/ship-ui.js", "/ranking.js", "/session.js",
+    "/api.js", "/preferences.js", "/finder.js", "/comparison.js",
+    "/app.js", "/editor.js", "/saved.js",
+}
 PREPARE_SECONDS = 1800
 LOG = logging.getLogger(__name__)
 
@@ -287,7 +302,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                 with state_lock:
                     job = state["jobs"].get(url.path.rsplit("/", 1)[-1])
                     self.reply(200 if job else 404, job or {"error": "Search not found"})
-            elif url.path in {"/", "/app.js", "/ranking.js", "/session.js", "/ship-ui.js", "/editor.js", "/priorities.js", "/library.js", "/saved.js", "/style.css"}:
+            elif url.path in _STATIC_ROUTES:
                 name = "index.html" if url.path == "/" else url.path[1:]
                 types = {"html": "text/html", "js": "text/javascript", "css": "text/css"}
                 self.send_body(200, (STATIC / name).read_bytes(), types[name.rsplit(".", 1)[-1]] + "; charset=utf-8", 'no-cache')
@@ -363,7 +378,12 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     mounts = body.get('mounts', {})
                     fight_ports = body.get('fight_ports')
                     if body.get('combat'):
-                        from .fight_loadouts import configured_context, evaluate_fit, fighting_stations, scenario
+                        from .fight_loadouts import (
+                            configured_context,
+                            evaluate_fit,
+                            fighting_stations,
+                            scenario,
+                        )
                         conditions = scenario(body['combat'])
                         model = ShipModel(catalogue, ship, mounts, fight_ports=fight_ports if profile == STEALTH_MODE else None)
                         ctx = configured_context(catalogue, state['equipment'], model)

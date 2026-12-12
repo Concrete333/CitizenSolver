@@ -1,37 +1,42 @@
 import copy
 import gzip
 import json
-from pathlib import Path
 import shutil
 import subprocess
-import tempfile
 import unittest
-from unittest.mock import patch
-from http.server import ThreadingHTTPServer
-from threading import Event, Thread
+from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
-from urllib.request import Request, urlopen
+from unittest.mock import patch
 from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from citizensolver import fitted_combat, precompute
 from citizensolver.engine import MODEL_VERSION, ShipModel
-from citizensolver.optimizer import Search, optimize, meets, score
-from citizensolver.precompute import (PreparationStopped, build_ship, compact_write, compile_catalogue, descriptor,
-                                      digest, export_site, identity, encode_index, options_payload,
-                                      stock_index, RECIPES)
+from citizensolver.optimizer import Search, meets, optimize, score
+from citizensolver.precompute import (
+    RECIPES,
+    PreparationStopped,
+    build_ship,
+    compact_write,
+    compile_catalogue,
+    descriptor,
+    digest,
+    encode_index,
+    export_site,
+    identity,
+    options_payload,
+    stock_index,
+)
 from citizensolver.server import handler, serve
 from citizensolver.workbench import OBJECTIVES
-from tests.helpers import fixture, market_fixture
-from tests.precomputed_oracle import reference_rank, projection
+from tests.helpers import CatalogueTestCase, market_fixture, running_server
+from tests.precomputed_oracle import projection, reference_rank
 
 
-class Precompute(unittest.TestCase):
+class Precompute(CatalogueTestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
-        self.catalogue = fixture(self.root)
-        self.ship = self.catalogue.ship('TEST_Ship')
+        super().setUp()
         self.ship.update(Cargo=6, Health=1000, Size=2)
         self.market = market_fixture(self.catalogue)
         self.equipment = {'items': {}, 'downloaded_at': '2026-11-13'}
@@ -110,7 +115,9 @@ class Precompute(unittest.TestCase):
         self.assertFalse(options['local_api'])
         self.assertEqual(options['model_version'], MODEL_VERSION)
         self.assertTrue((site / options['precomputed']['url'].lstrip('/')).exists())
-        self.assertTrue((site / 'ranking.js').exists())
+        for script in Path(precompute.__file__).with_name('static').glob('*.js'):
+            with self.subTest(script=script.name):
+                self.assertEqual((site / script.name).read_bytes(), script.read_bytes())
         stock = json.loads((site / 'stock.json').read_text(encoding='utf-8'))
         self.assertEqual(stock['generation'], index['generation'])
         self.assertFalse(stock['dynamic'])
@@ -129,11 +136,7 @@ class Precompute(unittest.TestCase):
 
     def test_cold_stock_document_and_detail_work_without_a_precomputed_bank(self):
         self.ship['Role'] = 'Light Fighter'
-        server = ThreadingHTTPServer(('127.0.0.1', 0), handler(self.catalogue, self.market, self.root))
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            base = f'http://127.0.0.1:{server.server_port}'
+        with running_server(handler(self.catalogue, self.market, self.root)) as base:
             with patch('citizensolver.server.compile_catalogue', side_effect=AssertionError('Stock cannot require a bank')):
                 with urlopen(base + '/stock.json', timeout=5) as response:
                     stock = json.load(response)
@@ -146,10 +149,6 @@ class Precompute(unittest.TestCase):
                     detail = json.load(response)
                 self.assertIn(entry['candidates'][0]['id'], detail['builds'])
             self.assertFalse((self.root / 'precomputed').exists())
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(5)
 
     def test_stock_and_static_use_fitted_guns_without_a_fight_measure(self):
         self.ship['Role'] = 'Light Fighter'
@@ -251,7 +250,7 @@ assert.throws(()=>R.decode(broken),/ready-made builds could not be read/);
 """
         result = subprocess.run(['node', '-e', script], input=json.dumps(
             {'index':index, 'encoded':encoded, 'legacy':original, 'broken':encoded}),
-            text=True, encoding='utf-8', capture_output=True, timeout=30)
+            text=True, encoding='utf-8', capture_output=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_seller_change_keeps_previous_ready_and_prunes_only_after_completion(self):
@@ -269,7 +268,8 @@ assert.throws(()=>R.decode(broken),/ready-made builds could not be read/);
         self.assertTrue(descriptor(self.catalogue,self.market,self.equipment,self.root)['ready'])
         second, _ = self.compile()
         abandoned = self.root/'precomputed'/('f'*64)
-        abandoned.mkdir(); (abandoned/'partial.json').write_text('{}')
+        abandoned.mkdir()
+        (abandoned / 'partial.json').write_text('{}')
         self.equipment['items'].clear()
         self.catalogue.reviewed_ships['TEST_Ship']['evidence'] = 'Updated review'
         third, _ = self.compile()
@@ -334,10 +334,7 @@ assert.throws(()=>R.decode(broken),/ready-made builds could not be read/);
              patch('citizensolver.server.compile_catalogue', wraps=compile_catalogue) as prepare, \
              patch('citizensolver.precompute.build_ship', side_effect=build):
             request_handler = handler(self.catalogue, market, self.root, automatic_updates=True)
-            with ThreadingHTTPServer(('127.0.0.1', 0), request_handler) as server:
-                thread = Thread(target=server.serve_forever, daemon=True)
-                thread.start()
-                base = f'http://127.0.0.1:{server.server_port}'
+            with running_server(request_handler) as base:
                 wait = request_handler.stop_maintenance.wait
 
                 def completed(seconds):
@@ -374,8 +371,6 @@ assert.throws(()=>R.decode(broken),/ready-made builds could not be read/);
                 finally:
                     release.set()
                     request_handler.stop_maintenance.set()
-                    server.shutdown()
-                    thread.join(timeout=5)
 
     def test_shutdown_keeps_completed_ship_and_restart_reuses_it(self):
         other = copy.deepcopy(self.ship)
@@ -389,9 +384,11 @@ assert.throws(()=>R.decode(broken),/ready-made builds could not be read/);
             stop.set()
             return result
 
-        with patch('citizensolver.precompute.build_ship', side_effect=build_then_stop) as first:
-            with self.assertRaises(PreparationStopped):
-                compile_catalogue(self.catalogue, market, self.equipment, self.root, stop=stop)
+        with (
+            patch('citizensolver.precompute.build_ship', side_effect=build_then_stop) as first,
+            self.assertRaises(PreparationStopped),
+        ):
+            compile_catalogue(self.catalogue, market, self.equipment, self.root, stop=stop)
         self.assertEqual(first.call_count, 1)
         self.assertFalse(descriptor(self.catalogue, market, self.equipment, self.root)['ready'])
         with patch('citizensolver.precompute.build_ship', wraps=build_ship) as resumed:
@@ -415,33 +412,25 @@ assert.throws(()=>R.decode(broken),/ready-made builds could not be read/);
                 worker.call_args.kwargs['target']()
             prepare.assert_called_once()
             self.assertIn('test storage timeout', log.output[0])
-        with ThreadingHTTPServer(('127.0.0.1', 0), request_handler) as server:
-            thread = Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            try:
-                with urlopen(f'http://127.0.0.1:{server.server_port}/options.json', timeout=5) as response:
-                    options = json.load(response)
-                self.assertEqual(options['updates']['state'], 'current')
-                self.assertEqual(options['preparation'], {'state':'failed', 'error':'test storage timeout'})
-                self.assertFalse(options['precomputed']['ready'])
-            finally:
-                server.shutdown()
-                thread.join(timeout=5)
+        with running_server(request_handler) as base:
+            with urlopen(base + '/options.json', timeout=5) as response:
+                options = json.load(response)
+            self.assertEqual(options['updates']['state'], 'current')
+            self.assertEqual(options['preparation'], {'state':'failed', 'error':'test storage timeout'})
+            self.assertFalse(options['precomputed']['ready'])
 
     def test_launcher_port_conflict_does_not_start_preparation(self):
-        with patch('citizensolver.server.ThreadingHTTPServer', side_effect=OSError('port already in use')), \
-             patch('citizensolver.server.handler') as create_handler:
-            with self.assertRaisesRegex(OSError, 'port already in use'):
-                serve(self.catalogue, data_folder=self.root)
+        with (
+            patch('citizensolver.server.ThreadingHTTPServer', side_effect=OSError('port already in use')),
+            patch('citizensolver.server.handler') as create_handler,
+            self.assertRaisesRegex(OSError, 'port already in use'),
+        ):
+            serve(self.catalogue, data_folder=self.root)
         create_handler.assert_not_called()
 
     def test_static_routes_need_no_solver_and_reject_paths_outside_catalogue(self):
         index, _ = self.compile()
-        server = ThreadingHTTPServer(('127.0.0.1', 0), handler(self.catalogue, self.market, self.root))
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            base = f'http://127.0.0.1:{server.server_port}'
+        with running_server(handler(self.catalogue, self.market, self.root)) as base:
             with patch('citizensolver.server.search_workbench', side_effect=AssertionError('Static reads must not solve')):
                 for path in ('/options.json', '/ranking.js', f"/precomputed/{index['generation']}/index.json", f"/precomputed/{index['generation']}/ranking.json"):
                     with urlopen(base + path, timeout=5) as response:
@@ -471,15 +460,16 @@ assert.throws(()=>R.decode(broken),/ready-made builds could not be read/);
                         self.assertEqual(json.load(response)['generation'], index['generation'])
                 finally:
                     release.set()
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(5)
 
     @unittest.skipUnless(shutil.which('node'), 'Node is needed for browser/Python parity')
     def test_browser_scores_and_filters_match_python_workbench(self):
-        # Include missing prices, an unavailable variant and an unarmed hauler.
-        for name, changes in [('cheap', {'Cargo':12}), ('unknown', {'Size':4}), ('hidden', {}), ('unarmed', {'Cargo':20, 'Loadout':self.ship['Loadout'][1:], 'Weaponry':{}})]:
+        # Include missing prices, a hidden mission ship and an unarmed hauler.
+        for name, changes in [
+            ('cheap', {'Cargo': 12}),
+            ('unknown', {'Size': 4}),
+            ('hidden', {}),
+            ('unarmed', {'Cargo': 20, 'Loadout': self.ship['Loadout'][1:], 'Weaponry': {}}),
+        ]:
             ship = copy.deepcopy(self.ship)
             ship.update(ClassName=name, Name=name, **changes)
             self.catalogue.ships[name] = ship
@@ -488,11 +478,34 @@ assert.throws(()=>R.decode(broken),/ready-made builds could not be read/);
         self.catalogue.reviewed_ships['hidden']['status'] = 'hidden'
         self.catalogue.reviewed_ships['hidden']['reason'] = 'Synthetic mission copy'
         index, details = self.compile()
-        base = {'scope':'class','goal':'custom','guided':True,'search':{'full_flight_power':True,'equipment_mode':'stock','weights':{'firepower':65,'shields':25,'handling':10},'limit':3}}
-        requests = [{**base, 'goal':g['id']} for g in OBJECTIVES]
-        requests += [{**base, **f} for f in ({'max_auec':500}, {'max_auec':1500}, {'max_auec':1500,'include_unknown_prices':True}, {'ship_size':'medium'}, {'max_crew':1}, {'activity':'hauling','min_cargo':10}, {'hangar':'Small'}, {'require_ingame':True}, {'role':'medium fighter'}, {'role':'fighter'}, {'role_first':True,'activity':'combat'}, {'role_first':True,'activity':'mining','goal':'catalogue'})]
-        requests += [{**base,'scope':'ship','ship':'TEST_Ship','search':{**base['search'],**s}} for s in ({'min_range':3000},{'min_shield':999999},{'max_em':0},{'weights':{'cargo':100}},{'weights':{'hull':50,'armor':50}},{'equipment_mode':'best'})]
-        cases = [{'body':body, 'expected':projection(reference_rank(self.catalogue,index,details,body,self.equipment))} for body in requests]
-        result = subprocess.run(['node', str(Path(__file__).with_name('ranking_parity.js'))], input=json.dumps({'index':index,'encoded':encode_index(index),'details':details,'cases':cases}), text=True, encoding='utf-8', capture_output=True, timeout=30)
+        base = {
+            'scope': 'class', 'goal': 'custom', 'guided': True,
+            'search': {'full_flight_power': True, 'equipment_mode': 'stock',
+                       'weights': {'firepower': 65, 'shields': 25, 'handling': 10}, 'limit': 3},
+        }
+        requests = [{**base, 'goal': goal['id']} for goal in OBJECTIVES]
+        requests += [{**base, **filters} for filters in (
+            {'max_auec': 500}, {'max_auec': 1500}, {'max_auec': 1500, 'include_unknown_prices': True},
+            {'ship_size': 'medium'}, {'max_crew': 1}, {'activity': 'hauling', 'min_cargo': 10},
+            {'hangar': 'Small'}, {'require_ingame': True}, {'role': 'medium fighter'}, {'role': 'fighter'},
+            {'role_first': True, 'activity': 'combat'},
+            {'role_first': True, 'activity': 'mining', 'goal': 'catalogue'},
+        )]
+        requests += [
+            {**base, 'scope': 'ship', 'ship': 'TEST_Ship', 'search': {**base['search'], **settings}}
+            for settings in (
+                {'min_range': 3000}, {'min_shield': 999999}, {'max_em': 0}, {'weights': {'cargo': 100}},
+                {'weights': {'hull': 50, 'armor': 50}}, {'equipment_mode': 'best'},
+            )
+        ]
+        cases = [
+            {'body': body, 'expected': projection(reference_rank(self.catalogue, index, details, body, self.equipment))}
+            for body in requests
+        ]
+        result = subprocess.run(
+            ['node', str(Path(__file__).with_name('ranking_parity.js'))],
+            input=json.dumps({'index': index, 'encoded': encode_index(index), 'details': details, 'cases': cases}),
+            text=True, encoding='utf-8', capture_output=True, timeout=30, check=False,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)['cases'], len(requests))

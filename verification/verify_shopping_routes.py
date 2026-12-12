@@ -1,14 +1,14 @@
 """Check real Freelancer shopping routes in the local and static Chromium UI."""
 import argparse
-from contextlib import contextmanager
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 from unittest.mock import patch
 
@@ -18,9 +18,13 @@ from citizensolver.equipment import annotate_equipment, read_equipment
 from citizensolver.fitted_combat import crew_model
 from citizensolver.gun_ownership import mark_build
 from citizensolver.market import read_market
-from citizensolver.precompute import compact_write, compile_catalogue, export_site, refresh_index
+from citizensolver.precompute import (
+    compact_write,
+    compile_catalogue,
+    export_site,
+    refresh_index,
+)
 from citizensolver.server import handler
-
 
 SHIP = 'MISC_Freelancer'
 TARANTULA = 'GATS_BallisticCannon_S3'

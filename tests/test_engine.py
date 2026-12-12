@@ -1,12 +1,11 @@
 import copy
 import math
-import tempfile
 import unittest
 
 from citizensolver.catalogue import compatible, walk_ports
 from citizensolver.engine import ModelError, ShipModel, weapon_stats
 from citizensolver.optimizer import Search, optimize
-from helpers import fixture, gun
+from tests.helpers import CatalogueTestCase, gun
 
 
 class Weapons(unittest.TestCase):
@@ -134,12 +133,9 @@ class Compatibility(unittest.TestCase):
         self.assertEqual([editable for _, editable in walk_ports(ports)], [False, True])
 
 
-class Models(unittest.TestCase):
+class Models(CatalogueTestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.catalogue = fixture(self.temp.name)
-        self.ship = self.catalogue.ship("TEST_Ship")
+        super().setUp()
         self.model = ShipModel(self.catalogue, self.ship)
 
     def test_stock_and_explicit_replay(self):

@@ -21,10 +21,14 @@ function comparisonTargets(entries) {
 function updateComparisonRanges() {
   $('comparison-ranges').hidden=!$('comparison-target').value.startsWith('stock:');
 }
+const checkedBuildIds = () => {
+  const checked = document.querySelectorAll('[data-compare-id]:checked');
+  return new Set(Array.from(checked, input => input.dataset.compareId));
+};
 function renderLibrary() {
   try {
     const entries=BuildLibrary.read(localStorage);
-    const checked=new Set([...document.querySelectorAll('[data-compare-id]:checked')].map(i=>i.dataset.compareId));
+    const checked=checkedBuildIds();
     const target=$('comparison-target')?.value;
     const duration=$('compare-duration')?.value ?? '120', hit=$('compare-hit')?.value ?? '1';
     const rangeOptions=selected=>(options?.fight_ranges_m || []).map(range=>`<option value="${range}" ${String(range)===selected?'selected':''}>${number(range)} m</option>`).join('');
@@ -176,7 +180,7 @@ $('saved-builds').addEventListener('click', async event => {
     const entries=BuildLibrary.read(localStorage);
     if (event.target.id === 'compare-saved') {
       libraryStatus('');
-      const ids=new Set([...document.querySelectorAll('[data-compare-id]:checked')].map(i=>i.dataset.compareId));
+      const ids=checkedBuildIds();
       const selected=entries.filter(e=>ids.has(e.id));
       if (!selected.length || selected.length>4) throw new Error('Select one to four saved builds.');
       const panel=$('comparison'); panel.hidden=false;

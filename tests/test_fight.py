@@ -3,7 +3,18 @@ import math
 import unittest
 from unittest.mock import patch
 
-from citizensolver.fight import Measure, about, article, between, damage_time, duel, kill_time, lands, many, short
+from citizensolver.fight import (
+    Measure,
+    about,
+    article,
+    between,
+    damage_time,
+    duel,
+    kill_time,
+    lands,
+    many,
+    short,
+)
 
 
 def ship(**changes):
