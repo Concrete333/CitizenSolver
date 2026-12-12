@@ -202,8 +202,13 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
     for port, name in seed.items():
         if not allowed(port, name):
             raise ValueError(f"No recorded NPC seller for {display_name(catalogue.items[name])}; use best-compatible mode to keep it")
-    variables = [(port, tuple(name for name in choices if allowed(port, name) and (request.allow_scatterguns or not scattergun(name))))
-                 for port, choices in model.variables if port not in request.locks]
+    # With no owned alternatives, stock has one equipment set and only power varies.
+    stock_only = request.equipment_mode == 'stock' and not base_swaps
+    variables = []
+    if not stock_only:
+        variables = [(port, tuple(name for name in choices if allowed(port, name)
+                                  and (request.allow_scatterguns or not scattergun(name))))
+                     for port, choices in model.variables if port not in request.locks]
     if request.goal in {"damage", "burst", "alpha", "pve", "pvp", "balanced"} and not model.pilot_ports:
         raise ModelError("No verified pilot-controlled guns for this combat objective")
     engine_calls = 0
@@ -247,7 +252,7 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
     archive = {}
     failures = set()
     evaluated_fits = {}
-    errors = dict(model.excluded)
+    errors = {} if stock_only else dict(model.excluded)
     exhausted = False
     prices = {}
 
@@ -284,7 +289,10 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
                 exhausted = True
                 return None
             try:
-                result = measure(swaps, profile=policy, pips=pips)
+                if stock_only and baseline and base_pips is None and policy == 'damage' and pips is None:
+                    result = baseline.copy()
+                else:
+                    result = measure(swaps, profile=policy, pips=pips)
             except ModelError as exc:
                 errors[str(signature)] = str(exc)
                 failures.add(key)
@@ -420,7 +428,7 @@ def optimize(catalogue, ship, request=None, component_market=None, *, purchase=F
         return neighbor
 
     if not isolated:
-        initial = evaluate(seed)
+        initial = evaluate(seed, retain=stock_only)
         competing_limits = request.min_dps and (request.max_em is not None or request.max_ir is not None)
         # An extra weapon pip in the low-signature policy can restore damage
         # without adding components. Seed the beam with this state when viable.

@@ -8,13 +8,14 @@ jobs:
         python: ['3.13']
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
+          package-manager-cache: false
       - run: python -m unittest discover -s tests -q --durations 10
       - run: python -m compileall -q citizensolver tests
       - run: node --check citizensolver/static/api.js

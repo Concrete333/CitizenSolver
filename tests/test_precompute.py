@@ -150,6 +150,30 @@ class Precompute(CatalogueTestCase):
                 self.assertIn(entry['candidates'][0]['id'], detail['builds'])
             self.assertFalse((self.root / 'precomputed').exists())
 
+    def test_restart_reuses_stock_but_refreshes_market_and_rejects_stale_data(self):
+        def load(market):
+            return precompute.cached_stock_index(self.catalogue, market, self.root)
+
+        cold = load(self.market)
+        cache = self.root / 'precomputed' / 'stock.json.gz'
+        self.assertTrue(cache.is_file())
+        with patch.object(precompute, 'measure_stock', side_effect=AssertionError('Unexpected stock rebuild')):
+            restart = load({'ships': {}, 'downloaded_at': 'new'})
+        self.assertEqual(restart['market_downloaded_at'], 'new')
+        self.assertEqual(restart['ships'][0]['candidates'], cold['ships'][0]['candidates'])
+        self.assertIsNone(cold['ships'][0]['roster_exclusions'][0])
+        self.assertIn('No recorded acquisition', restart['ships'][0]['roster_exclusions'][0])
+
+        self.catalogue.manifest['revision'] = 'next'
+        with patch.object(precompute, 'measure_stock', wraps=precompute.measure_stock) as measure:
+            newer = load(self.market)
+            self.assertNotEqual(newer['generation'], cold['generation'])
+            self.assertEqual(measure.call_count, 1)
+            cache.write_bytes(cache.read_bytes()[:-4])
+            with patch.object(precompute, 'write_bytes', side_effect=PermissionError):
+                self.assertEqual(load(self.market), newer)
+            self.assertEqual(measure.call_count, 2)
+
     def test_stock_and_static_use_fitted_guns_without_a_fight_measure(self):
         self.ship['Role'] = 'Light Fighter'
         path = self.root / 'precomputed' / 'fight.json'

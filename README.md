@@ -44,7 +44,7 @@ Open `http://127.0.0.1:8766`. This standalone export includes the stock catalogu
 
 Share links use the preview's address. A loopback address such as 127.0.0.1 points to the device opening it. For another installation, paste the link into Saved builds on a matching CitizenSolver preview or transfer the exported JSON. The export command writes local files. Public data-serving rights and production cache policy remain open.
 
-The `precompute` command exits at a ship boundary after its `--time-limit` budget (1,800 seconds by default). Run it again to resume from completed ship files. Cache generations live under ignored `data/precomputed/`, and previews under ignored `builds/`. Rerun the command after an app change to reuse the completed catalogue and recopy the preview assets.
+The `precompute` command exits at a ship boundary after its `--time-limit` budget (1,800 seconds by default). Run it again to resume from completed ship files. Cache generations live under ignored `data/precomputed/`, and previews under ignored `builds/`. The normal local server also keeps `data/precomputed/stock.json.gz` so the first Finder search after a restart can reuse stock measurements. It refreshes prices separately. Rerun the command after an app change to reuse the completed catalogue and recopy the preview assets.
 
 The gimbal/fixed switch is hidden: all 319 verified mount swaps in the current snapshot preserve gun size and calculated numbers. Exact mount replay and the validated local API remain available for existing builds. No aiming-mode accuracy or fire-rate effect is invented.
 

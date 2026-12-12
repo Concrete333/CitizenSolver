@@ -1,9 +1,11 @@
 """Versioned local build catalogue. Ranking consumes files, never a live solve."""
+import gzip
 import hashlib
 import json
 import re
 import shutil
 import time
+import zlib
 from copy import deepcopy
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -11,7 +13,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from . import fight, fitted_combat
-from .catalogue import DEFAULT_DATA, display_name, kind, walk_ports
+from .catalogue import DEFAULT_DATA, display_name, kind, walk_ports, write_bytes
 from .combat import FINDER_METRIC, FINDER_VERSION
 from .engine import MODEL_VERSION, STEALTH_MODE, ModelError, ShipModel
 from .equipment import annotate_equipment, offers_for, reported_unit_price
@@ -19,7 +21,7 @@ from .gun_ownership import mark_build, review_key, ship_key
 from .insights import military_a_radars
 from .market import BANDS, HANGARS, landing_market
 from .optimizer import PRIORITIES, Search, optimize
-from .ship_facts import load_facts, ship_art
+from .ship_facts import load_art, load_facts, ship_art
 from .ship_facts import profile as ship_profile
 from .ship_roster import discovery_exclusion
 from .ship_roster import exclusion as roster_exclusion
@@ -312,6 +314,28 @@ def stock_market_overlay(index, catalogue, market):
         record = ships.get(ship['ClassName'].casefold(), {})
         entry['roster_exclusions'] = [roster_exclusion(catalogue, ship, record, variants) for variants in (False, True)]
     index['market_downloaded_at'] = market.get('downloaded_at')
+    return index
+
+
+def cached_stock_index(catalogue, market, folder):
+    """Reuse one checked local snapshot across restarts. Prices are always refreshed."""
+    path = Path(folder) / 'precomputed' / 'stock.json.gz'
+    key = digest([stock_generation(catalogue), catalogue.manifest, fitted_combat.reference(catalogue),
+                  SCHEMA, TRANSPORT, ACTIVITIES, OBJECTIVES, HANGARS, BANDS, load_art()])
+    try:
+        with gzip.open(path, 'rb') as stream:
+            cached = json.load(stream)
+        if cached['key'] == key:
+            return stock_market_overlay(cached['index'], catalogue, market)
+    except (OSError, EOFError, zlib.error, ValueError, KeyError, TypeError):
+        pass  # Missing, incomplete or incompatible cache. The live catalogue is authoritative.
+
+    index = stock_index(catalogue, market)
+    try:
+        body = json.dumps({'key': key, 'index': index}, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+        write_bytes(path, gzip.compress(body.encode('utf-8'), compresslevel=1))
+    except OSError:
+        pass  # Read-only data directories still support a fresh search.
     return index
 
 

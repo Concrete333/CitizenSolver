@@ -1,6 +1,7 @@
 import copy
 import math
 import unittest
+from unittest.mock import patch
 
 from citizensolver.catalogue import compatible, walk_ports
 from citizensolver.engine import ModelError, ShipModel, weapon_stats
@@ -143,6 +144,29 @@ class Models(CatalogueTestCase):
         self.assertTrue(r["feasible"], r["violations"])
         replay = self.model.evaluate(pips=r["power"]["allocation"])
         self.assertEqual(r["metrics"], replay["metrics"])
+
+    def test_stock_search_only_measures_each_power_policy_once(self):
+        request = Search(goal="damage", equipment_mode="stock")
+        with patch.object(self.catalogue, "options", side_effect=AssertionError("No replacements needed")):
+            report = optimize(self.catalogue, self.ship, request)
+        self.assertEqual(report["search"]["engine_calls"], 3)
+        self.assertTrue(report["results"])
+        self.assertNotIn("score", report["baseline"])
+        for result in report["results"]:
+            self.assertEqual(result["swaps"], {})
+            self.assertEqual(result["metrics"], self.model.evaluate(pips=result["power"]["allocation"])["metrics"])
+
+    def test_stock_search_preserves_custom_starting_power_and_owned_parts(self):
+        request = Search(goal="damage", equipment_mode="stock")
+        pips = self.model.evaluate(profile="stealth")["power"]["allocation"]
+        report = optimize(self.catalogue, self.ship, request, base_pips=pips)
+        self.assertEqual(report["baseline"]["power"]["allocation"], pips)
+        self.assertEqual(report["results"][0]["metrics"], self.model.evaluate()["metrics"])
+        owned = {"p0": "cannon"}
+        report = optimize(self.catalogue, self.ship, request, purchase=True, base_swaps=owned)
+        self.assertEqual(report["baseline"]["swaps"], owned)
+        self.assertTrue(report["results"])
+        self.assertEqual(report["results"][0]["parts_owned"]["p0"], "cannon")
 
     def test_invalid_swaps_and_pips(self):
         with self.assertRaises(ValueError):

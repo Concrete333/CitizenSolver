@@ -23,6 +23,7 @@ from .precompute import (
     PreparationPaused,
     PreparationStopped,
     build_ship,
+    cached_stock_index,
     compile_catalogue,
     descriptor,
     options_payload,
@@ -62,7 +63,8 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
             with state_lock:
                 current, market = state['catalogue'], state['market']
             if stock_cache is None or stock_cache[0] is not current:
-                value = stock_index(current, market)
+                value = (cached_stock_index(current, market, data_folder) if automatic_updates
+                         else stock_index(current, market))
             elif stock_cache[1] is not market:
                 value = stock_market_overlay(stock_cache[2], current, market)
             else:

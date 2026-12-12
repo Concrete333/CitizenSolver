@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from functools import lru_cache
+from functools import cached_property, lru_cache
 
 from .catalogue import display_name, kind, walk_ports
 from .combat import aggregate_references, missile_inventory, weapon_references
@@ -299,23 +299,35 @@ class ShipModel:
             raise ModelError("Missing component records: " + ", ".join(missing))
         if not any(kind(x) == "PowerPlant" for x in self.active.values()):
             raise ModelError("No power plant in the snapshot")
-        self.variables = []
-        self.excluded = {}
-        for key, item in self.active.items():
-            p, editable = self.ports[key]
-            choices = []
-            for candidate in catalogue.options(ship, p, editable):
-                try:
-                    validate_component(catalogue.items[candidate])
-                except ModelError as exc:
-                    self.excluded[candidate] = str(exc)
-                    continue
-                choices.append(candidate)
-            if choices and (len(choices) > 1 or choices[0] != self.stock[key]):
-                self.variables.append((key, tuple(choices)))
         self.missiles = missile_inventory(catalogue, ship)
         self._weapon_cached = lru_cache(maxsize=8192)(self._weapon)
         self._validate_cached = lru_cache(maxsize=None)(lambda name, firing: validate_component(catalogue.items[name], firing=firing))
+
+    @cached_property
+    def _replacements(self):
+        """Only upgrade searches and the editor need compatible alternatives."""
+        variables, excluded = [], {}
+        for key in self.active:
+            port, editable = self.ports[key]
+            choices = []
+            for candidate in self.catalogue.options(self.ship, port, editable):
+                try:
+                    self._validate_cached(candidate, True)
+                except ModelError as exc:
+                    excluded[candidate] = str(exc)
+                    continue
+                choices.append(candidate)
+            if choices and (len(choices) > 1 or choices[0] != self.stock[key]):
+                variables.append((key, tuple(choices)))
+        return variables, excluded
+
+    @property
+    def variables(self):
+        return self._replacements[0]
+
+    @property
+    def excluded(self):
+        return self._replacements[1]
 
     def _weapon(self, class_name, ratio, duration):
         item = self.catalogue.items[class_name]
@@ -422,14 +434,16 @@ class ShipModel:
         coolers = [k for k, i in items.items() if kind(i) == "Cooler"]
 
         def ensure_cooling(candidate):
-            while self.cooling(items, candidate)[0] > self.cooling(items, candidate)[1] + 1e-8:
+            while True:
+                demand, output = self.cooling(items, candidate)
+                if demand <= output + 1e-8:
+                    return candidate if sum(candidate.values()) <= available else None
                 possible = [k for k in coolers if candidate.get(k, 0) < bounds.get(k, (0, 0))[1]]
                 if not possible:
                     return None
                 # Choose the extra pip that produces most cooling, recomputing range transitions.
                 key = max(possible, key=lambda k: self.cooling(items, {**candidate, k: candidate[k] + 1})[1])
                 candidate[key] += 1
-            return candidate if sum(candidate.values()) <= available else None
 
         valid = ensure_cooling(dict(pips))
         if valid is None:
