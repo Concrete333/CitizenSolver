@@ -147,6 +147,9 @@ main { display: block; }
 }
 .tile-art { display: block; background: var(--teal-2) center / 62% no-repeat; }
 .tile-racing { background-image: none; background-color: var(--teal); }
+.tile-stealth { background: radial-gradient(circle at 61% 43%, var(--sun) 0 2px, transparent 3px),
+  repeating-radial-gradient(circle at center, transparent 0 12px, var(--teal) 13px 14px, transparent 15px 22px),
+  var(--ink) none center / cover; }
 .tile-medical { position: relative; background: radial-gradient(circle, var(--card) 0 30%, var(--ink) 30.5% 33%, transparent 33.5%), var(--teal); }
 .tile-medical::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--red), var(--red)) center / 9% 34% no-repeat, linear-gradient(var(--red), var(--red)) center / 25% 12% no-repeat; }
 @media (max-width: 420px) { .activity-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -204,7 +207,7 @@ progress { width: 100%; height: 8px; accent-color: var(--red-deep); margin: 0 0 
 .ship-carry h4 { margin: 0; font-family: var(--tight); font-size: 17px; }
 .ship-carry ul { margin: 0; padding-inline-start: 18px; }
 .ship-carry p { margin: 0; color: var(--muted); font-size: 15.5px; }
-.carry-status { font-size: 15.5px; }
+.ship-carry .carry-activity { color: var(--ink-2); }
 .carry-match { font-weight: 700; }
 .price-line { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; font-size: 15px; color: var(--muted); }
 .price-line strong { font-family: var(--tight); font-weight: 700; font-size: 22px; color: var(--ink); }
@@ -346,6 +349,21 @@ details > summary { font-family: var(--tight); font-weight: 700; font-size: 17px
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* The filters operate on the ranked results, independently of the activity form. */
+#finder-tools { display:flex; flex-wrap:wrap; gap:10px 12px; align-items:end; margin:16px 0; }
+#finder-tools label { display:grid; gap:4px; min-width:0; font-size:14px; }
+#finder-tools select, #finder-tools input { font-size:15px; padding:7px 9px; min-height:40px; }
+#ship-price-limit { width:134px; }
+#clear-ship-filters { min-height:40px; }
+#job-options { display:grid; gap:10px; margin:12px 0; }
+#job-options label { font-weight:600; }
+#job-options input[type=number] { max-width:155px; display:block; margin-top:4px; }
+.tag-pick { max-width:calc(100% - 20px); white-space:normal; }
+@media(max-width:560px) {
+  #finder-tools { display:grid; grid-template-columns:1fr 1fr; }
+  #order-control, #clear-ship-filters { grid-column:1 / -1; }
+  #finder-tools select, #ship-price-limit { width:100%; }
+}
 
 .public-finder .question { border-top: 0; padding-top: 0; }
 .public-finder .question .hint { margin: 0 0 12px; }

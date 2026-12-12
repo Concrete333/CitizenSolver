@@ -14,7 +14,7 @@ const comparison = document.querySelector('#ship-comparison');
 const selected = new Set();
 const compared = new Set();
 const previewCount = 5;
-let ships = [];
+const index = {activities: {general: {goal: 'custom'}}, ships: []};
 let searched = false;
 
 const name = ship => escapeHTML(shortName(ship.name));
@@ -29,8 +29,7 @@ function displayFits(fits, highlighted, evidence = true) {
     evidence && fit.evidence.length ? ` <small class="fit-evidence">${sourceLinks(fit.evidence)}</small>` : ''}</li>`).join('')}</ul>`;
 }
 
-function matching(ship) {
-  const fits = matchCarry(ship, [...selected]);
+function matching(ship, fits = matchCarry(ship, [...selected])) {
   const configuration = selected.size > 1 && fits.length ? ship.profile.fits_together.find(group =>
     fits.every(fit => group.items.includes(fit.what))) : null;
   return {ship, fits, configuration};
@@ -41,13 +40,14 @@ function configurationHTML(group) {
   return [escapeHTML(group.note), sourceLinks(group.evidence)].filter(Boolean).map(text => `<p class="hint">${text}</p>`).join('');
 }
 
-function card({ship, fits, configuration}) {
+function card({ship, fits, configuration, rank}) {
+  const summary = configuration ? 'Recorded together' : `${fits.length} matching ${fits.length === 1 ? 'example' : 'examples'}`;
   const others = fitsAboard(ship).filter(fit => !fits.includes(fit));
   const art = ship.art ? artHTML(ship, undefined, '(max-width: 1100px) 100vw, 320px') : '';
-  return `<article class="ship-card public-ship${art ? ' has-art' : ''}" aria-labelledby="ship-${ship.id}">
+  return `<article data-rank="${rank}" class="ship-card public-ship${art ? ' has-art' : ''}" aria-labelledby="ship-${ship.id}">
     ${art ? `<div class="ship-art">${art}</div>` : ''}
     <div class="ship-body">
-      <div><h3 id="ship-${ship.id}" class="ship-title">${name(ship)}</h3><p class="ship-sub">${escapeHTML(maker(ship.name))}</p></div>
+      <div><p class="kicker">#${rank} · ${summary}</p><h3 id="ship-${ship.id}" class="ship-title">${name(ship)}</h3><p class="ship-sub">${escapeHTML(maker(ship.name))}</p></div>
       <div class="ship-carry">
         <h4>${configuration ? 'Recorded together' : 'Recorded fit'}</h4>
         ${displayFits(fits, fits, !configuration)}
@@ -65,7 +65,7 @@ function renderComparison() {
     comparison.replaceChildren();
     return;
   }
-  const matches = [...compared].map(id => matching(ships.find(ship => ship.id === id)));
+  const matches = [...compared].map(id => matching(index.ships.find(entry => entry.ship.id === id).ship));
   const row = (title, render) => `<tr><th scope="row">${title}</th>${matches.map(match => `<td>${render(match)}</td>`).join('')}</tr>`;
   comparison.innerHTML = `<div class="compare-head"><h3 tabindex="-1">Compare ships</h3><button type="button" class="link-btn" id="clear-ship-comparison">Clear comparison</button></div>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Recorded fit comparison"><table class="compare-table">
@@ -87,9 +87,16 @@ function search() {
     return;
   }
   searched = true;
-  const matches = ships.map(matching).filter(match => match.fits.length);
+  const ranked = SessionPicks.rank(index, {}, {companion: [...selected]});
+  const matches = ranked.results.concat(ranked.remaining).map(({ship, carry_match, rank}) =>
+    ({...matching(ship, carry_match), rank}));
   const extra = matches.length - previewCount;
   status.textContent = matches.length ? `${matches.length} ${matches.length === 1 ? 'ship matches' : 'ships match'} your carry choices.` : '';
+  if (matches.length > 1) {
+    status.textContent += selected.size > 1
+      ? ' Each carrier has a recorded load for all your choices, so they share first place.'
+      : ' Ships with more recorded examples come first. Equal counts share a rank.';
+  }
   const empty = selected.size > 1 ? 'No recorded configurations match every choice.' : 'No carriers have a recorded fit for this choice.';
   results.innerHTML = matches.length ? matches.slice(0, previewCount).map(card).join('') :
     `<div class="empty"><h3>${empty}</h3><p>Try a different selection to see other recorded fits.</p></div>`;
@@ -156,11 +163,11 @@ comparison.addEventListener('click', event => {
 
 async function initialise() {
   try {
-    const response = await fetch('./carry.json', {cache:'no-cache'});
-    if (!response.ok || typeof matchCarry !== 'function') throw Error('Could not load the carry catalogue.');
+    const response = await fetch('./carry.json?v=9fa583b', {cache:'no-cache'});
+    if (!response.ok || typeof SessionPicks.rank !== 'function') throw Error('Could not load the carry catalogue.');
     const catalogue = await response.json();
-    ships = catalogue.ships;
-    document.querySelector('#coverage').textContent = `Star Citizen Alpha ${catalogue.patch}. ${ships.length} carriers with recorded fits.`;
+    index.ships = catalogue.ships.map(ship => ({ship}));
+    document.querySelector('#coverage').textContent = `Star Citizen Alpha ${catalogue.patch}. ${index.ships.length} carriers with recorded fits.`;
     options.innerHTML = [...choices].map(([value, label]) => `<button type="button" data-answer="companion" data-value="${escapeHTML(value)}" aria-pressed="false">${escapeHTML(label)}</button>`).join('');
     solve.disabled = false;
     search();
