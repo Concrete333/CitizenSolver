@@ -9,7 +9,7 @@ from .equipment import offers_for, reported_unit_price
 from .insights import finite
 from .optimizer import meets
 
-VERSION = 3
+VERSION = 4
 
 
 def scenario(value):
@@ -143,11 +143,17 @@ def evaluate_fit(catalogue, build, conditions, ctx):
                 contracts = model.contracts(fight_type)
                 if not contracts:
                     return None
-                times = [model.contract_time(ship, guns, *contract) for contract in contracts]
-                out[fight_type+'_contracts'] = [
-                    {'target': fight.short(model.S[target]['name']), 'seconds': t if math.isfinite(t) else None}
-                    for (target, _, _), t in zip(contracts, times)]
-                duration = statistics.geometric_mean(max(1, min(t, fight.P['no_finish'])) for t in times)
+                results = []
+                for target, escort, count in contracts:
+                    seconds, detail = model.contract_time(ship, guns, target, escort, count, detail=True)
+                    stretched = detail['stretched']
+                    results.append({'target': fight.short(model.S[target]['name']), 'stretched': stretched,
+                                    'seconds': seconds if math.isfinite(seconds) and not stretched else None})
+                out[fight_type+'_contracts'] = results
+                out[fight_type+'_completed'] = sum(result['seconds'] is not None for result in results)
+                cap = fight.P['no_finish']
+                duration = statistics.geometric_mean(max(1, min(result['seconds'], cap)) if result['seconds'] is not None
+                                                     else cap for result in results)
                 out[fight_type+'_seconds'] = duration
                 score = 1 - math.log(duration)/math.log(fight.P['no_finish'])
             scores.append(score)
@@ -169,7 +175,17 @@ def evaluate_fit(catalogue, build, conditions, ctx):
             return None
         main = {**main, 'alone': alone, 'crewed_score': main['score'], 'solo_score': alone['score'],
                 'score': statistics.mean((main['score'], alone['score']))}
-    return {'version': VERSION, **conditions, 'modeled_gunners': min(conditions['gunners'], model.turrets(ship)), **main} if main else None
+    if not main:
+        return None
+    assumptions = []
+    if conditions['opponent'] in ('players', 'any'):
+        assumptions.append('Legacy duels estimate hits from flight and mount geometry. Relative boost speed weights the best '
+                           'and worst modeled outcomes across the sampled distances.')
+    if conditions['opponent'] != 'players':
+        assumptions.append('Legacy bounties use modeled passes against stock targets and escorts. A completion requires '
+                           'surviving the engagement.')
+    return {'version': VERSION, **conditions, 'modeled_gunners': min(conditions['gunners'], model.turrets(ship)),
+            'assumptions': assumptions, **main}
 
 
 def search(catalogue, ship, request, equipment, conditions, *, base_swaps=None, base_pips=None, base_ports=None, retain=None):

@@ -49,29 +49,33 @@ class Workbench(CatalogueTestCase):
         self.assertNotIn("weapons", evaluated["power"]["allocation"])
         self.assertTrue(optimize(self.catalogue, self.ship, Search(goal="shields"))["results"])
 
-    def test_shield_upgrade_offers_equal_capacity_with_and_without_extra_gun(self):
+    def test_shield_upgrade_offers_same_capacity_with_faster_recharge(self):
         shield = copy.deepcopy(self.catalogue.items['shield'])
         shield.update(ClassName='strong_shield', Name='Strong shield', UUID='strong_shield')
         shield['Shield']['MaxShieldHealth'] = 3000
+        quick = copy.deepcopy(shield)
+        quick.update(ClassName='quick_shield', Name='Quick shield', UUID='quick_shield')
+        quick['Shield']['MaxShieldRegen'] = 200
         laser = copy.deepcopy(self.catalogue.items['laser'])
         laser.update(ClassName='strong_laser', Name='Strong laser', UUID='strong_laser')
         laser['Weapon']['Modes'][0]['AlphaEnergy'] = 500
         laser['Ammunition']['ImpactDamage']['Energy'] = 500
-        for typ, component in [('Shield', shield), ('WeaponGun', laser)]:
+        for typ, component in [('Shield', shield), ('Shield', quick), ('WeaponGun', laser)]:
             self.catalogue.items[component['ClassName']] = component
             self.catalogue.by_type[typ].append(component)
         sellers = {'downloaded_at':'fixture', 'items':{
             name:{'offers':[{'price': price, 'shop':'Fixture seller'}]}
-            for name, price in [('strong_shield', 15000), ('strong_laser', 22500)]}}
+            for name, price in [('strong_shield', 15000), ('quick_shield', 37500), ('strong_laser', 22500)]}}
         request = {'scope':'ship', 'ship':'TEST_Ship', 'goal':'shields', 'upgrade':True,
                    'search':{'equipment_mode':'shop', 'full_flight_power':True, 'beam':3, 'passes':1}}
         report = search_workbench(self.catalogue, request, component_market=sellers)
-        shield_only, with_gun = report['results']
-        self.assertEqual(shield_only['metrics']['shield_hp'], with_gun['metrics']['shield_hp'])
+        shield_only, faster_recharge = report['results']
+        self.assertEqual(shield_only['metrics']['shield_hp'], faster_recharge['metrics']['shield_hp'])
         self.assertEqual(shield_only['metrics']['shield_hp'], 3000)
         self.assertEqual(shield_only['shopping']['total'], 15000)
-        self.assertEqual(with_gun['shopping']['total'], 37500)
-        self.assertGreater(with_gun['metrics']['reference_duration_dps'], shield_only['metrics']['reference_duration_dps'])
+        self.assertEqual(faster_recharge['shopping']['total'], 37500)
+        self.assertGreater(faster_recharge['metrics']['shield_regen'], shield_only['metrics']['shield_regen'])
+        self.assertEqual(faster_recharge['equipment']['p0'], shield_only['equipment']['p0'])
 
         owned = search_workbench(self.catalogue, {**request, 'base_swaps': shield_only['swaps'],
             'base_pips': shield_only['power']['allocation']}, component_market=sellers)
@@ -212,7 +216,8 @@ class Workbench(CatalogueTestCase):
         self.assertEqual(best['metrics']['shield_hp'], 14000)
         self.assertEqual(best['shopping']['total'], 40000)
         self.assertEqual([(item['id'], item['quantity']) for item in best['shopping']['items']], [('strong', 4)])
-        self.assertEqual(report['searches'][0]['completed_passes'], 1)
+        self.assertTrue(report['searches'][0]['isolated_shields'])
+        self.assertEqual(report['searches'][0]['shield_socket_plans'], 64)
 
         request['search']['max_evaluations'] = 10
         limited = search_workbench(self.catalogue, request, component_market=market)

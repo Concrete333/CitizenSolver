@@ -161,6 +161,7 @@ function namedMatchupHTML(matchup, entries, targetLabel) {
       return `<tr><th scope="row">${number(row.range_m)} m</th>${cells}</tr>`;
     });
     return `${heading}<p><strong>Active guns on saved build</strong> ${activeGuns(r.saved_guns)}<br><strong>Active guns on stock ${stock}</strong> ${activeGuns(r.stock_guns)}</p>
+      ${[r.crew_note,r.power_note].filter(Boolean).map(note=>`<p>${escapeHTML(note)}</p>`).join('')}
       <div class="table-wrap"><table><thead><tr><th scope="col">Range</th><th scope="col">Saved build</th><th scope="col">Stock ${stock}</th><th scope="col">Difference</th></tr></thead>
         <tbody>${rows.join('')}</tbody></table></div>
       ${namedRangeDetailsHTML(r)}`;

@@ -6,8 +6,9 @@ from . import fight
 from .catalogue import walk_ports
 from .combat import clears_deflection
 from .engine import ModelError, ShipModel
-from .fight_loadouts import fighting_stations, fitted_defenses
-from .mounts import configured_ship
+from .fight_loadouts import fitted_defenses
+from .fitted_combat import GUNNER_LIMIT, configured_crew, crew_assignment
+from .mounts import configured_ship, mount_choices
 from .validation import combat_hold
 
 
@@ -32,20 +33,22 @@ def _measure(catalogue, equipment, key, build=None):
     return measure
 
 
-def _duelist(catalogue, measure, build, gunners):
+def _duelist(catalogue, measure, build):
     if not build['feasible']:
         raise ModelError('The stock power setup cannot run. ' + '. '.join(build['violations']))
     ship = fitted_defenses(catalogue, measure.S[build['ship']['id']], build)
-    active = {w['port']: w for w in build['weapons']}
-    ship['guns'] = [g for g in ship['guns'] if g['port'] in active]
-    guns = measure.fit(ship, friends=gunners)
-    if {g['port']: g['id'] for g in guns} != {port: w['id'] for port, w in active.items()}:
-        raise ModelError('The recorded guns and active crew stations could not be matched.')
-    for g in guns:
-        g['cycle'] = active[g['port']]
-        item = catalogue.items[g['id']]
-        g['spread'] = item['Weapon']['Modes'][0].get('Spread') or {}
+    installed = {g['port']: g['stock'] for g in ship['guns']}
+    guns = []
+    # Replay the evaluated ports and firing cycles directly. The named calculation uses no turret arcs.
+    for cycle in build['weapons']:
+        port, name = cycle['port'], cycle['id']
+        if installed.get(port) != name:
+            raise ModelError('The recorded guns and active crew stations could not be matched.')
+        item = catalogue.items[name]
+        g = {'port': port, 'id': name, 'w': measure.G[name], 'cycle': cycle,
+             'spread': item['Weapon']['Modes'][0].get('Spread') or {}}
         g['timing_problem'] = _weapon_timing_problem(g, item)
+        guns.append(g)
     return ship, guns
 
 
@@ -64,11 +67,11 @@ def _weapon_timing_problem(gun, item):
     return None
 
 
-def _stock(catalogue, equipment, key, gunners, profile='damage', full_flight=False):
+def _stock(catalogue, equipment, key, people, profile='damage', full_flight=False, *, preferred_ports=None):
     measure = _measure(catalogue, equipment, key)
-    model = fighting_stations(ShipModel(catalogue, catalogue.ships[key]), measure, gunners, {})
+    model, crew = configured_crew(ShipModel(catalogue, catalogue.ships[key]), people, preferred_ports=preferred_ports)
     build = model.evaluate(profile=profile, full_flight_power=full_flight)
-    return _duelist(catalogue, measure, build, gunners), build
+    return _duelist(catalogue, measure, build), build, crew
 
 
 def _flight_time(weapon, distance):
@@ -182,13 +185,15 @@ def _attack(attacker, target, distance, limit, hit):
     return output, pressure
 
 
-def _difference(saved, stock, saved_pressure, stock_pressure, saved_ship, stock_ship):
+def _difference(saved, stock, saved_pressure, stock_pressure, saved_ship, stock_ship, power_difference):
     if any(fit.get(k) for fit in (saved, stock) for k in ('target_timing_reason', 'attacker_timing_reason')):
         return 'Some timing estimates are unavailable at this range.'
     if all(fit[k] is None for fit in (saved, stock) for k in ('target_seconds', 'attacker_seconds')):
         return 'Neither side finishes within the time limit with either fit.'
     if all(saved[k] == stock[k] for k in ('target_seconds', 'attacker_seconds')):
         return 'Both fits give the same estimated outcome at this range.'
+    if power_difference:
+        return power_difference
     if not math.isclose(saved_pressure, stock_pressure, abs_tol=.05):
         return (f'The guns and firing conditions give the saved fit {saved_pressure:,.1f} estimated damage per second before defenses, '
                 f'compared with {stock_pressure:,.1f} for stock.')
@@ -206,25 +211,54 @@ def _match(catalogue, equipment, spec, build, target, ranges, limit, hit):
     people = conditions.get('people', 1) if conditions else spec.get('people', 1)
     if type(people) is not int or people < 1:
         raise ModelError('The saved crew headcount is missing or invalid.')
-    gunners = min(people - 1, 2)
     key = build['ship']['id']
-    saved = _duelist(catalogue, _measure(catalogue, equipment, key, build), build, gunners)
+    saved_model = ShipModel(catalogue, catalogue.ships[key], build['mounts'])
+    saved_ports = build.get('fight_ports', saved_model.pilot_ports & saved_model.stock.keys())
+    saved_crew = crew_assignment(saved_model, people, recorded_ports=saved_ports)
+    saved = _duelist(catalogue, _measure(catalogue, equipment, key, build), build)
     power = build['power']
     flight_ports = [part['port'] for part in build['loadout']
                     if part['type'] == 'FlightController' and part['port'] in power['bounds']]
     full_flight = bool(flight_ports) and all(power['allocation'][p] == power['bounds'][p][1] for p in flight_ports)
-    stock, stock_build = _stock(catalogue, equipment, key, gunners, build['scenario']['power_profile'], full_flight)
+    factory_ports = set(saved_ports)
+    if build['mounts']:
+        choices = mount_choices(catalogue, catalogue.ships[key])
+        factory_ports = {choices[p]['gun_port'] if p in build['mounts'] else p for p in saved_ports}
+    stock, stock_build, stock_crew = _stock(catalogue, equipment, key, people, build['scenario']['power_profile'],
+                                          full_flight, preferred_ports=factory_ports)
+    stock_power = stock_build['power']['allocation']
+    saved_pips, stock_pips = power['allocation'].get('weapons'), stock_power.get('weapons')
+    same_stations = factory_ports == set(stock_crew['ports'])
+    crew_notes = []
+    if saved_crew['unverified_active_ports']:
+        crew_notes.append('The saved fit replays its recorded ports. Some of those ports lack a verified station for this crew.')
+    if not same_stations:
+        crew_notes.append('The saved and factory fits use different gun ports. The stock baseline uses verified controls on the factory sockets.')
+    elif saved_crew['ports'] != stock_crew['ports']:
+        crew_notes.append('Factory gimbals use their original sockets at the same staffed stations.')
+    if people > 1 and stock_crew['unresolved_ports']:
+        crew_notes.append('Guns with unresolved controls were left unstaffed on the stock fit.')
+    same_equipment = build['equipment'] == stock_build['equipment']
+    power_note, power_difference = None, None
+    if power['allocation'] != stock_power:
+        power_note = 'The saved fit uses its recorded power allocation. The factory fit uses automatic power for the same profile.'
+        if same_equipment and same_stations:
+            power_difference = 'The saved and stock fits use identical parts and stations. The timing difference comes from power allocation.'
+            if saved_pips != stock_pips:
+                power_difference += f' Weapon pips are {saved_pips} on the saved fit and {stock_pips} on automatic stock.'
     rows = []
     for distance in ranges:
         a, a_pressure = _attack(saved, target, distance, limit, hit)
         b, b_pressure = _attack(stock, target, distance, limit, hit)
         rows.append({'range_m': distance, 'saved': a, 'stock': b,
-                     'difference': _difference(a, b, a_pressure, b_pressure, saved[0], stock[0])})
+                     'difference': _difference(a, b, a_pressure, b_pressure, saved[0], stock[0], power_difference)})
     return {'people': people, 'status': 'modeled', 'saved_guns': _guns(saved[1], ranges), 'stock_guns': _guns(stock[1], ranges),
             'saved_assist_m': saved[0]['assist'] or None,
             'saved_radars': [{'name': radar['name'], 'aim_assist': radar['aim_assist']}
                              for radar in build['stealth']['own_radars']],
-            'saved_power': power['allocation'], 'stock_power': stock_build['power']['allocation'],
+            'saved_power': power['allocation'], 'stock_power': stock_power,
+            'saved_weapon_pips': saved_pips, 'stock_weapon_pips': stock_pips, 'power_note': power_note,
+            'saved_crew': saved_crew, 'stock_crew': stock_crew, 'crew_note': ' '.join(crew_notes) or None,
             'saved_mounts': build['mounts'], 'stock_mounts': stock_build['mounts'], 'ranges': rows}
 
 
@@ -237,14 +271,19 @@ def compare(catalogue, equipment, target_key, ranges, specs, builds, duration, h
         raise ValueError('Choose two different distances supported by the duel model.')
     limit = min(duration, fight.P['patience'])
     report = {'target': {'id': target_key, 'name': catalogue.ships[target_key]['Name']}, 'target_people': 1,
-              'target_guns': None, 'time_limit_seconds': limit,
-              'firing': 'Guns only in combat flight mode. The model assigns up to two gunners on the saved ship and its stock baseline. '
-                        f'At each range, {hit * 100:.6g}% of in-range shots are assumed to land. Each gun starts ready and pauses for recharge or cooling. '
-                        'Travel time and finite ammunition are included. Each direction starts with full defenses. '
-                        'Times use catalogue impact damage within projectile reach and the target’s estimated hull threshold.'}
+              'target_guns': None, 'time_limit_seconds': limit, 'hit_fraction': hit, 'gunner_limit': GUNNER_LIMIT,
+              'firing': 'Guns only at fixed range in combat flight mode. '
+                        f'Factory fits use up to {GUNNER_LIMIT} verified gunners. Saved fits use their recorded ports. '
+                        f'At each range, {hit * 100:.6g}% of in-range shots are assumed to land in both directions. '
+                        'Each direction is calculated independently with ready guns and full defenses. '
+                        'Estimates include projectile travel, finite ammunition and weapon recovery. '
+                        'The geometry assumes all selected guns can bear and leaves out motion, evasion, detection and surprise. '
+                        'The result estimates time to the hull damage threshold.'}
     try:
-        target, _ = _stock(catalogue, equipment, target_key, 0)
+        target, target_build, target_crew = _stock(catalogue, equipment, target_key, report['target_people'])
         report['target_guns'] = _guns(target[1], ranges)
+        report['target_crew'] = target_crew
+        report['target_weapon_pips'] = target_build['power']['allocation'].get('weapons')
         target_error = None
     except (ModelError, ValueError) as error:
         target_error = str(error)

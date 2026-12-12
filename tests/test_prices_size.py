@@ -15,7 +15,7 @@ from citizensolver.market import (
     sync_market,
     uex_prices,
 )
-from citizensolver.workbench import search_workbench, shortlist
+from citizensolver.workbench import search_workbench
 from tests.helpers import REVISION, fixture, market_fixture
 
 
@@ -172,9 +172,3 @@ class PricesAndSize(unittest.TestCase):
                 limits({'ship_size': bad})
         with self.assertRaises(ValueError):
             limits({'include_unknown_prices': 'true'})
-
-    def test_guided_alternatives_are_ranked_even_when_cheapest_is_selected_first(self):
-        def row(score,damage,price):
-            return {'score':score,'metrics':{'reference_duration_dps':damage},'market':{'auec':price}}
-        rows=shortlist([row(100,100,1000),row(99,150,1000),row(91,100,100)],3,'custom',{'firepower':100})
-        self.assertEqual([r['score'] for r in rows],[100,99,91])

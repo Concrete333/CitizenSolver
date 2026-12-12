@@ -12,7 +12,7 @@ from .engine import MODEL_VERSION, ModelError, ShipModel, weapon_stats
 from .gun_ownership import review_hold
 from .ship_roster import review_changes, reviewed_identity_rows, reviewed_removals
 
-CONTRACT_VERSION = 7
+CONTRACT_VERSION = 8
 IDENTITY_REPORT_FIELDS = ('changed_ship_identities', 'added_ship_ids', 'retired_ship_ids')
 IDRIS_P_CONFLICTS = {
     'AEGS_Idris_P': '4b0585b0-b60b-4c52-a744-d812e5e9ad58',
@@ -226,6 +226,8 @@ def coverage(catalogue):
 
 
 def validate_snapshot(catalogue, previous=None):
+    from .ship_facts import documented_carrier_loads
+
     version = catalogue.manifest['game_version']
     if version != 'synthetic':
         _, channel, _ = version_parts(version)
@@ -238,6 +240,15 @@ def validate_snapshot(catalogue, previous=None):
                   scope='Fitted shield sum, active shield export total, power, gun and missile inventory, reference damage coverage, exact replay and applicable references. Not gameplay certification.')
     report.update(review_changes(version, previous.ships if previous else None, catalogue.ships))
     report['reviewed_ship_count'] = len(catalogue.reviewed_ships)
+    current_loads = documented_carrier_loads(catalogue)
+    report['reviewed_carrier_loads'] = len(current_loads)
+    if previous:
+        lost_loads = documented_carrier_loads(previous) - current_loads
+        if lost_loads:
+            report['lost_carrier_loads'] = [{'ship': name, 'items': items} for name, items in sorted(lost_loads)]
+            report['carrier_coverage_warning'] = (
+                f'{len(lost_loads)} previously documented simultaneous carrier loads require review for this export.'
+            )
     current_reviews = reviewed_identity_rows(version)
     prior_reviews = previous.reviewed_ships if previous else current_reviews
     changed = [name for name in report['changed_ship_identities']

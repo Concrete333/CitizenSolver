@@ -24,7 +24,7 @@ from .ship_facts import (
 from .validation import combat_hold
 from .workbench import ACTIVITIES
 
-SCHEMA = 4
+SCHEMA = 5
 # Every number that is not read from the game files, with its reason.
 P = {
     'outline': 0.5,          # share of its box a ship's outline fills
@@ -33,7 +33,7 @@ P = {
     'pilot_arc': 30.0,       # widest angle off the nose, in degrees, at which a pilot can aim his own guns
     'hand_aim': 0.005,       # radians of aiming error for a gun with no swivel, or past the radar's aim-assist reach
     'patience': 600.0,       # a duel that would take longer than this many seconds has no result
-    'speed_lead': 0.10,      # this much more boost speed gives full choice of distance
+    'speed_lead': 0.10,      # a difference this large relative to the slower boost speed gives full choice of distance
     'distances': [100, 200, 350, 500, 700, 1000, 1400, 2000, 3000],   # metres a duel can be fought at
     'ai_distances': [350, 500, 700, 1000, 1400],                       # metres an AI fight can be fought at
     'ai_pass': 10.0,         # seconds a small AI ship stays in front before it has passed you
@@ -373,8 +373,10 @@ def duel(a, fa, b, fb, detail=False):
         return (1.0, 0.5, None, None, rows) if detail else 1.0
     best = max(rows, key=lambda r: (r[3], -r[1]))
     worst = min(rows, key=lambda r: (r[3], r[2]))
-    say = clamp(0.5 + 0.5 * (a['boost'] / b['boost'] - 1) / P['speed_lead']) if a['boost'] > 0 and b['boost'] > 0 else 0.5
-    lead = math.exp(say * math.log(best[3]) + (1 - say) * math.log(worst[3]))
+    slower = min(a['boost'], b['boost'])
+    say = clamp(0.5 + 0.5 * (a['boost'] - b['boost']) / (slower * P['speed_lead'])) if slower > 0 else 0.5
+    log_lead = say * math.log(best[3]) + (1 - say) * math.log(worst[3])
+    lead = 1.0 if abs(log_lead) <= 1e-12 else math.exp(log_lead)
     return (lead, say, best, worst, rows) if detail else lead
 
 
@@ -531,12 +533,12 @@ class Measure:
         return [] if any(t is None or s is None for t, s, _ in rows) else rows
 
     def contract_time(self, a, f, target, escort, n, detail=False):
-        """Seconds for a to finish a bounty on one AI target with n AI escorts, stretched when a would be destroyed first."""
+        """Time to complete an AI bounty alive. Detail also reports a survival-penalized projection if brought down."""
         S = self.S
         T, E = S[target], S[escort]
         tf, ef = self.fit(T, None, 99), self.fit(E, None, 99)        # AI crews sit in every turret
         finite_guns = [g for g in f if g['w']['ammo'] is not None]
-        best, info = math.inf, {'stretched': False, 'dry': False}
+        best, info = (True, math.inf), {'stretched': False, 'dry': False}
         for R in P['ai_distances']:
             fire_t = [P['ai_aim'] * lands(T, g, a, R, P['dodge_ai_fire']) for g in tf]
             fire_e = [P['ai_aim'] * lands(E, g, a, R, P['dodge_ai_fire']) for g in ef]
@@ -549,7 +551,7 @@ class Measure:
             # The contract ends with the target. Every escort fires in the target-first plan.
             total = kt + P['line_up']
             die = kill_time(tf + ef, a, fire_t + [x * n for x in fire_e])
-            plans = [(total * max(1.0, total / die), kt, total > die)]
+            plans = [(total > die, total * max(1.0, total / die), kt)]
             if n and math.isfinite(ke := kill_time(f, E, on_e)):
                 escort_times = [ke] * n
                 if finite_guns:
@@ -562,14 +564,14 @@ class Measure:
                     total = firing + (n + 1) * P['line_up']
                     alive = sum((n-i) * (seconds + P['line_up']) for i, seconds in enumerate(escort_times)) / total
                     die = kill_time(tf + ef, a, fire_t + [x * alive for x in fire_e])
-                    plans.append((total * max(1.0, total / die), firing, total > die))
+                    plans.append((total > die, total * max(1.0, total / die), firing))
 
-            took, firing, stretched = min(plans)
-            if took < best:
-                best = took
+            stretched, took, firing = min(plans)
+            if (stretched, took) < best:
+                best = stretched, took
                 info = {'stretched': stretched, 'dry': any(
                     g['w']['ammo'] < g['w']['rate'] * g['duty'] * firing for g in finite_guns)}
-        return (best, info) if detail else best
+        return (best[1], info) if detail else math.inf if best[0] else best[1]
 
     def ai(self, which, friends=0):
         """Every ship against the contracts of one kind: seconds (lower is better), the fit used, and seconds on stock guns."""
@@ -713,9 +715,9 @@ class Measure:
         if fight == 'players':
             faster, inside, ratio, paper, hurt = x['faster'], x['turned_inside'], x['hits'], x['out_guns'], x['hurts']
             if faster >= .6:
-                strong.append((faster, 'it is faster than any other fighter, so it picks the distance' if faster == 1 else f'it is faster than {many(faster)}, so it picks the distance'))
+                strong.append((faster, f'its boost speed favors its preferred ranges against {many(faster)}'))
             if faster <= .4:
-                weak.append((1 - faster, f'{many(1 - faster)} {"is" if 1 - faster > .99 else "are"} faster than it, so they pick the distance'))
+                weak.append((1 - faster, f'boost speed favors the ranges preferred by {many(1 - faster)}'))
             if inside >= .6:
                 weak.append((inside, f'{many(inside)} {"turns" if inside > .99 else "turn"} inside it up close'))
             if inside <= .2:
@@ -741,11 +743,10 @@ class Measure:
                 strong.append((pace, 'its guns bring targets down faster than any other ship' if pace == 1 else f'its guns bring targets down faster than {many(pace, "ship")}'))
             elif pace is not None and pace <= .3:
                 weak.append((1.2 - pace, f'{many(1 - pace, "ship")} bring targets down faster'))
-            if fight == 'small':
-                if all(down):
-                    weak.append((2, "the escorts' fire brings it down before it finishes"))
-                elif any(down):
-                    weak.append((1.1, 'the heaviest escorts bring it down before it finishes'))
+            if all(down):
+                weak.append((2, 'incoming fire brings it down before it finishes any modeled bounty'))
+            elif any(down):
+                weak.append((1.1, 'incoming fire brings it down before it finishes some modeled bounties'))
             if x['runs_dry']:
                 weak.append((1.5, 'it runs out of ammunition before it finishes'))
             if fight == 'small':
@@ -820,15 +821,17 @@ def step(seconds):
 
 def bounty_result(size, contracts, duration, baseline, stock):
     starting = 'its standard parts' if stock else 'your starting fit'
-    pairs = list(zip(baseline[size+'_contracts'], contracts))
-    for old, new in pairs:
-        if old['seconds'] is None and new['seconds'] is not None:
-            return new_finish(new, stock)
-    count = sum(c['seconds'] is not None for c in contracts)
+    finished = [c['seconds'] is not None and not c.get('stretched') for c in contracts]
+    shortfalls = sum(c.get('stretched', False) for c in contracts)
+    survival = (f' Survival shortfall in {shortfalls} of {len(contracts)} modeled bounties.' if shortfalls else '')
+    for old, new, complete in zip(baseline[size+'_contracts'], contracts, finished):
+        if complete and (old['seconds'] is None or old.get('stretched')):
+            return new_finish(new, stock) + survival
+    count = sum(finished)
     if not count:
-        return f"Can't finish any of the bounties against {size} ships."
+        return f"Can't finish any of the bounties against {size} ships." + survival
     change = f', faster than with {starting}' if duration < baseline[size+'_seconds'] - 1e-9 else ''
-    return f'Finishes {count} of {len(contracts)} bounties against {size} ships{change}.'
+    return f'Finishes {count} of {len(contracts)} bounties against {size} ships{change}.' + survival
 
 
 def new_finish(contract, stock):

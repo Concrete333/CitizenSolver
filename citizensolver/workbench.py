@@ -7,7 +7,7 @@ from .combat import FINDER_DURATION, FINDER_METRIC, missile_inventory
 from .engine import ModelError, ShipModel, required_number
 from .equipment import annotate_equipment
 from .market import BANDS, exclusion, landing_market, limits, missing_budget_prices
-from .optimizer import PRIORITIES, Search, optimize, require_optimization_power
+from .optimizer import Search, optimize, require_optimization_power
 from .ship_facts import profile as ship_profile
 from .ship_roster import exclusion as roster_exclusion
 from .validation import combat_hold
@@ -62,12 +62,14 @@ def explain(result, ship, body):
     scores = result.get('priority_scores', {})
     leaders = sorted(scores, key=lambda k: scores[k] * weights.get(k, 0), reverse=True)
     activity = body.get('activity', 'custom')
-    reason = ('Matched by game role and listed by purchase price; activity performance is not modeled.'
-              if body.get('goal') == 'catalogue' else
-              'Cargo-grid capacity is the selected measure; loading time and hauling profit are unknown.'
-              if result.get('kind') == 'ship' else
-              'Largest preference contributions: ' + ', '.join(leaders[:2]) + '.' if leaders else
-              'Ranked by your selected objective and constraints.')
+    if body.get('goal') == 'catalogue':
+        reason = ('Catalogue eligibility uses recorded roles and ship facts. Activity performance is unmodeled.'
+                  if body.get('guided') else 'Matched by game role and listed by purchase price; activity performance is not modeled.')
+    else:
+        reason = ('Cargo-grid capacity is the selected measure; loading time and hauling profit are unknown.'
+                  if result.get('kind') == 'ship' else
+                  'Largest preference contributions: ' + ', '.join(leaders[:2]) + '.' if leaders else
+                  'Ranked by your selected objective and constraints.')
     warnings = ['Required crew and solo practicality are unknown. Rated crew capacity is not a minimum crew requirement.']
     if result.get('kind') != 'ship':
         warnings += ['Damage assumes every projectile/pellet hits; scatterguns benefit from this assumption.',
@@ -86,77 +88,6 @@ def explain(result, ship, body):
         'unknowns': warnings}
 
 
-def shortlist(ranked, limit, goal='balanced', weights=None, currency='auec', purchase=False):
-    """Near-best outcomes plus a lower-cost choice for guided ship purchases."""
-    if not ranked:
-        return []
-    best = ranked[0]
-    floor = best['score'] - abs(best['score']) * .10
-    if goal == 'custom':
-        metrics = [PRIORITIES[k][0] for k, weight in (weights or {}).items() if weight]
-    elif goal in {'pve', 'pvp'}:
-        metrics = ['reference_duration_dps', 'shield_hp', 'maneuverability_score']
-    elif goal == 'balanced':
-        metrics = ['reference_duration_dps', 'signature']
-    else:
-        metrics = [next(g['metric'] for g in OBJECTIVES if g['id'] == goal)]
-    labels = {'auec':'ship price (aUEC)', 'usd':'reference ship price (USD)',
-              'reference_duration_dps':'reference hull damage', 'signature':'signature proxy',
-              'cargo_scu':'cargo', 'shield_hp':'shield HP', 'maneuverability_score':'handling'}
-    unique, seen = [], set()
-    for row in ranked:
-        key = (tuple(sorted(row['metrics'].items())), row.get('market', {}).get(currency))
-        if row['score'] >= floor and key not in seen:
-            unique.append(row)
-            seen.add(key)
-    def value(row, metric):
-        return row.get('market', {}).get(metric) if metric == currency else row['metrics'].get(metric)
-    def trade(row):
-        changes = []
-        for metric in [*metrics, currency]:
-            base, alt = value(best, metric), value(row, metric)
-            if base is not None and alt is not None and base > 0 and abs(alt - base) > base * .005:
-                pct = (alt / base - 1) * 100
-                precision = 3 if metric == 'maneuverability_score' else 1
-                changes.append(f"{abs(pct):.0f}% {'less' if pct < 0 else 'more'} {labels.get(metric, metric.replace('_', ' '))} ({base:,.{precision}f} → {alt:,.{precision}f})")
-        return '; '.join(changes)
-    chosen = [best]
-    best['alternative'] = 'Best preference match found'
-    if purchase and limit > 1:
-        base = value(best, currency)
-        if base:
-            cheaper = min((r for r in ranked[1:] if value(r, currency) and value(r, currency) < base * .9),
-                          key=lambda r: value(r, currency), default=None)
-        elif currency == 'auec':
-            cheaper = min((r for r in ranked[1:] if r.get('market', {}).get('in_game_listing') and value(r, currency)),
-                          key=lambda r: value(r, currency), default=None)
-        else:
-            cheaper = None
-        if cheaper:
-            label, comparison = ('Lower purchase budget' if base else 'Recorded in-game purchase'), trade(cheaper)
-            cheaper['alternative'] = label + (' · ' + comparison if comparison else '')
-            chosen.append(cheaper)
-    for metric in [currency, *metrics]:
-        if len(chosen) >= limit:
-            break
-        base = value(best, metric)
-        candidates = [r for r in unique if r not in chosen and value(r, metric) is not None]
-        if base is None or not candidates:
-            continue
-        lower = metric in {currency, 'signature'}
-        candidate = (min if lower else max)(candidates, key=lambda r: value(r, metric))
-        improvement = base - value(candidate, metric) if lower else value(candidate, metric) - base
-        if improvement > max(abs(base) * .1, .001):
-            gap = (best['score'] - candidate['score']) / abs(best['score']) * 100 if best['score'] else 0
-            candidate['alternative'] = trade(candidate) + f'; preference score {gap:.1f}% below best'
-            chosen.append(candidate)
-    for row in unique:
-        if len(chosen) >= limit:
-            break
-        if row not in chosen:
-            row['alternative'] = 'Close runner-up (within 10% of the best preference score)'
-            chosen.append(row)
-    return sorted(chosen, key=lambda r: r['score'], reverse=True)[:limit]
 
 
 def search_workbench(catalogue, body, progress=lambda *args: None, market=None, component_market=None):
@@ -316,14 +247,15 @@ def search_workbench(catalogue, body, progress=lambda *args: None, market=None, 
         explain(result, catalogue.ships[result['ship']['id']], body)
         if result['budget_unknown']:
             result['explanation']['unknowns'].append('Budget cannot be checked: no recorded ' + ' / '.join(result['budget_unknown']) + ' purchase price.')
-    if not (scope == 'ship' and body.get('upgrade') is True):
-        results.sort(key=lambda r: r["score"], reverse=True)
-    currency = 'usd' if body.get('max_usd') is not None else 'auec'
-    if goal == 'catalogue':
+    guided = body.get('guided')
+    if guided:
+        results.sort(key=lambda r: (-r['score'], r['ship']['id']))
+    elif goal == 'catalogue':
+        currency = 'usd' if body.get('max_usd') is not None else 'auec'
         results.sort(key=lambda r: r['market'].get(currency) or math.inf)
-        selected = results[:min(5, request.limit)]
-    else:
-        selected = shortlist(results, min(5, request.limit), goal, request.weights, currency, purchase=bool(activity)) if body.get('guided') else results[:request.limit]
+    elif not (scope == 'ship' and body.get('upgrade') is True):
+        results.sort(key=lambda r: r["score"], reverse=True)
+    selected = results[:min(5, request.limit) if guided or goal == 'catalogue' else request.limit]
     from .fitted_combat import reference
     return {"scope": scope, "goal": goal, "results": selected, "baseline": baseline,
             **({'fitted_reference': reference(catalogue)} if fitted else {}),

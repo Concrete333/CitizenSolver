@@ -106,6 +106,27 @@ class Rules(unittest.TestCase):
             # First escort takes 1s, second 6s, then the main target 100s, plus three lineups.
             self.assertEqual(result, (137, {'stretched':False, 'dry':True}))
 
+    def test_bounty_requires_survival_and_prefers_a_slower_survivable_range(self):
+        attacker = ship(vital=100)
+        target = ship(key='T', vital=100, guns=[
+            {'who': 'pilot', 'stock': 'target_gun', 'port': 'gun', 'arc': 0, 'swing': 0}])
+        model = Measure({'T': target}, {'target_gun': weapon(e=20, rate=1)})
+        guns = [mounted(weapon(e=10, rate=1))]
+
+        def hit(shooter, gun, defender, distance, dodge, **kwargs):
+            if distance == 350:
+                return 1
+            return .25 if shooter['key'] == 'A' else 0
+
+        with patch('citizensolver.fight.lands', side_effect=hit):
+            with patch.dict('citizensolver.fight.P', ai_distances=[350]):
+                self.assertEqual(model.contract_time(attacker, guns, 'T', 'T', 0, detail=True),
+                                 (40, {'stretched': True, 'dry': False}))
+                self.assertTrue(math.isinf(model.contract_time(attacker, guns, 'T', 'T', 0)))
+            with patch.dict('citizensolver.fight.P', ai_distances=[350, 500]):
+                self.assertEqual(model.contract_time(attacker, guns, 'T', 'T', 0, detail=True),
+                                 (50, {'stretched': False, 'dry': False}))
+
     def test_dodging_lowers_the_share_of_shots_that_land(self):
         a, t, gun = ship(), ship(key='B'), mounted(weapon(e=10, speed=800))
         self.assertGreater(lands(a, gun, t, 1000, 0.0), lands(a, gun, t, 1000, 1.0))
@@ -124,6 +145,21 @@ class Rules(unittest.TestCase):
         lead, say, best, worst, _ = duel(slow, guns, fast, guns, detail=True)
         self.assertEqual(say, 0.0)
         self.assertAlmostEqual(lead, worst[3])
+
+    def test_swapping_the_same_duel_keeps_one_winner_and_reciprocal_leads(self):
+        a, b = ship(boost=500), ship(key='B', boost=460)
+        guns = [mounted(weapon(e=15, speed=1300))]
+        other = [mounted(weapon(e=18, speed=1150))]
+        forward, choice, *_, ranges = duel(a, guns, b, other, detail=True)
+        reverse, reverse_choice, *_, mirror = duel(b, other, a, guns, detail=True)
+        self.assertAlmostEqual(choice + reverse_choice, 1)
+        self.assertAlmostEqual(forward * reverse, 1)
+        self.assertGreater(forward, 1)
+        self.assertLess(reverse, 1)
+        for (distance, first, second, lead), (reverse_distance, reverse_first, reverse_second, reverse_lead) in zip(ranges, mirror):
+            self.assertEqual((distance, first, second), (reverse_distance, reverse_second, reverse_first))
+            self.assertAlmostEqual(lead * reverse_lead, 1)
+        self.assertEqual(duel(a, guns, a, guns), 1)
 
     def test_a_duel_over_ten_minutes_has_no_result(self):
         tough = ship(vital=1e9)

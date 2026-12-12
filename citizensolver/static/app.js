@@ -131,17 +131,19 @@ function updateScope() {
   $('advanced-scope').hidden=view!=='advanced';
   $('guided-start').hidden=!guided;
   $('upgrade-controls').hidden=guided;
-  $('browse-filters').hidden=scope()==='ship';
+  $('browse-filters').hidden=guided || scope()==='ship';
+  $('finder-tools').hidden=!guided || !views.guided.report;
+  $('ship-currency').disabled=busy || !!$('ship-sale').value;
   document.querySelectorAll('[data-class-only]').forEach(el=>{el.hidden=scope()==='ship';});
   for(const id of budgetControls) $(id).disabled=busy || scope()==='ship';
   for(const id of fitControls) $(id).disabled=busy || guided;
   document.querySelector('.priority-panel').hidden=guided;
   $('setup-heading').textContent=guided?'Tell us how you play':view==='owned'?'Improve your ship':'Advanced search';
   $('page-title').textContent=guided?'Find your next ship':view==='owned'?'Improve your ship':'Advanced search';
-  $('hero-lede').textContent=guided?'Tell us how you play. You get a short list of ships, each with reasons you could repeat to a friend.'
+  $('hero-lede').textContent=guided?'Choose the jobs and the crew. Compare ships on standard equipment, then explore upgrades.'
     :view==='owned'?'Pick your ship, then choose what to improve. You see the parts to buy and what they change.'
     :'Search every ship and fit with your own limits and priorities.';
-  $('results-heading').textContent=guided?'Your shortlist':view==='owned'?'Upgrades for your ship':'Builds to compare';
+  $('results-heading').textContent=guided?'Ranked ships':view==='owned'?'Upgrades for your ship':'Builds to compare';
   $('goal-label').textContent=view==='owned'?'What do you want to improve?':'Rank by';
   $('mining-guide').hidden=scope()!=='ship' || !$('mining-guide').textContent;
   $('stock-start').hidden=view!=='owned';
@@ -272,7 +274,8 @@ async function submit(event, moveFocus = true) {
   event.preventDefault();
   if (busy || !options) return;
   if (scope()==='ship' && !$('ship').value) {setStatus('Choose a ship to continue.', 'error'); return;}
-  const invalid=viewControls[view].map($).find(el=>!el.disabled && !el.closest('[hidden]') && !el.validity.valid);
+  const fields=view==='guided' ? [...guidedControls,'people','ship-load'] : viewControls[view];
+  const invalid=fields.map($).find(el=>!el.disabled && !el.closest('[hidden]') && !el.validity.valid);
   if(invalid) {
     const details=invalid.closest('details');
     if(details) details.open=true;
@@ -286,11 +289,9 @@ async function submit(event, moveFocus = true) {
     return;
   }
   storePreferences();
-  // Changing an answer refreshes the shortlist in place, without moving the page.
-  const loadingStealth=view==='guided' && answers.activities?.includes('stealth') &&
-    (!stockIndex?.stealth || stockIndex.stealth.equipment_date!==(options.equipment.downloaded_at ?? null));
-  const quiet=!moveFocus && view==='guided' && stockIndex && !loadingStealth;
-  if(!quiet) {setBusy(true); setStatus(loadingStealth?'Comparing Stealth mode fits…':view==='guided'?'Finding your ships…':'Searching…');}
+  // Changing an answer refreshes the ranking in place, without moving the page.
+  const quiet=!moveFocus && view==='guided' && stockIndex;
+  if(!quiet) {setBusy(true); setStatus(view==='guided'?'Finding your ships…':'Searching…');}
   try {
     const start=view==='owned' ? startingFit(request.ship) : null;
     if(view==='owned') {
@@ -323,7 +324,7 @@ async function submit(event, moveFocus = true) {
     }
     const useBank=options.local_api===false || !request.upgrade && $('depth').value==='precomputed' && options.precomputed?.ready;
     const report=await (request.role_first ? rankStock(request) : useBank ? rankBuilds(request) : runJob('/api/search', request));
-    if(options.local_api===false && request.upgrade && ['shields','shield_regen'].includes(request.goal)
+    if(options.local_api===false && request.upgrade && !['isolated','broader'].includes(report.precomputed?.shield_choices) && ['shields','shield_regen'].includes(request.goal)
       && report.results[0]?.loadout.some(row=>row.changed && row.type!=='Shield')) {
       clearResults();
       if(!await openStock()) return;
@@ -384,6 +385,7 @@ function bindControls() {
   renderPriorityControls();
   $('solver').addEventListener('submit', submit);
   $('solver').addEventListener('input', event => {
+    if(event.target.closest('#finder-tools')) return;
     if (event.target.name !== 'view' && !event.target.closest('#selected-fit, .library-panel')) markDirty();
   });
   $('solver').addEventListener('change', event => {
@@ -411,6 +413,9 @@ function bindControls() {
   $('retry').addEventListener('click',()=>retryAction?.());
 
   $('guided-start').addEventListener('click',handleAnswer);
+  $('finder-tools').addEventListener('input',updateFinderList);
+  $('ship-price-limit').onkeydown=event=>{if(event.key==='Enter') event.preventDefault();};
+  $('clear-ship-filters').onclick=()=>{resetShipFilters();updateFinderList();};
   $('budget-band').addEventListener('change',()=>{
     $('custom-budget').hidden=$('budget-band').value!=='custom';
     if($('budget-band').value!=='custom') {$('budget-currency').value='auec'; $('budget').value=$('budget-band').value;}

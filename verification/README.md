@@ -1,12 +1,28 @@
 # Verification
 
+## Current recommendation and equipment checks
+
+The [12 December refactor record](refactor-2026-12-12.md) compares the previous and current rankings, including cold startup and upgrade timings. Use the pinned public 4.10.3 data and saved price files. The checks use temporary copies. Both browser commands need Playwright and Chromium. Omit `--browser` for the data and Node checks alone.
+
+```powershell
+node tests/test_finder_order.js
+python -B verification/verify_ranked_finder.py data --browser
+python -B verification/verify_fitted_finder.py data --browser
+python -B verification/verify_finder_updates.py data --carrier-only
+python -B verification/verify_finder_updates.py data
+```
+
+The [original Finder audit](recommendation-audit-2026-12-12.md) and `audit_finder.*` preserve the old failure examples. Use the new verifiers to check the corrected behavior. For a before-and-after comparison, copy `verification/audit_finder.py`, `audit_finder.js` and `audit_finder_browser.js` into the `verification` directory of a separate extraction of `844981d`. From the current tree, run `python -B verification/verify_ranked_finder.py data --before <extracted-root>`.
+
+The update checks need local snapshots `67ba5ef30b0a2fca4293af2b8d236df9be7371a2` and `a405006add7689986886fe85e70b96b812eee112`, plus `market.json` and `equipment-market.json` under the supplied data folder. The full replay also needs the original updater responses in `staging/1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0/`. Git excludes these local inputs.
+
 ## Current fitted combat
 
 ```powershell
 python verification/verify_fitted_finder.py data
 ```
 
-This check uses the reviewed public 4.10.3 catalogue with its saved ship and component prices. It reads the local Finder and upgrade routes, prepares a small bank of real ships in a temporary directory, and compares the rendered static results. It checks the solo and crew Freelancer, Hermes's ownership hold, the solo hauling shortlist, and rejection of legacy combat data.
+This check uses the reviewed public 4.10.3 catalogue with its saved ship and component prices. It reads the local Finder and upgrade routes, prepares a small bank of real ships in a temporary directory, and compares the rendered static results. It checks the solo and crew Freelancer, Hermes's ownership hold, the complete filtered hauling order, uniform crate requirements, Guardian MX quiet and armed replay, and rejection of legacy combat data.
 
 With Playwright and Chromium available, run `python -B verification/verify_shopping_routes.py <reviewed-data-folder>`. The check uses the 4.10.3 Freelancer with six Tarantulas, then reopens a saved mix of five Tarantulas and a Quarreler on the local app and in a generated static preview. It withdraws the Quarreler prices in a private copy and checks incomplete totals. It also verifies that reopening does not rewrite saved quotes.
 

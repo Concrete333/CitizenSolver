@@ -2,10 +2,10 @@ import copy
 from unittest.mock import patch
 
 from citizensolver.comparison import compare_loadouts, replay
-from citizensolver.engine import ShipModel
+from citizensolver.engine import STEALTH_MODE, ShipModel
 from citizensolver.equipment import annotate_equipment
 from citizensolver.precompute import options_payload
-from citizensolver.workbench import search_workbench, shortlist
+from citizensolver.workbench import search_workbench
 from tests.helpers import CatalogueTestCase, gun, item, market_fixture
 
 
@@ -86,6 +86,55 @@ class SavedComparison(CatalogueTestCase):
             compare_loadouts(self.catalogue, {**body, 'ranges_m': [500, 500]})
         with self.assertRaisesRegex(ValueError, 'exact stock ship'):
             compare_loadouts(self.catalogue, {**body, 'stock_target': self.ship['Name']})
+
+    def test_named_stock_matches_saved_verified_station_and_keeps_old_unverified_ports_only_on_replay(self):
+        target = self.named_target()
+        for port in ('aft', 'nose', 'unverified'):
+            self.ship['Loadout'].append(dict(self.ship['Loadout'][0], PortId=port, HardpointName=port,
+                                             IsPilotSlaveable=False))
+        self.ship.update(Crew=2, MannedTurrets=[{'HardpointName': 'aft'}, {'HardpointName': 'nose'}])
+        model = ShipModel(self.catalogue, self.ship, fight_ports=['p0', 'nose'])
+        build = model.evaluate()
+        saved = {**self.spec(build), 'fight_ports': build['fight_ports'], 'people': 2}
+        body = {'builds': [saved], 'stock_target': target['ClassName'], 'ranges_m': [500, 1000]}
+        row = compare_loadouts(self.catalogue, body)['named_matchup']['results'][0]
+        self.assertEqual(row['saved_crew'], row['stock_crew'])
+        self.assertEqual(row['stock_crew']['ports'], ['nose', 'p0'])
+        self.assertEqual(row['stock_crew']['gunners'], 1)
+        self.assertEqual(row['stock_crew']['unresolved_ports'], ['unverified'])
+        self.assertEqual(row['saved_guns'], row['stock_guns'])
+        self.assertEqual([r['saved'] for r in row['ranges']], [r['stock'] for r in row['ranges']])
+
+        # The same exact saved ports still replay. Stock is limited to the pilot by the one-place record.
+        self.ship['Crew'] = 1
+        row = compare_loadouts(self.catalogue, body)['named_matchup']['results'][0]
+        self.assertEqual(row['saved_crew']['ports'], ['nose', 'p0'])
+        self.assertEqual(row['saved_crew']['unverified_active_ports'], ['nose'])
+        self.assertEqual(row['stock_crew']['ports'], ['p0'])
+        self.assertEqual(row['stock_crew']['gunners'], 0)
+        self.assertEqual(row['stock_crew']['rated_capacity'], 1)
+        self.assertIn('lack a verified station', row['crew_note'])
+
+    def test_named_stock_attributes_changes_with_identical_parts_to_power(self):
+        target = self.named_target()
+        model = ShipModel(self.catalogue, self.ship)
+        ordinary = model.evaluate()
+        online = model.evaluate(profile=STEALTH_MODE, pips=ordinary['power']['allocation'])
+        saved = {**self.spec(online), 'profile': STEALTH_MODE}
+        report = compare_loadouts(self.catalogue, {'builds': [saved], 'stock_target': target['ClassName'],
+                                                    'scenario': {'hit_fraction': .5}})['named_matchup']
+        row = report['results'][0]
+        self.assertEqual(report['hit_fraction'], .5)
+        self.assertIn('50% of in-range shots', report['firing'])
+        self.assertIn('calculated independently', report['firing'])
+        self.assertEqual(row['saved_weapon_pips'], ordinary['power']['allocation']['weapons'])
+        self.assertEqual(row['stock_weapon_pips'], 0)
+        self.assertIn('automatic power', row['power_note'])
+        close = row['ranges'][0]
+        self.assertIsNotNone(close['saved']['target_seconds'])
+        self.assertIsNone(close['stock']['target_seconds'])
+        self.assertIn('identical parts and stations', close['difference'])
+        self.assertIn('timing difference comes from power allocation', close['difference'])
 
     def test_named_stock_target_distinguishes_missing_inputs_from_a_no_finish(self):
         target = self.named_target()
@@ -346,14 +395,6 @@ class SavedComparison(CatalogueTestCase):
         self.assertEqual(search_workbench(self.catalogue,{**body,'max_crew':2},market=market_fixture(self.catalogue))['results'], [])
         result=search_workbench(self.catalogue,{**body,'min_cargo':30},market=market_fixture(self.catalogue))
         self.assertIn('below your minimum',result['skipped'][0]['reason'])
-
-    def test_shortlist_collapses_identical_outcomes_but_preserves_ids_for_distinct_choices(self):
-        a={'score':100,'ship':{'id':'a'},'metrics':{'reference_duration_dps':100,'signature':1000,'shield_regen':50},'market':{'auec':1000}}
-        duplicate={**copy.deepcopy(a),'ship':{'id':'cosmetic'}}
-        cheap={**copy.deepcopy(a),'ship':{'id':'cheap'},'score':95,'metrics':{**a['metrics'],'reference_duration_dps':95},'market':{'auec':400}}
-        quiet={**copy.deepcopy(a),'ship':{'id':'quiet'},'score':94,'metrics':{**a['metrics'],'signature':500}}
-        result=shortlist([a,duplicate,cheap,quiet],3)
-        self.assertEqual([r['ship']['id'] for r in result],['a','cheap','quiet'])
 
     def test_multiple_generators_power_and_regeneration_at_low_high_power(self):
         for port_id, source in [('plant2',self.ship['Loadout'][1]),('shield2',self.ship['Loadout'][3])]:

@@ -9,6 +9,8 @@ import json
 import re
 from collections import Counter
 from functools import lru_cache
+from itertools import permutations
+from math import isfinite, prod
 from pathlib import Path
 
 from .catalogue import kind, walk_ports
@@ -29,6 +31,8 @@ FIT_CATEGORIES = {
 CREWED = ('TurretBase.MannedTurret', 'UtilityTurret.MannedTurret', 'WeaponMount.WeaponControl')
 # Seats that work remote turrets or torpedoes from inside the ship.
 OPERATOR_SEAT = re.compile(r'gunner|turret_?console|turretseat|remote_?turret|support|torpedo', re.IGNORECASE)
+BEDDING = re.compile(r'bedding|(?:^|_)(?:mattress|pillow)(?:_|$)', re.IGNORECASE)
+ESCAPE_POD = re.compile(r'esc(?:ape)?_?pod', re.IGNORECASE)
 DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
 FIGHTS = ('players', 'small', 'big')
 VERDICTS = ('good', 'fair', 'poor')
@@ -95,6 +99,11 @@ def validate(facts):
             check(f'{name}.compare[{i}]', row, ('ship',) + (('why',) if 'why' in row else ()))
         if 'loading' in ship:
             check(f'{name}.loading', ship['loading'], ('text',))
+        if 'solo_work' in ship:
+            check(f'{name}.solo_work', ship['solo_work'])
+            work = {k: v for k, v in ship['solo_work'].items() if k in {'mining', 'salvage'}}
+            if not work or any(v != 'seat_change' for v in work.values()):
+                raise ValueError(f'{name}.solo_work: expected a documented mining or salvage seat change')
         if 'hangar' in ship:
             check(f'{name}.hangar', ship['hangar'])
             if ship['hangar'].get('size') not in HANGAR_SIZES:
@@ -213,6 +222,20 @@ def recorded(catalogue, name, facts):
     return kept if applicable == kept else applicable
 
 
+def documented_carrier_loads(catalogue):
+    """The exact craft in each verified simultaneous load on a reviewed hull."""
+    facts = load_facts()
+    loads = set()
+    for name in facts['ships'].keys() & catalogue.reviewed_ships.keys():
+        if catalogue.reviewed_ships[name]['status'] not in {'player', 'variant'}:
+            continue
+        kept = recorded(catalogue, name, facts)
+        fits = {fit['what'] for fit in kept.get('fits_inside', []) if fit.get('fits', True) and fit.get('categories')}
+        loads.update((name, tuple(sorted(load['items']))) for load in kept.get('fits_together', [])
+                     if fits.issuperset(load['items']))
+    return loads
+
+
 def gun_controls(catalogue, ship_id, kept):
     controls = kept.get('crew_guns', {})
     mounts = reviewed_mounts(catalogue, ship_id)
@@ -323,6 +346,39 @@ def landing_hangar(ship, kept):
     return {}
 
 
+# Standard cargo footprints in 1.25 m cells, as recorded in the exported grid limits.
+CRATE_SHAPES = {prod(shape): set(permutations(shape)) for shape in (
+    (1, 1, 1), (1, 2, 1), (2, 2, 1), (2, 2, 2), (2, 4, 2), (2, 6, 2), (2, 8, 2))}
+
+
+def crate_capacity(ship):
+    """SCU in uniform, axis-aligned stacks on each grid. Access to the grid is a separate question."""
+    grids = ship.get('CargoGrids')
+    if not grids or not ship.get('Cargo'):
+        return None
+    capacity = dict.fromkeys(CRATE_SHAPES, 0)
+    total = 0
+    for grid in grids:
+        dimensions = [[(record or {}).get(axis) for axis in 'XYZ']
+                      for record in (grid, grid.get('MinSize'), grid.get('MaxSize'))]
+        scu = grid.get('SCU')
+        if (type(scu) not in (int, float) or scu <= 0 or not isfinite(scu)
+                or any(type(n) not in (int, float) or not isfinite(n) or n < 0 for dims in dimensions for n in dims)):
+            return None
+        extent, minimum, maximum = dimensions
+        # Compare the allowed box dimensions independently of its orientation in the bay.
+        minimum, maximum = sorted(minimum), sorted(maximum)
+        if any(lo > hi or hi <= 0 or length <= 0 for lo, hi, length in zip(minimum, maximum, extent)):
+            return None
+        total += scu
+        for size, orientations in CRATE_SHAPES.items():
+            fits = (prod(int(length // (cells * 1.25)) for length, cells in zip(extent, shape))
+                    for shape in orientations
+                    if all(lo <= cells * 1.25 <= hi for lo, cells, hi in zip(minimum, sorted(shape), maximum)))
+            capacity[size] += size * min(int(scu // size), max(fits, default=0))
+    return capacity if total == ship['Cargo'] else None
+
+
 def profile(catalogue, ship, facts=None):
     """Plain facts for one exact ship record; unknown values stay absent."""
     facts = facts or load_facts()
@@ -333,6 +389,8 @@ def profile(catalogue, ship, facts=None):
            'cargo': ship.get('Cargo') if isinstance(ship.get('Cargo'), (int, float)) else None,
            'tractor': any(kind(p) == 'TractorBeam' and p.get('ClassName') for p, _ in walk_ports(ship['Loadout'])),
            'outside_racks': any(g.get('IsExternalContainer') for g in ship.get('CargoGrids') or [])}
+    if capacities := crate_capacity(ship):
+        out['crate_scu'] = capacities
     out.update(guns(catalogue, ship, kept) or {})
     out['fitted_guns'] = any(kind(p) == 'WeaponGun' and p.get('ClassName') for p, _ in walk_ports(ship['Loadout']))
     controls = kept.get('crew_guns', {})
@@ -368,11 +426,37 @@ def profile(catalogue, ship, facts=None):
     seats = seating.get('Seats') or []
     # Some escape-pod bunks are exported as seats, along with their loose bedding.
     seat_beds = [s for s in seats if re.search(r'_seat_bed(?:_|$)', s.get('ClassName', ''), re.IGNORECASE)]
-    bedding = [s for s in seats if 'bedding' in s.get('ClassName', '').lower()]
-    out['bunks'] = max(len(seat_beds), sum(not bed.get('IsMedical') for bed in seating.get('Beds') or []))
+    usable_beds = [bed for bed in seating.get('Beds') or []
+                   if bed.get('ClassName') and not bed.get('IsMedical') and not BEDDING.search(bed['ClassName'])]
+    out['bunks'] = max(len(seat_beds), len(usable_beds)) if seating else None
+    places = ship.get('Seats')
     if seats:
-        out['travel_seats'] = len(seats) - len(seat_beds) - len(bedding)
-    out['quantum_range_km'] = ((ship.get('QuantumTravel') or {}).get('Range') or 0) / 1000
+        places = sum(s not in seat_beds and not BEDDING.search(s.get('ClassName', '')) and
+                     not any(ESCAPE_POD.search(s.get(k, '')) for k in ('ClassName', 'HardpointName')) for s in seats)
+        out['travel_seats'] = places
+    # Dedicated industrial tools can have their seats omitted from the normal seat export.
+    industrial = max(jobs['mining'], jobs['salvage'])
+    places = places if type(places) is int and places >= 0 else None
+    out['crew_places'] = max(places or 0, industrial + 1) if industrial else places
+    rated = ship.get('Crew')
+    if out['crew_places'] is None:
+        out['crew_places_reason'] = 'The export does not verify how many people can be seated aboard.'
+    elif type(rated) is int and rated > out['crew_places']:
+        out['crew_places_reason'] = f'Rated crew is {rated}; the export verifies {out["crew_places"]} places aboard.'
+    for job in ('mining', 'salvage'):
+        if pilot[job]:
+            out[f'solo_{job}'] = 'pilot'
+        elif jobs[job] and kept.get('solo_work', {}).get(job) == 'seat_change':
+            out[f'solo_{job}'] = 'seat_change'
+    out['ore_pods'] = any(kind(p) == 'Container' and p.get('ClassName') and
+                          'ore pod' in (p.get('Name') or '').lower() and not p['ClassName'].lower().endswith('_collapsed')
+                          for p, _ in walk_ports(ship['Loadout']))
+    travel_range = (ship.get('QuantumTravel') or {}).get('Range')
+    out['quantum_range_km'] = travel_range / 1000 if type(travel_range) in (int, float) else None
+    flight = ship.get('FlightCharacteristics') or {}
+    speeds, ifcs = flight.get('Speeds') or {}, flight.get('IFCS') or {}
+    for metric, speed, backup in (('max_speed', 'Max', 'MaxSpeed'), ('scm_speed', 'Scm', 'ScmSpeed')):
+        out[metric] = speeds.get(speed) if speeds.get(speed) is not None else ifcs.get(backup)
     for key, value in (('claim', claim(ship)), ('medical', medical(ship, facts))):
         if value:
             out[key] = value

@@ -129,11 +129,46 @@ function powerPanelHTML(build, local) {
       <span class="pip-chip" aria-hidden="true">${stealth?'On':'Off'}</span>
       ${local?'':`<span class="sr-only">${stealth?'On':'Off'}</span>`}</div>
     ${local?`<p id="power-mode-hint" class="hint">${hint}</p>`:options.local_api===false?'<p class="hint">Use Open on my computer to change power modes.</p>':''}
+    ${chosenRequest.stock_quiet_range && !chosenEntry && !Object.keys(build.swaps || {}).length && !build.parts_owned?
+      '<button class="quiet" type="button" data-editor-action="quiet-upgrade">Check optional Stealth upgrade</button>':''}
     <p id="power-status" class="status" role="status"></p>
     ${passiveDetectionHTML(build,build.data?.revision===options.data.revision ? options.military_a_radars : null)}
     <details ${stealth?'open':''}><summary>Operating systems and signatures</summary>
     <div class="table-wrap"><table aria-label="Operating systems and signatures"><tbody>${rows.map(([label,value])=>
       `<tr><th scope="row">${label}</th><td>${escapeHTML(value)}</td></tr>`).join('')}</tbody></table></div></details></section>`;
+}
+async function previewQuietUpgrade() {
+  const request=chosenRequest, panel=$('power-status');
+  setBusy(true);
+  try {
+    panel.textContent='Checking quieter equipment…';
+    let rating;
+    if(options.local_api===false) {
+      const index=await api('/stealth.json');
+      if(index.revision!==request.revision || index.model_version!==request.model_version)
+        throw Error('The game data changed. Reload this page.');
+      rating=index.ships[request.ship];
+    } else rating=await api('/api/quiet-fit',{ship:request.ship,revision:request.revision,model_version:request.model_version});
+    if(!rating?.ranges_m || !Object.keys(rating.swaps).length || rating.ranges_m[1]>=request.stock_quiet_range) {
+      panel.textContent=rating?.reason || 'No shorter passive detection range found against the S2 receiver.';
+      return;
+    }
+    const build=await quietBuild(request,rating);
+    panel.textContent='Passive detection at S2 with guns off falls from '+number(request.stock_quiet_range)+' m to '+number(rating.ranges_m[1])+' m. '+
+      rating.parts.join(', ')+'. This separate fit has no verified armed result. Opening it replaces unsaved edits. ';
+    const button=document.createElement('button');
+    button.className='quiet';
+    button.type='button';
+    button.textContent='Open optional quiet fit';
+    button.onclick=async()=>{
+      if(busy || chosenRequest!==request) return;
+      const next={...request,search:{...request.search,equipment_mode:'shop'}};
+      delete next.stock_quiet_range;
+      if(await chooseFit(build,next)) setStatus('Optional quiet fit opened. Its armed performance is unverified.');
+    };
+    panel.append(button);
+  } catch(error) {panel.textContent=error.message;}
+  finally {setBusy(false);}
 }
 function powerInputsHTML(build, stealth) {
   return `<div class="pip-editor">${Object.entries(build.power.bounds || {}).map(([port,[min,max]],i)=>
@@ -279,6 +314,7 @@ $('selected-fit').addEventListener('change', event => {
 $('selected-fit').addEventListener('click', async event => {
   const action = event.target.closest('[data-editor-action]')?.dataset.editorAction;
   if (!action || busy) return;
+  if(action==='quiet-upgrade') {await previewQuietUpgrade();return;}
   if(action==='starting-fit') {
     chosenBuild=priceFromStartingFit(BuildLibrary.clone(chosenBuild),chosenBuild);
     declaredStart={build:BuildLibrary.clone(chosenBuild),name:chosenName.trim() || chosenBuild.ship.name+' build',

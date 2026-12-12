@@ -12,7 +12,7 @@ from citizensolver.ship_roster import (
     seller_exceptions,
 )
 from citizensolver.validation import export_checks, validate_snapshot
-from citizensolver.workbench import search_workbench, shortlist
+from citizensolver.workbench import search_workbench
 from tests.helpers import fixture, market_fixture
 
 
@@ -65,21 +65,34 @@ class ReviewSearch(unittest.TestCase):
             self.assertTrue(combat['results'])
             self.assertTrue(all(x['metrics']['duration_dps'] > 0 for x in combat['results']))
 
-    def test_alternatives_keep_tradeoffs_then_fill_with_close_runners_up(self):
-        def row(name,score,damage,price,signature=1000):
-            return {'ship':{'id':name},'score':score,'metrics':{'reference_duration_dps':damage,'signature':signature},'market':{'auec':price}}
-        best=row('best',100,100,1000)
-        quiet=row('unweighted',99,99,1000,1)
-        cheap=row('cheap',95,95,400)
-        distant=row('far',10,10,1)
-        result=shortlist([best,quiet,cheap,distant],3,'custom',{'firepower':100})
-        self.assertEqual([r['ship']['id'] for r in result],['best','unweighted','cheap'])
-        self.assertIn('Close runner-up',result[1]['alternative'])
-        self.assertIn('5% less reference hull damage',result[2]['alternative'])
-        self.assertIn('60% less ship price',result[2]['alternative'])
-        # Signed scores: -105 is within 10% of -100; -111 is outside.
-        result=shortlist([row('best',-100,100,1000),row('near',-105,100,400),row('far',-111,100,1)],3,'stealth')
-        self.assertEqual([r['ship']['id'] for r in result],['best','near'])
+    def test_direct_guided_list_is_a_prefix_of_the_same_ranking_after_price_filtering(self):
+        ships = [('A', 2000, 1000), ('B', 1500, 750), ('C', 1000, 600), ('D', 300, 400)]
+        for name, cargo, _ in ships:
+            self.clone(name, Role='Cargo', Cargo=cargo)
+        market = market_fixture(self.c)
+        for name, _, price in ships:
+            market['ships'][name.lower()]['auec'] = price
+        body = {'scope': 'class', 'guided': True, 'role_first': True, 'activity': 'hauling', 'goal': 'cargo',
+                'search': {'limit': 3, 'equipment_mode': 'stock'}}
+
+        def ids(report):
+            return [row['ship']['id'] for row in report['results']]
+
+        uncapped = search_workbench(self.c, body, market=market)
+        self.assertEqual(uncapped['ships_qualified'], 4)
+        self.assertEqual(ids(uncapped), ['A', 'B', 'C'])
+        full = search_workbench(self.c, {**body, 'search': {**body['search'], 'limit': 5}}, market=market)
+        self.assertEqual(ids(full), ['A', 'B', 'C', 'D'])
+        capped = search_workbench(self.c, {**body, 'max_auec': 750}, market=market)
+        self.assertEqual(ids(capped), ['B', 'C', 'D'])
+        for row, original in zip(capped['results'], full['results'][1:]):
+            self.assertEqual(row['metrics'], original['metrics'])
+            self.assertEqual(row['score'], original['score'])
+            self.assertEqual(row['explanation'], original['explanation'])
+        empty = search_workbench(self.c, {**body, 'max_auec': 399}, market=market)
+        self.assertEqual(ids(empty), [])
+        self.assertEqual(empty['ships_qualified'], 0)
+        self.assertNotIn('suggestion', empty)
 
     def test_carrier_dependency_is_excluded_from_discovery_but_exact_ship_is_kept(self):
         snub = self.clone('snub')
@@ -91,30 +104,26 @@ class ReviewSearch(unittest.TestCase):
         exact = search_workbench(self.c, {'scope':'ship','ship':'snub','goal':'cargo'}, market=market)
         self.assertTrue(exact['results'])
 
-    def test_role_first_matches_export_roles_and_unmodeled_activity_uses_price_order(self):
+    def test_guided_catalogue_ties_use_ship_identity_and_advanced_can_use_price_order(self):
         self.clone('tanker', Role='Heavy Refueling')
         miner = self.clone('miner', Role='Light Mining', Cargo=None)
         miner['Loadout'] = [p for p in miner['Loadout'] if p['PortId'] != 'p0']
         self.clone('miner_expensive', Role='Medium Mining')
         market = market_fixture(self.c)
-        market['ships']['miner_expensive']['auec'] = 3000
+        market['ships']['miner']['auec'] = 3000
         base = {'scope':'class','role_first':True,'guided':True,'search':{'equipment_mode':'stock'}}
         fight = search_workbench(self.c,{**base,'activity':'combat','goal':'damage'},market=market)
-        self.assertEqual([r['ship']['id'] for r in fight['results']], ['TEST_Ship', 'miner_expensive'])
+        self.assertEqual([r['ship']['id'] for r in fight['results']], ['TEST_Ship', 'miner_expensive', 'tanker'])
         mine = search_workbench(self.c,{**base,'activity':'mining','goal':'catalogue'},market=market)
         self.assertEqual([r['ship']['id'] for r in mine['results']], ['miner','miner_expensive'])
         self.assertIsNone(mine['results'][0]['metrics']['cargo_scu'])
         self.assertTrue(all(r['score']==0 for r in mine['results']))
         self.assertTrue(all('alternative' not in r for r in mine['results']))
-        self.assertIn('activity performance is not modeled', mine['results'][0]['explanation']['reason'])
+        self.assertIn('Activity performance is unmodeled', mine['results'][0]['explanation']['reason'])
+        advanced = search_workbench(self.c, {**base, 'activity':'mining', 'goal':'catalogue', 'guided':False}, market=market)
+        self.assertEqual([r['ship']['id'] for r in advanced['results']], ['miner_expensive', 'miner'])
         with self.assertRaises(ValueError):
             search_workbench(self.c,{**base,'activity':'mining','goal':'catalogue','search':{'min_shield':2000}},market=market)
-
-    def test_equal_stats_keep_a_cheaper_option_and_limit_one_stays_one(self):
-        a={'score':1,'ship':{'id':'a'},'metrics':{'cargo_scu':10},'market':{'auec':100}}
-        b={**copy.deepcopy(a),'ship':{'id':'b'},'market':{'auec':50}}
-        self.assertEqual(len(shortlist([a,b],1,'cargo')),1)
-        self.assertEqual(len(shortlist([a,b],3,'cargo')),2)
 
     def test_shield_disagreement_is_recorded_but_incorrect_fitted_sum_fails(self):
         shield=self.ship['Loadout'][3]

@@ -1,10 +1,11 @@
 import copy
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from citizensolver.engine import ModelError
+from citizensolver.engine import ModelError, ShipModel
 from citizensolver.equipment import annotate_equipment
-from citizensolver.fight_loadouts import search
+from citizensolver.fight_loadouts import context, score_build, search
 from citizensolver.optimizer import Search
 from tests.helpers import fixture
 
@@ -68,6 +69,24 @@ class FightUpgrades(unittest.TestCase):
         self.assertEqual(bounty_result('big',current,34.6,before,True),
                          "Its standard guns can't finish the bounty against a Redeemer. With these parts it finishes in about 35 seconds.")
         self.assertIn("Can't finish any",bounty_result('big',before['big_contracts'],3600,before,True))
+
+    def test_contracts_that_outlast_the_attacker_do_not_count_as_completed(self):
+        from citizensolver.fight import P, bounty_result
+
+        build = ShipModel(self.c, self.c.ships['TEST_Ship']).evaluate()
+        measure, *_ = context(self.c, self.prices)
+        contracts = [('OTHER', 'OTHER', 2), ('OTHER', 'OTHER', 4)]
+        timings = [(20, {'stretched': True, 'dry': False}), (40, {'stretched': False, 'dry': False})]
+        with patch.object(measure, 'contracts', return_value=contracts), patch.object(measure, 'contract_time', side_effect=timings):
+            result = score_build(self.c, self.prices, build, {'opponent': 'big'})
+
+        self.assertEqual(result['big_completed'], 1)
+        self.assertEqual([c['seconds'] for c in result['big_contracts']], [None, 40])
+        self.assertEqual([c['stretched'] for c in result['big_contracts']], [True, False])
+        self.assertAlmostEqual(result['big_seconds'], (P['no_finish'] * 40) ** .5)
+        summary = bounty_result('big', result['big_contracts'], result['big_seconds'], result, True)
+        self.assertIn('Finishes 1 of 2', summary)
+        self.assertIn('Survival shortfall in 1 of 2', summary)
 
     def test_unapplied_draft_is_priced_against_the_applied_fit(self):
         self.body['search']['seed_swaps'] = {'p0': 'cannon'}

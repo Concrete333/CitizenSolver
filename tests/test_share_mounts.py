@@ -124,11 +124,17 @@ class ShareMounts(unittest.TestCase):
         self.assertEqual(build['equipment']['m'],'large')
 
     def test_replay_compare_recalculate_preserve_topology_and_reject_stale_or_missing_ports(self):
+        self.ship.update(Health=1000, Length=20, Width=14, Height=8)
+        self.ship['Armor']['Health'] = 0
         build=ShipModel(self.c,self.ship,{'m':'fixed'}).evaluate({'m':'cannon'})
         saved=spec(build)
         self.assertEqual(replay(self.c,saved)['metrics'],build['metrics'])
-        report=compare_loadouts(self.c,{'builds':[saved]})
+        report=compare_loadouts(self.c,{'builds':[saved],'stock_target':self.ship['ClassName']})
         self.assertEqual(report['results'][0]['metrics'],build['metrics'])
+        matchup=report['named_matchup']['results'][0]
+        self.assertEqual([(g['port'], g['id']) for g in matchup['saved_guns']], [('m', 'cannon')])
+        self.assertEqual([(g['port'], g['id']) for g in matchup['stock_guns']], [('p0', 'laser')])
+        self.assertIn('original sockets', matchup['crew_note'])
         with self.assertRaisesRegex(ValueError,'Exact power'):
             replay(self.c,{**saved,'pips':None})
         with self.assertRaisesRegex(ValueError,'exact ship'):

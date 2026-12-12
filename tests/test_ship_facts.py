@@ -1,12 +1,14 @@
 """The hand-kept ship facts and the plain profile built from one exact ship record."""
 import copy
+import json
 import tempfile
 import unittest
 from operator import itemgetter
 from unittest.mock import patch
 
-from citizensolver.precompute import stock_index
+from citizensolver.precompute import compile_catalogue, export_stock, stock_index, stock_market_overlay
 from citizensolver.ship_facts import (
+    crate_capacity,
     crew,
     load_art,
     load_facts,
@@ -15,7 +17,7 @@ from citizensolver.ship_facts import (
     ship_art,
     validate,
 )
-from tests.helpers import fixture, market_fixture
+from tests.helpers import fixture, item, market_fixture
 
 
 class ShipFacts(unittest.TestCase):
@@ -32,6 +34,20 @@ class ShipFacts(unittest.TestCase):
         facts = copy.deepcopy(self.facts)
         facts['ships'] = {'TEST_Ship': ship}
         return validate(facts)
+
+    def test_uniform_crates_respect_individual_grid_bounds(self):
+        unit = dict(X=1.25, Y=1.25, Z=1.25)
+        large = dict(X=2.5, Y=10, Z=2.5)
+        grid = dict(large, SCU=32, MinSize=unit, MaxSize=large)
+        ship = dict(Cargo=64, CargoGrids=[grid, dict(grid, MinSize=large)])
+        self.assertEqual(crate_capacity(ship), {1: 32, 2: 32, 4: 32, 8: 32, 16: 32, 24: 24, 32: 64})
+        ship['CargoGrids'] = [dict(grid, Y=5, SCU=16)] * 4
+        self.assertEqual(crate_capacity(ship)[32], 0)
+        self.assertEqual(crate_capacity(ship)[16], 64)
+        ship['CargoGrids'][0].pop('MaxSize')
+        self.assertIsNone(crate_capacity(ship))
+        ship['CargoGrids'] = [grid]
+        self.assertIsNone(crate_capacity(ship))
 
     def test_build_specific_control_facts_require_the_reviewed_ship_identity(self):
         ship = 'RSI_Galaxy_TEMP_Medical'
@@ -229,11 +245,70 @@ class ShipFacts(unittest.TestCase):
         data = profile(self.catalogue, self.ship, self.facts)
         self.assertEqual((data['travel_seats'], data['bunks'], data['quantum_range_km']), (2, 1, 2500))
 
+    def test_sleeping_places_exclude_loose_bedding_but_count_repeated_bunks(self):
+        def bed(name):
+            return {'ClassName': name, 'HardpointName': 'animated_interior', 'IsMedical': False}
+
+        self.ship['Seating'] = {'Beds': [bed(f'Bed_{n}') for n in ('Single_Terrapin_ANVL', 'Mattress_Template', 'Pillow_Template')]}
+        self.assertEqual(profile(self.catalogue, self.ship)['bunks'], 1)
+        self.ship['Seating']['Beds'].append(bed('Bed_Single_Terrapin_ANVL'))
+        self.assertEqual(profile(self.catalogue, self.ship)['bunks'], 2)
+
+    def test_manned_tools_count_as_places_and_solo_seat_changes_require_evidence(self):
+        self.ship.update(Seats=2, Crew=4, Role='Expedition')
+        self.ship['Seating'] = {'Seats': [{'ClassName': name} for name in ('pilot', 'copilot', 'escape_pod')]}
+        for n in range(3):
+            self.ship['Loadout'].append({'PortId': f'mount{n}', 'Type': 'UtilityTurret.MannedTurret',
+                'Loadout': [{'PortId': f'tool{n}', 'ClassName': 'ore_laser', 'Type': 'WeaponMining.Gun'}]})
+        facts = self.recorded(solo_work={'mining': 'seat_change', 'sources': ['S8'], 'date': '2026-04-12'})
+        details = profile(self.catalogue, self.ship, facts)
+        self.assertEqual((details['travel_seats'], details['crew_places'], details['jobs']['mining']), (2, 4, 3))
+        self.assertEqual(details['solo_mining'], 'seat_change')
+        self.assertNotIn('solo_mining', profile(self.catalogue, self.ship))
+
     def test_stock_index_carries_the_profile_and_qualifies_ground_missions(self):
         market = market_fixture(self.catalogue)
         entry = stock_index(self.catalogue, market)['ships'][0]
         self.assertEqual(entry['ship']['profile']['pilot_guns'], 1)
         self.assertIs(entry['ship']['profile']['ground'], False)
+
+    def test_quiet_stock_and_armed_candidates_ignore_sellers_and_replay_statically(self):
+        from pathlib import Path
+
+        from citizensolver import fitted_combat
+
+        for size in (1, 2, 3):
+            radar = item(f'radar{size}', 'Radar', size=size, Grade=1, DescriptionData={'Class': 'Military'},
+                         Radar={'Sensitivity': {'EM': 1, 'IR': 1}, 'SignatureDetection': [{'PermitPassiveDetection': 1}] * 2})
+            self.catalogue.items[radar['ClassName']] = radar
+            self.catalogue.by_type['Radar'].append(radar)
+        self.ship['Loadout'].append({'PortId': 'radar', 'HardpointName': 'radar', 'ClassName': 'radar1',
+                                     'Type': 'Radar.UNDEFINED', 'Editable': False})
+        self.ship.update(Cargo=6, Seats=1, Role='Expedition')
+        market, equipment = {'ships': {}}, {}
+        directory = Path(self.tmp.name)
+        with patch.object(fitted_combat, 'search', wraps=fitted_combat.search) as search:
+            cold = stock_index(self.catalogue, market)
+        self.assertEqual(search.call_count, 1)
+        entry = cold['ships'][0]
+        self.assertIsNone(entry['discovery_exclusion'])
+        self.assertIn('No recorded acquisition', entry['roster_exclusions'][0])
+        self.assertTrue(any('stock:1' in row['fitted'] for row in entry['candidates']))
+        quiet = entry['stock_quiet']
+        self.assertEqual((quiet['parts'], quiet['swaps'], quiet['pips']['weapons']), ([], {}, 0))
+        self.assertEqual(len(quiet['ranges_m']), 3)
+
+        bank = compile_catalogue(self.catalogue, market, equipment, directory, recipes=())
+        export_stock(self.catalogue, market, equipment, bank, directory)
+        static = json.loads((directory / 'stock.json').read_bytes())['ships'][0]
+        self.assertEqual(static['candidates'], entry['candidates'])
+        build = json.loads((directory / static['stock_quiet'].pop('file')).read_bytes())
+        self.assertEqual(static['stock_quiet'], quiet)
+        self.assertEqual((build['swaps'], build['power']['allocation']), ({}, quiet['pips']))
+        self.assertTrue(build['feasible'])
+        rebased = stock_market_overlay(cold, self.catalogue, market_fixture(self.catalogue))['ships'][0]
+        self.assertIsNone(rebased['roster_exclusions'][0])
+        self.assertEqual((rebased['stock_quiet'], rebased['candidates']), (quiet, static['candidates']))
 
 
 if __name__ == '__main__':

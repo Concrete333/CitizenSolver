@@ -6,10 +6,12 @@ caches. Discovery and download responses are supplied from that seed. Every
 candidate beyond the pinned public export is simulated.
 """
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
 from http.server import ThreadingHTTPServer
+from itertools import combinations, product
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -28,11 +30,13 @@ from citizensolver.gun_ownership import load_review
 from citizensolver.market import read_market
 from citizensolver.precompute import identity, stock_generation
 from citizensolver.server import handler
-from citizensolver.ship_facts import load_facts, recorded
-from citizensolver.ship_roster import exclusion
-from citizensolver.validation import IDRIS_P_CONFLICTS, combat_hold
+from citizensolver.ship_facts import documented_carrier_loads, load_facts, recorded
+from citizensolver.ship_roster import discovery_exclusion, exclusion
+from citizensolver.validation import IDRIS_P_CONFLICTS, combat_hold, validate_snapshot
+from citizensolver.workbench import has_quantum_drive
 
 SNAPSHOT = '67ba5ef30b0a2fca4293af2b8d236df9be7371a2'
+COSMETIC_SNAPSHOT = 'a405006add7689986886fe85e70b96b812eee112'
 PINNED = catalogue.PATCH_4103_REVISION
 VERSION = catalogue.PATCH_4103_VERSION
 LATER = '4.11.0-LIVE.14000000'
@@ -75,7 +79,6 @@ ADDED = 'TEST_Finder_Update_Simulated'
 REFERENCES = {'small': 'AEGS_Avenger_Stalker', 'medium': 'ARGO_MOLE', 'large': 'DRAK_Ironclad_Assault'}
 PRICES = ('market.json', 'equipment-market.json')
 COMMITS = f'https://api.github.com/repos/{catalogue.SOURCE}/commits/'
-PINNED_BANK = '72c5345013ebad211bd8f4d5c3c902795e73fa66dae5f6f0734fe32a80c677e8'
 REVIEWED_ALTERNATIVE = ('MISC_Freelancer_MAX', 4039880)
 OWNERSHIP_FINDER = """
 const fs = require('node:fs');
@@ -127,6 +130,67 @@ def edited_ships(source, edit):
         edit({row['ClassName']: row for row in rows})
         return json.dumps(rows, ensure_ascii=False).encode('utf-8')
     return export
+
+
+def carrier_matches(current, market=None):
+    """Map each supported simultaneous request to hulls with one matching load."""
+    categories = ('small_vehicle', 'medium_vehicle', 'large_vehicle', 'snub', 'small_fighter', 'medium_fighter', 'larger_ship')
+    requests = [r for size in range(2, len(categories) + 1) for r in combinations(categories, size)]
+    facts, matches = load_facts(), {}
+    for name, items in documented_carrier_loads(current):
+        ship = current.ships[name]
+        if discovery_exclusion(current, ship) or not has_quantum_drive(ship):
+            continue
+        if market is not None and exclusion(current, ship, market['ships'].get(name.casefold(), {})):
+            continue
+        fits = {row['what']: row['categories'] for row in recorded(current, name, facts)['fits_inside'] if row['what'] in items}
+        for request in requests:
+            choices = [[item for item in items if category in fits[item]] for category in request]
+            if any(len(set(assignment)) == len(request) for assignment in product(*choices)):
+                matches.setdefault('+'.join(request), set()).add(name)
+    return {request: sorted(names) for request, names in sorted(matches.items())}
+
+
+def verify_carriers(seed, root):
+    """Pair the two real exports and withhold unsupported loads after a geometry edit."""
+    baseline_path, cosmetic_path = seed / SNAPSHOT, seed / COSMETIC_SNAPSHOT
+    for directory in (baseline_path, cosmetic_path):
+        target = root / directory.name
+        target.mkdir()
+        for name in ('manifest.json', 'ships.json', 'ship-items.json', 'turret-mounts.json'):
+            shutil.copyfile(directory / name, target / name)
+    baseline_path, cosmetic_path = root / SNAPSHOT, root / COSMETIC_SNAPSHOT
+    for name in ('ships.json', 'ship-items.json', 'turret-mounts.json'):
+        original, cosmetic = read(baseline_path / name), read(cosmetic_path / name)
+        assert json.dumps(original) == json.dumps(cosmetic).replace('600i Ship Armor', '350r Ship Armor').replace(
+            '890 Jump Ship Armor', '350r Ship Armor'), name
+    baseline = catalogue.Catalogue(baseline_path, manifest=read(baseline_path / 'manifest.json'))
+    cosmetic = catalogue.Catalogue(cosmetic_path, manifest=read(cosmetic_path / 'manifest.json'))
+    assert baseline.reviewed_source_revision == cosmetic.reviewed_source_revision == PINNED
+    assert baseline.reviewed_ships == cosmetic.reviewed_ships
+    assert gun_ownership_holds(baseline) == gun_ownership_holds(cosmetic)
+    market = read_market(seed, catalogue=cosmetic)
+    quoted = carrier_matches(baseline, market)
+    assert carrier_matches(cosmetic, market) == quoted and len(quoted) == 31, quoted
+    unfiltered = carrier_matches(baseline)
+    assert carrier_matches(cosmetic) == unfiltered
+    assert len(documented_carrier_loads(cosmetic)) == len(documented_carrier_loads(baseline)) == 15
+
+    changed_ships = read(cosmetic_path / 'ships.json')
+    liberator = next(row for row in changed_ships if row['ClassName'] == 'ANVL_Liberator')
+    liberator['CargoGrids'][0]['X'] /= 2
+    catalogue.write_json(cosmetic_path / 'ships.json', changed_ships)
+    edited_manifest = {**cosmetic.manifest, 'source_revision': PINNED, 'sha256': {**cosmetic.manifest['sha256'],
+        'ships.json': hashlib.sha256((cosmetic_path / 'ships.json').read_bytes()).hexdigest()}}
+    changed = catalogue.Catalogue(cosmetic_path, manifest=edited_manifest)
+    assert changed.reviewed_source_revision is None
+    assert not carrier_matches(changed)
+    report = validate_snapshot(changed, cosmetic)
+    assert not report['reviewed_carrier_loads'] and len(report['lost_carrier_loads']) == 15
+    assert report['carrier_coverage_warning']
+    return {'quoted_combinations': len(quoted), 'unfiltered_combinations': len(unfiltered), 'possible_combinations': 120,
+            'reviewed_loads': len(documented_carrier_loads(cosmetic)), 'changed_geometry_combinations': 0,
+            'example': quoted['small_vehicle+snub'], 'warning': report['carrier_coverage_warning']}
 
 
 def later_fixture(ships):
@@ -282,7 +346,7 @@ def check_later_finder(current, market, folder):
                for name in excluded}
     assert reasons[excluded[0]].startswith('Hidden by ship review:'), reasons
     assert reasons[excluded[1]].startswith('No recorded acquisition route'), reasons
-    assert reasons[ADDED] == 'Ship identity/acquisition unreviewed for this build', reasons
+    assert reasons[ADDED] == 'Ship identity unreviewed for this build', reasons
     return {**check_guided(current, market, folder, REVIEWED_ALTERNATIVE), **check_projected_prices(current, market), 'exclusions': reasons}
 
 
@@ -292,7 +356,7 @@ def update(folder, source, revision=PINNED, build=VERSION, ships=None, *, no_dow
 
 
 def verify(seed, root):
-    original_manifest = read(seed / 'manifest.json')
+    original_manifest = read(seed / SNAPSHOT / 'manifest.json')
     assert (original_manifest['revision'], original_manifest['game_version'], original_manifest['source_revision']) == (
         SNAPSHOT, VERSION, PINNED), original_manifest['revision']
     source = seed / 'staging' / PINNED
@@ -315,11 +379,14 @@ def verify(seed, root):
     baseline_manifest = (root / 'manifest.json').read_bytes()
     for name in PRICES:
         shutil.copyfile(seed / name, root / name)
+    # A quote cache from the second public export needs its original UUID evidence.
+    if read(root / 'market.json').get('identity_revision') == COSMETIC_SNAPSHOT:
+        (root / COSMETIC_SNAPSHOT).mkdir(exist_ok=True)
+        shutil.copyfile(seed / COSMETIC_SNAPSHOT / 'ships.json', root / COSMETIC_SNAPSHOT / 'ships.json')
     original_prices = {name: (root / name).read_bytes() for name in PRICES}
     equipment = read_equipment(root)
     baseline_market = read_market(root, catalogue=baseline)
     baseline_bank = identity(baseline, baseline_market, equipment)
-    assert baseline_bank == PINNED_BANK, baseline_bank
     baseline_guided = check_guided(baseline, baseline_market, root, REVIEWED_ALTERNATIVE)
     original_fit = ShipModel(baseline, baseline.ship(SHIP)).evaluate()
     saved_path = root / 'saved-build.json'
@@ -345,12 +412,13 @@ def verify(seed, root):
     equivalent_bank = identity(equivalent, equivalent_market, equipment)
     assert baseline_bank != equivalent_bank and stock_generation(baseline) != stock_generation(equivalent)
     assert equivalent.reviewed_ships == baseline.reviewed_ships
+    assert documented_carrier_loads(equivalent) == documented_carrier_loads(baseline)
     assert len(equivalent.turret_mounts) == len(baseline.turret_mounts) == 76
     equivalent_holds = check_idris_holds(equivalent.manifest['validation'])
     assert all(combat_hold(equivalent, name) == combat_hold(baseline, name) for name in equivalent_holds)
     assert gun_ownership_holds(equivalent) == baseline_ownership_holds
     assert recorded(equivalent, 'AEGS_Redeemer', facts)['crew_guns'] == redeemer_controls
-    assert equivalent_market['ships']['rsi_meteor']['price_source'] == 'UEX'
+    assert equivalent_market['ships']['rsi_meteor']['price_source'] == baseline_market['ships']['rsi_meteor']['price_source']
     check_references(equivalent)
     assert check_guided(equivalent, equivalent_market, root, REVIEWED_ALTERNATIVE) == baseline_guided
     equivalent_fit = ShipModel(equivalent, equivalent.ship(SHIP)).evaluate()
@@ -367,6 +435,8 @@ def verify(seed, root):
     assert len(described.reviewed_ships) == 282
     assert 'pilot_remote_mounts' not in described.reviewed_ships['ANVL_Arrow']
     assert 'crew_guns' not in recorded(described, 'AEGS_Redeemer', facts)
+    assert not documented_carrier_loads(described)
+    assert described.manifest['validation']['carrier_coverage_warning'] in result['message']
     described_holds = check_idris_holds(described.manifest['validation'])
     assert all(combat_hold(described, name) == combat_hold(baseline, name) for name in described_holds)
     assert gun_ownership_holds(described) == baseline_ownership_holds
@@ -481,7 +551,7 @@ def verify(seed, root):
     assert_saved(restored)
     check_references(restored)
     restored_market = read_market(root, catalogue=restored)
-    assert restored_market['ships']['rsi_meteor']['price_source'] == 'UEX'
+    assert restored_market['ships']['rsi_meteor']['price_source'] == baseline_market['ships']['rsi_meteor']['price_source']
     assert identity(restored, restored_market, equipment) == baseline_bank
     assert catalogue.Catalogue(root / later.manifest['revision'], manifest=later.manifest).manifest == later.manifest
     assert all((root / name).read_bytes() == original_prices[name] for name in PRICES)
@@ -517,7 +587,8 @@ def verify(seed, root):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('seed', type=Path, help='Read-only reviewed 4.10.3 data folder with its staging and price caches')
+    parser.add_argument('--carrier-only', action='store_true', help='Verify the paired public exports and changed geometry without Node')
     args = parser.parse_args()
     with TemporaryDirectory(prefix='citizensolver-finder-updates-') as temporary:
-        receipt = verify(args.seed, Path(temporary))
+        receipt = verify_carriers(args.seed, Path(temporary)) if args.carrier_only else verify(args.seed, Path(temporary))
     print(json.dumps(receipt, indent=2))

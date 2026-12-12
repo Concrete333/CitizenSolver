@@ -99,14 +99,22 @@ def acquisition(record):
     return None
 
 
-def exclusion(catalogue, ship, market, include_variants=False):
+def discovery_exclusion(catalogue, ship, include_variants=False):
+    """Review and variant decisions apply independently of sale listings."""
     row = catalogue.reviewed_ships.get(ship['ClassName'], {})
     if row.get('status') == 'hidden':
         return 'Hidden by ship review: ' + row['reason']
     if row.get('status') not in {'player', 'variant'}:
-        return 'Ship identity/acquisition unreviewed for this build'
-    if not acquisition(market):
-        return 'No recorded acquisition route (historical pledge price alone is insufficient)'
+        return 'Ship identity unreviewed for this build'
     if row.get('status') == 'variant' and not include_variants and row.get('stats_differ') is False:
         return 'Same-stat variant of ' + row['variant_of'] + '; enable variants to include'
     return None
+
+
+def exclusion(catalogue, ship, market, include_variants=False):
+    identity = discovery_exclusion(catalogue, ship, include_variants=True)
+    if identity:
+        return identity
+    if not acquisition(market):
+        return 'No recorded acquisition route (historical pledge price alone is insufficient)'
+    return discovery_exclusion(catalogue, ship, include_variants)

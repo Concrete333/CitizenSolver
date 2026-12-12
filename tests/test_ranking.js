@@ -57,25 +57,35 @@ trading.ships[0].combat_unavailable='No verified pilot guns with positive modele
 trading.ships[0].candidates[0].metrics.reference_duration_dps=0;
 assert.match(Ranking.rank(trading,body).skipped[0].reason,/No verified pilot guns/);
 const purchase={...index,activities:{combat:{roles:['Light Fighter']}},ships:[
-  ['best',1800,true],['middle',950,true],['lower',300,true],['carrier',200,false],
+  ['best',2000,true],['middle',1500,true],['third',1000,true],['lower',300,true],['carrier',200,false],
 ].map(([id,dps,quantum_drive])=>({...trading.ships[0],ship:{id,name:id,role:'Light Fighter'},
   quantum_drive,candidates:[{id,metric_key:id,modes:['stock'],metrics:{reference_duration_dps:dps,shield_hp:1000}}]})),
 market:{ships:{best:{auec:1000,in_game_listing:true},middle:{auec:750,in_game_listing:true},
-  lower:{auec:400,in_game_listing:true},carrier:{auec:100,in_game_listing:true}}}};
-const discovery={...body,guided:true,role_first:true,activity:'combat',search:{...body.search,equipment_mode:'stock'}};
-const shortlist=Ranking.rank(purchase,discovery);
-assert.deepEqual(shortlist.results.map(r=>r.id),['best','lower']);
+  third:{auec:600,in_game_listing:true},lower:{auec:400,in_game_listing:true},carrier:{auec:100,in_game_listing:true}}}};
+const discovery={...body,guided:true,role_first:true,activity:'combat',search:{...body.search,equipment_mode:'stock',limit:3}};
+const guided=Ranking.rank(purchase,discovery);
+assert.deepEqual(guided.results.map(r=>r.id),['best','middle','third']);
+assert.deepEqual(guided.remaining.map(r=>r.id),['lower']);
+assert.deepEqual(guided.ordered.map(r=>r.id),['best','middle','third','lower']);
+const capped=Ranking.rank(purchase,{...discovery,max_auec:750});
+assert.deepEqual(capped.results.map(r=>r.id),['middle','third','lower']);
+assert.deepEqual(capped.results.map(r=>[r.id,r.score,r.metrics]),guided.ordered.slice(1).map(r=>[r.id,r.score,r.metrics]));
+assert.deepEqual(capped.remaining,[]);
+assert.equal(guided.ships_qualified,4);
 const held={...purchase,ships:purchase.ships.map(entry=>entry.ship.id==='best' ?
   {...entry,combat_hold:'Pilot gun ownership unresolved'} : entry)};
 assert.equal(Ranking.rank(held,{...discovery,session_gunners:1}).ordered.some(row=>row.ship.id==='best'),false);
 assert.equal(Ranking.rank(held,discovery).skipped.find(row=>row.ship==='best').reason,'Pilot gun ownership unresolved');
 assert.equal(Ranking.rank(held,{...body,scope:'ship',ship:'best',search:{weights:{shields:100},equipment_mode:'stock'}}).results.length,1);
-assert.deepEqual(shortlist.remaining.map(r=>r.id),['middle']);
-assert.equal(shortlist.ships_qualified,3);
 const empty=Ranking.rank(purchase,{...discovery,max_auec:200});
 assert.equal(empty.ships_qualified,0);
-assert.deepEqual(empty.suggestion,{filter:'max_auec',ship:'lower',amount:400});
+assert.equal(empty.suggestion,undefined);
 assert.deepEqual(empty.carrier,{name:'carrier',price:100});
+const catalogue={...purchase,objectives:[...purchase.objectives,{id:'catalogue'}],
+  ships:[...purchase.ships].reverse().map(entry=>({...entry,facts:{metrics:{}}}))};
+const catalogueRequest={...discovery,goal:'catalogue'};
+assert.deepEqual(Ranking.rank(catalogue,catalogueRequest).ordered.map(r=>r.ship.id),['best','lower','middle','third']);
+assert.deepEqual(Ranking.rank(catalogue,{...catalogueRequest,guided:false}).results.map(r=>r.ship.id),['lower','third','middle']);
 const recordedStock={...changed.builds.build,feasible:true,metrics:{...metrics,max_speed:1010,reference_duration_dps:60},loadout:[]};
 const paidSameSpeed={...changed.builds.build,metrics:{...changed.builds.build.metrics,max_speed:1010}};
 const fixedIndex={...trading,objectives:[...index.objectives,{id:'speed',metric:'max_speed'}],ships:[

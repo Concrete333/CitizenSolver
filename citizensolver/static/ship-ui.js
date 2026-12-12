@@ -4,8 +4,7 @@ const ShipUI = (() => {
   const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number = (value, decimals=0) => value == null ? '—' : Number(value).toLocaleString(undefined,{maximumFractionDigits:decimals});
   function detectionDistance(range) {
-    const metres=Number(range.toPrecision(2));
-    return metres>=1000 ? number(metres/1000,2)+' km' : number(metres,1)+' m';
+    return number(range)+' m';
   }
   const text = value => typeof value==='string' ? value.trim() : '';
   const usableQuote = offer => text(offer?.shop) && Number.isFinite(offer.price) && offer.price>0;
@@ -226,8 +225,8 @@ const ShipUI = (() => {
     QuantumDrive:'Quantum drive', QuantumInterdictionGenerator:'Quantum snare', MissileLauncher:'Missile rack', Turret:'Turret', TurretBase:'Turret'};
   const partKind = (type,size) => [KINDS[type] || String(type || '').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase()).replace(/ (\w)/g,(m,c)=>' '+c.toLowerCase()),
     size!=null ? 'size '+size : ''].filter(Boolean).join(', ');
-  const OFFERS = {'Best fight result among searched fits':'Best for this fight','Keep the starting fit':'Keep your parts', 'Lowest complete parts cost found at this score':'Cheapest way to get this', 'Lowest complete parts cost found for this benefit':'Cheapest way to get this',
-    'No gain over stock found for this goal':'Already at its best', 'Meets the search requirements with no gain in this goal':'No better parts for this',
+  const OFFERS = {'Best fight result among searched fits':'Best for this fight','Keep the starting fit':'Keep your parts', 'Lowest complete parts cost found at this score':'Lowest cost found for this result', 'Lowest complete parts cost found for this benefit':'Lowest cost found for this result',
+    'No gain over stock found for this goal':'No improvement found', 'Meets the search requirements with no gain in this goal':'No better parts for this',
     'Optional extras at the same score':'Same result, more parts', 'Optional extras for the same main benefit':'Same result, more parts'};
   const TRADE_WORDS = [['Best preference match found','Best match'],['Close runner-up (within 10% of the best preference score)','Close behind the best match'],
     ['Lower purchase budget','Costs less'],['Recorded in-game purchase','Sold in game'],['reference ship price (USD)','pledge price'],['ship price (aUEC)','price'],
@@ -327,19 +326,30 @@ const ShipUI = (() => {
     let summary=combat ? combatSummary(combat) : reason(build,index,report);
     if(budgetNoGain) summary='No improvement found within this parts budget.';
     else if(!combat && owned && sameGoal && build.shopping?.total===0)
-      summary=build.parts_owned?'Your starting fit already reaches the best result found.':'The parts it comes with are already the best for this.';
+      summary=build.parts_owned?'Your starting fit already reaches the best result found.':'The standard parts match the best result found.';
     if(owned && cargo) summary=`${number(build.metrics.cargo_scu)} SCU of cargo. Parts can't add more, so look at another ship for more room.`;
-    if(build.upgrade_offer && index) {
-      const less=report.results[0], prices=build.shopping?.total, low=less.shopping?.total;
-      const counts=new Map(less.shopping?.items.map(item=>[item.id,item.quantity]));
-      const extra=build.shopping?.items.flatMap(item=>{
-        const quantity=item.quantity-(counts.get(item.id) || 0);
-        return quantity>0?[`${quantity} × ${item.name}`]:[];
-      }).join(', ');
-      if(extra && prices!=null && low!=null) summary=`Adds ${extra} for ${number(prices-low)} aUEC more, with the same ${mixed?'match':label.toLowerCase()}.`;
+    const deltas=[];
+    if(owned && index>0 && report.results[0]?.shopping?.total!=null && build.shopping?.total!=null) {
+      const cost=build.shopping.total-report.results[0].shopping.total;
+      deltas.push(cost===0?'same parts cost':number(Math.abs(cost))+' aUEC '+(cost>0?'more':'less'));
     }
-    const namedParts=(fitted || owned) && build.shopping?.items.map(r=>r.quantity===1?r.name:r.quantity+' × '+r.name).join(', ');
-    const parts=changedPorts ? `Parts to buy: ${namedParts || changedPorts}${build.shopping?.total!=null?' · '+number(build.shopping.total)+' aUEC':' · total incomplete'}` : 'Nothing to buy.';
+    if(owned && index>0) {
+      const first=report.results[0]?.metrics ?? {};
+      for(const [key,label] of [['shield_hp','shield HP'],['shield_regen','recharge HP/s'],['reference_duration_dps','damage per second across three target sizes'],['signature','signature']]) {
+        const value=build.metrics[key], before=first[key];
+        if(value!=null && before!=null && Math.abs(value-before)>=.01) deltas.push(label+' '+round(before)+' → '+round(value));
+      }
+    }
+    const namedParts=(fitted || owned) && build.shopping?.items.filter(r=>r.name).map(r=>(r.quantity===1?'':r.quantity+' × ')+r.name+(r.component_class?' ('+r.component_class+')':'')).join(', ');
+    const patch=build.shopping?.quote_patch, search=report.searches?.[0];
+    const cautions=[
+      build.budget_unknown?.length && 'Ship price unknown in '+build.budget_unknown.join(' / ')+'. The ship price limit cannot be verified.',
+      patch?.needs_other_patch && 'Includes quotes outside patch '+patch.active_patch+'.'+(patch.matching_patch_total!=null?' Same-patch parts total '+number(patch.matching_patch_total)+' aUEC.':''),
+      search?.reference_duration_dps_floor!=null && 'Damage floor '+round(search.reference_duration_dps_floor)+' damage per second, based on the best found here at '+round(search.best_feasible_reference_duration_dps_found)+' per second.',
+      report.precomputed?.shield_choices==='legacy' && 'Older prepared builds can omit a cheaper shield-only fit.',
+      deltas.length && 'Compared with the first fit · '+deltas.join(' · ')
+    ].filter(Boolean);
+    const parts=changedPorts ? `Parts to buy: ${namedParts || changedPorts}${build.shopping?.total!=null?' · '+number(build.shopping.total)+' aUEC':' · total incomplete'}` : owned?'Nothing to buy.':'No equipment changes.';
     const targets=build.reference_damage?.targets || {};
     const strip=['small','medium','large'].filter(b=>targets[b]?.duration_dps!=null);
     const prices=[m.auec?number(m.auec)+' aUEC in game':'', m.usd?'$'+number(m.usd)+' pledge':'', m.rental_auec_per_day?'Rent for '+number(m.rental_auec_per_day)+' aUEC a day':''].filter(Boolean);
@@ -350,6 +360,7 @@ const ShipUI = (() => {
     return `<article class="panel fit-card"><div class="fit-top"><div><p class="eyebrow">${escapeHTML(offer)}</p><h3>${escapeHTML(build.ship.name)}</h3>${role?`<div class="role">${escapeHTML(role)}</div>`:''}</div>${report.goal==='custom' && build.score!=null?`<div class="fit-score"><strong>${number(build.score*100)}</strong><span>MATCH / 100</span></div>`:''}</div>
       ${fitted?fittedDamage(build,report.fitted_reference,baseline):''}
       ${summary && (!fitted || budgetNoGain)?`<p class="card-reason">${escapeHTML(summary)}</p>`:''}
+      ${cautions.map(text=>`<p class="hint">${escapeHTML(text)}</p>`).join('')}
       ${!cargo?`<p class="upgrade-cost">${change?`${escapeHTML(change)}<br>`:''}${escapeHTML(parts)}</p>`:''}
       <div class="metric-grid headline-metrics">${headlines(report).map(s=>metricHTML(build.metrics,s,baseline,starting)).join('')}</div>
       ${strip.length && !fitted?`<div class="reference-strip" aria-label="Damage per second against ships"><span>Damage per second against</span>${strip.map(b=>`<span>${b[0].toUpperCase()+b.slice(1)} ships <strong>${round(targets[b].duration_dps)}</strong></span>`).join('')}</div>`:''}
@@ -406,20 +417,11 @@ const ShipUI = (() => {
   }
   const Session=()=>typeof SessionPicks!=='undefined'?SessionPicks:require('./session.js');
   const ICONS={size:'size',fly:'crew',job:'guns',alone:'crew',friends:'turret',claim:'speed',medical:'shield',fits:'hull',hangar:'size',cargo:'cargo'};
-  const icon=key=>`<img class="spec-ico" src="/brand/spec-${ICONS[key]}.webp" width="20" height="20" alt="">`;
-  function money(market,request={}) {
-    const m=market || {}, out=[];
-    const pledge=m.usd?`$${number(m.usd)} pledge${m.pledge_on_sale===true?' · on sale now':''}`:null;
-    const game=m.auec?`${number(m.auec)} aUEC in game`:null;
-    if(request.max_usd!=null) {
-      out.push(pledge);
-      if(m.usd>0 && m.usd<=request.max_usd) out.push('leaves $'+number(request.max_usd-m.usd)+' of your budget');
-    }
-    else if(request.max_auec!=null) {
-      out.push(game);
-      if(m.auec>0 && m.auec<=request.max_auec) out.push(`leaves ${number(request.max_auec-m.auec)} aUEC of your budget`);
-    } else out.push(...(game?[game,pledge]:[pledge,game]));
-    return out.filter(Boolean);
+  const icon=key=>!ICONS[key]?'':`<img class="spec-ico" src="/brand/spec-${ICONS[key]}.webp" width="20" height="20" alt="">`;
+  function money(market) {
+    const m=market || {};
+    return [m.auec>0 && number(m.auec)+' aUEC'+(m.in_game_listing?' in game':' · listing unverified'),
+      m.usd>0 && '$'+number(m.usd)+' pledge'+(m.pledge_on_sale===true?' · recorded sale':' · reference only')].filter(Boolean);
   }
   // How big it is, whether one person can fly it and whether one person can do its job, kept apart.
   function apartHTML(ship,activities) {
@@ -451,37 +453,44 @@ const ShipUI = (() => {
     const prices=money(m,report.request).map((p,i)=>i?`<span>${escapeHTML(p)}</span>`:`<strong>${escapeHTML(p)}</strong>`).join('');
     const reason=S.reason(row,report).map(escapeHTML).join(' ');
     const combat=row.combat_fit;
-    const categoryFit=row.category_fit ? report.session.activities.map(id=>{
-      const fit=row.category_fit[id], label=id==='combat'?'Armed combat':activities[id].name;
-      return `${escapeHTML(label)} · ${fit?'#'+fit.rank+' of '+fit.total:'unrated'}`;
-    }).join('<br>') : '';
     const quiet=row.quiet;
     const thermal=quiet ? coolingUsed(quiet.cooling) : '';
-    const lead=index===0?' ship-card-lead':'';
+    const lead=row.rank===1?' ship-card-lead':'';
     return `<article class="ship-card${lead}" aria-labelledby="ship-${index}">
       <div class="ship-art">${artHTML(ship,m,undefined,index<3)}<span class="tag tag-pick">${escapeHTML(S.label(row,report))}</span></div>
       <div class="ship-body">
         <h3 id="ship-${index}" class="ship-title">${escapeHTML(S.shortName(ship.name))}</h3>
         <p class="ship-sub">${escapeHTML([S.maker(ship.name),ship.role].filter(Boolean).join(' · '))}</p>
-        ${categoryFit?`<p class="category-fit">${categoryFit}</p>`:''}
+        <p class="category-fit">${row.stock_error?'Ship facts':'Standard equipment'} · ${escapeHTML(S.SORTS[row.rank_by])}</p>
+        ${row.activities.some(k=>k==='mining' || k==='salvage') && ship.role_facts?.length?'<p>'+escapeHTML(ship.role_facts.join(' · '))+'</p>':''}
         ${quiet?`<p><strong>Passive detection in quiet space</strong><br>${quiet.ranges_m.map((r,i)=>'S'+(i+1)+' '+detectionDistance(r)).join(' · ')}<br>
-        Military Grade A radars · guns off · ${escapeHTML(thermal.split(' · ')[0])} cooling used.</p>
-        <p>${quiet.parts.length ? 'Shop-listed changes: '+escapeHTML(quiet.parts.join(', '))+'.' : 'Uses standard parts.'}</p>`:''}
+        Military Grade A radars · ${row.rank_by==='stealth'?'ranked on S2 · ':''}guns off · ${escapeHTML(thermal.split(' · ')[0])} cooling used.</p>
+`:''}
         ${combat?fittedDamage(combat,report.fitted_reference):''}
+        ${combat && combat.metrics.reference_small_duration_dps!=null && combat.metrics.reference_large_duration_dps!=null ?
+          `<p class="hint">Damage per second against armor · Small ${round(combat.metrics.reference_small_duration_dps)} · Medium ${round(combat.metrics.reference_medium_duration_dps)} · Large ${round(combat.metrics.reference_large_duration_dps)}</p>`:''}
         ${combat && combat.metrics.shield_hp!=null?`<p class="role">${number(combat.metrics.shield_hp)} fitted shield HP</p>`:''}
         ${apartHTML(ship,activities)}
         <p class="reason">${reason}</p>
-        ${prices?`<p class="price-line">${prices}</p>`:''}
+
         ${fitsAboardHTML(row,report.session?.companion)}
-        <div class="card-actions"><button type="button" class="btn btn-primary btn-small" data-upgrade="${index}">Choose this ship</button><button type="button" class="btn btn-plain btn-small" data-compare-ship="${index}">Compare</button></div>
+        <div class="card-actions"><button type="button" class="btn btn-primary btn-small" data-upgrade="${index}">${row.stock_error?'View ship facts':'Choose this ship'}</button><button type="button" class="btn btn-plain btn-small" data-compare-ship="${index}">Compare</button></div>
       </div>
-      <details class="ship-facts"><summary>Ship facts</summary>${sevenHTML(S.seven(ship,m).filter(([key])=>key!=='fits'))}</details></article>`;
+      <details class="ship-facts"><summary>Ship facts and prices</summary><p class="hint">${escapeHTML(ship.id)}${row.stock_error?' · '+escapeHTML(row.stock_error):''}</p><p class="price-line">${prices || 'No recorded purchase price'}</p>${sevenHTML(S.seven(ship,m).filter(([key])=>key!=='fits'))}</details></article>`;
   }
   function plainCompareHTML(rows,activities,reference) {
     const S=Session();
-    const head=rows.map(row=>`<th scope="col">${escapeHTML(S.shortName(row.ship.name))}</th>`).join('');
+    const head=rows.map(row=>`<th scope="col">${escapeHTML(S.shortName(row.ship.name))}${rows.some(r=>r!==row && r.ship.name===row.ship.name)?'<br>'+escapeHTML(row.ship.id):''}</th>`).join('');
     const labels=[['size','Size'],['fly','Flying'],['job','Its job alone'],['alone','Alone'],['friends','With friends'],['claim','Lost ship'],['medical','Medical bed'],['fits','Fits inside'],['hangar','Hangar'],['cargo','Cargo']];
     const cells=rows.map(row=>Object.fromEntries([...S.three(row.ship,activities).map(([k,t])=>[k,t]),...S.seven(row.ship,row.market).map(([k,,t])=>[k,t])]));
+    if(rows.some(r=>r.activities?.some(k=>['mining','salvage','exploration','racing','general'].includes(k)))) {
+      labels.unshift(['tools','Equipment'],['bunks','Bunks'],['range','Quantum range'],['speed','Rated top speed']);
+      rows.forEach((r,i)=>{
+        const p=r.ship.profile || {};
+        Object.assign(cells[i],{tools:r.ship.role_facts?.join(', '),bunks:p.bunks!=null?number(p.bunks):null,
+          range:p.quantum_range_km>0?number(p.quantum_range_km)+' km':null,speed:r.race_speed?number(r.race_speed)+' m/s':null});
+      });
+    }
     if(rows.some(row=>row.quiet)) {
       for(const size of [1,2,3]) {
         labels.push(['stealth'+size,'Passive detection · Military Grade A S'+size]);
@@ -489,17 +498,22 @@ const ShipUI = (() => {
       }
     }
     if(reference?.target && rows.some(r=>r.combat_fit)) {
-      labels.unshift(['damage',`Gun damage in ${reference.duration} s against ${reference.target.name} armor`],['shields','Fitted shield HP'],['guns','Guns firing']);
+      labels.unshift(['damage',`Gun damage in ${reference.duration} s against ${reference.target.name} armor`],['shields','Fitted shield HP'],['guns','Guns firing'],['staffed','Staffed gunners']);
       rows.forEach((r,i)=>{
         if(!r.combat_fit) return;
         const fit=r.combat_fit;
         cells[i].damage=number(fit.metrics.reference_medium_duration_dps*reference.duration);
-        cells[i].shields=number(fit.metrics.shield_hp);
+        cells[i].shields=fit.metrics.shield_hp==null?null:number(fit.metrics.shield_hp);
         cells[i].guns=number(fit.fitted_combat.guns);
+        cells[i].staffed=number(fit.fitted_combat.gunners);
       });
     }
     if(rows.some(r=>r.activities?.includes('hauling'))) {
       labels.unshift(['loading','Loading access']);
+      if(rows.some(r=>r.crate)) {
+        labels.unshift(['packing','Grid estimate']);
+        rows.forEach((r,i)=>{if(r.crate) cells[i].packing=number(r.usable_scu/r.crate)+' × '+r.crate+' SCU';});
+      }
       rows.forEach((r,i)=>{const p=r.ship.profile || {};cells[i].loading=p.loading?.text || (p.outside_racks?'External racks':p.tractor?'Tractor beam':null);});
     }
     const body=labels.filter(([key])=>cells.some(c=>c[key])).map(([key,label])=>`<tr><th scope="row">${icon(key)}${escapeHTML(label)}</th>${cells.map(c=>`<td>${escapeHTML(c[key] || '—')}</td>`).join('')}</tr>`).join('');

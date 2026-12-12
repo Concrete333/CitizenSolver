@@ -251,6 +251,7 @@
    ]
   },
   "ARGO_MOLE": {
+   "solo_work": {"mining": "seat_change", "sources": ["S8"], "date": "2026-04-12"},
    "fits_inside": [
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "P97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]}
    ],
@@ -291,6 +292,7 @@
    ]
   },
   "AEGS_Reclaimer": {
+   "solo_work": {"salvage": "seat_change", "sources": ["S10"], "date": "2026-02-02"},
    "fits_inside": [
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "F97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
     {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "F103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},

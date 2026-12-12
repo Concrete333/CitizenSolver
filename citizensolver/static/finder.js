@@ -1,7 +1,7 @@
 'use strict';
 // Finder questions and the results shared by all three views.
 let answers = {};
-const finderPrompt = 'Choose at least one preference or set a ship budget to see your shortlist.';
+const finderPrompt = 'Choose an activity, crew or load to see your ships.';
 
 function renderQuestions() {
   const S=SessionPicks, q=S.QUESTIONS;
@@ -14,12 +14,20 @@ function renderQuestions() {
     block('who',seg('who',q.who[1])+'<label id="group-count" hidden>People aboard, including the pilot <input id="people" type="number" min="3" step="1" placeholder="At least 3"></label>')+
     block('solo',seg('solo',q.solo[1])+'<label>Crew jobs<select id="crew-jobs"><option value="working">Everyone wants a job</option><option value="passengers">Some can ride along</option></select></label>')+
     block('activities',`<div class="activity-tiles">${tiles}</div>`,' <small>Pick up to two activities. You can also choose Stealth.</small>')+
+    '<div id="job-options"><label hidden>Minimum cargo (SCU)<input id="ship-load" type="number" min="0" placeholder="Any load"></label>'+
+      '<label hidden>Crate size<select id="ship-crate"><option value="">Any size</option>'+S.CRATES.map(n=>'<option value="'+n+'">'+n+' SCU</option>').join('')+'</select></label>'+
+      '<label class="check" hidden><input id="ship-overnight" type="checkbox">Require a bunk for each person</label>'+
+      '<label class="check" hidden><input id="ship-pilot-tool" type="checkbox">Operate the tool from the pilot seat</label></div>'+
     block('focus',seg('focus',q.focus[1]))+
     block('companion',seg('companion',q.companion[1]),' <small>Select each type you want to carry together.</small>')+
     '<button type="button" id="start-again">Start again</button>';
-  $('crew-jobs').onchange=()=>{answers.jobs=$('crew-jobs').value;storePreferences();markDirty();};
+  $('crew-jobs').oninput=()=>{answers.jobs=$('crew-jobs').value;};
+  $('ship-load').oninput=()=>{answers.load=Number($('ship-load').value);};
+  $('ship-crate').oninput=()=>{answers.crate=Number($('ship-crate').value);};
+  $('ship-overnight').oninput=()=>{answers.overnight=$('ship-overnight').checked;};
+  $('ship-pilot-tool').oninput=()=>{answers.pilotOnly=$('ship-pilot-tool').checked;};
   $('people').oninput=()=>{answers.people=Number($('people').value);storePreferences();};
-  $('start-again').onclick=()=>{answers={}; $('budget-band').value=''; $('budget').value=''; $('custom-budget').hidden=true;clearResults();setStatus(finderPrompt);showAnswers();storePreferences();};
+  $('start-again').onclick=()=>{answers={};resetShipFilters();clearResults();setStatus(finderPrompt);showAnswers();storePreferences();};
 }
 function showAnswers() {
   const a=SessionPicks.normal(answers);
@@ -27,6 +35,15 @@ function showAnswers() {
     const key=button.dataset.answer, value=button.dataset.value;
     button.setAttribute('aria-pressed',String(Array.isArray(a[key])?a[key].includes(value):a[key]===value));
   });
+  $('ship-load').parentElement.hidden=!a.activities.includes('hauling');
+  $('ship-load').value=a.load || '';
+  $('ship-crate').parentElement.hidden=!a.activities.includes('hauling');
+  $('ship-crate').value=a.crate || '';
+  $('ship-overnight').parentElement.hidden=!a.activities.includes('exploration');
+  $('ship-overnight').checked=!!a.overnight;
+  $('ship-pilot-tool').parentElement.hidden=!a.activities.some(k=>['mining','salvage'].includes(k));
+  $('ship-pilot-tool').checked=!!a.pilotOnly;
+  $('job-options').hidden=![...$('job-options').children].some(el=>!el.hidden);
   $('crew-jobs').value=a.jobs || 'working';
   $('group-count').hidden=a.who!=='group';
   $('people').value=a.people || '';
@@ -40,9 +57,49 @@ function handleAnswer(event) {
     const current=SessionPicks.normal(answers)[key];
     const selected=current.includes(value);
     if(key==='activities' && value!=='stealth' && current.filter(id=>id!=='stealth').length>=2 && !selected) {setStatus('Choose up to two activities. Deselect one to change it.');return;}
+    if(key==='activities') delete answers.rankBy;
     answers[key]=selected?current.filter(id=>id!==value):[...current,value];
   } else answers[key]=answers[key]===value?null:value;
   showAnswers(); storePreferences(); markDirty();
+}
+
+function shipFilters() {
+  const route=$('ship-sale').value;
+  const amount=$('ship-price-limit').value;
+  const code=route || $('ship-currency').value;
+  return {max_auec:amount!=='' && code==='auec'?Number(amount):null,
+    max_usd:amount!=='' && code==='usd'?Number(amount):null,
+    require_ingame:route==='auec',require_pledge:route==='usd'};
+}
+function resetShipFilters() {
+  $('ship-sale').value='';
+  $('ship-price-limit').value='';
+  $('ship-currency').value='auec';
+  $('ship-currency').disabled=false;
+}
+function updateFinderList(event) {
+  if(busy || view!=='guided' || !lastResult?.session) return;
+  if(!$('ship-price-limit').reportValidity()) return;
+  if(event?.target.id==='rank-by') answers.rankBy=$('rank-by').value;
+  const report=SessionPicks.present(lastResult,shipFilters(),answers.rankBy);
+  stockSources.set(report,stockSources.get(lastResult));
+  if(expandedStockResults.has(lastResult)) expandedStockResults.add(report);
+  showResults(report);
+  storePreferences();
+}
+function displayFilters(report) {
+  $('finder-tools').hidden=false;
+  $('order-control').hidden=report.chosen.length<2;
+  $('order-label').textContent=report.specialist?'Show specialists for':'Rank by';
+  const names=report.chosen.map(k=>[k,report.specialist?options.activities[k].name:SessionPicks.SORTS[k]]);
+  const select=$('rank-by');
+  if(select.dataset.choices!==JSON.stringify(names)) {
+    select.replaceChildren(...names.map(([k,label])=>new Option(label,k)));
+    select.dataset.choices=JSON.stringify(names);
+  }
+  select.value=report.rank_by;
+  if($('ship-sale').value) $('ship-currency').value=$('ship-sale').value;
+  $('ship-currency').disabled=busy || !!$('ship-sale').value;
 }
 
 function readRequest(requestScope = scope()) {
@@ -55,7 +112,7 @@ function readRequest(requestScope = scope()) {
     max_usd:currency==='usd'?ceiling:null,
   }:{};
   if(view==='guided') return {revision:options.data.revision, model_version:options.model_version, scope:'class', guided:true, role_first:true,
-    max_auec:filters.max_auec, max_usd:filters.max_usd, search:{}};
+    ...shipFilters(), search:{}};
   const fitFilters=$('goal').value==='cargo'?{}:Object.fromEntries(fitLimits.map(id=>[
     id.replace('-','_'),numeric(id) ?? (id.startsWith('min-')?0:null)]));
   return {revision:options.data.revision, model_version:options.model_version, guided:false, activity:'custom', min_cargo:numeric('min-cargo') || 0,
@@ -88,21 +145,12 @@ async function rankStock(request) {
     }
     stockIndex={...index,market:options.market,sourceOptions:options};
   }
-  if(request.guided && view==='guided' && answers.activities?.includes('stealth')) {
-    const matches=ratings=>ratings && ratings.revision===stockIndex.data.revision &&
-      ratings.model_version===stockIndex.model_version && ratings.equipment_date===(options.equipment.downloaded_at ?? null);
-    if(!matches(stockIndex.stealth)) {
-      const ratings=await api('/stealth.json');
-      if(!matches(ratings)) throw Error('The Stealth ratings and shop listings changed. Refresh the page to use the new ratings.');
-      stockIndex.stealth=ratings;
-    }
-  }
   const report=request.guided && view==='guided' ? SessionPicks.rank(stockIndex,request,answers) : BuildRanking.rank(stockIndex,request);
   stockSources.set(report,stockIndex);
   return report;
 }
 async function stockBuild(report,row) {
-  const activity=row.pick_for || row.activities[0];
+  const activity=row.combat_fit?'combat':row.rank_by || row.activities?.[0];
   if(activity==='combat' && row.combat_fit) row=row.combat_fit;
   const index=stockSources.get(report), entry=index.ships.find(e=>e.ship.id===row.ship.id);
   const details=row.id==='facts'?{}:{[row.ship.id]:await loadShipDetail(index,entry)};
@@ -110,21 +158,23 @@ async function stockBuild(report,row) {
   const build=BuildRanking.hydrate(index,{...report,request,results:[row]},details).results[0];
   return stampBankBuild(build,index.sourceOptions);
 }
+async function quietBuild(request,quiet) {
+  const build=options.local_api===false ? await api('/'+quiet.file) : await api('/api/evaluate',{
+    ship:request.ship,revision:request.revision,model_version:request.model_version,
+    swaps:quiet.swaps,pips:quiet.pips,profile:'stealth_mode'});
+  if(build.ship.id!==request.ship || build.data.revision!==request.revision || build.model_version!==request.model_version ||
+      !build.feasible || !BuildLibrary.isStealth(build) || !sameFitMap(build.power.allocation,quiet.pips) ||
+      !sameFitMap(build.swaps,quiet.swaps) || build.metrics.em!==quiet.em || build.metrics.ir!==quiet.ir)
+    throw Error('The rated Stealth fit changed. Search again for the current fit.');
+  return build;
+}
 async function openStock(report, row) {
   const request=readRequest('ship');
-  if(!request.ship) {setStatus('Choose a ship to continue.','error'); return;}
+  if(!request.ship || (row && request.ship!==row.ship.id)) {setStatus('Choose a ship from the current catalogue.','error'); return;}
   setBusy(true); setStatus('Opening its standard parts…');
   try {
     let build;
-    if(row?.quiet) {
-      const quiet=row.quiet;
-      build=options.local_api===false ? await api('/'+quiet.file) : await api('/api/evaluate',{
-        ship:request.ship,revision:request.revision,model_version:request.model_version,
-        swaps:quiet.swaps,pips:quiet.pips,profile:'stealth_mode'});
-      if(build.ship.id!==request.ship || build.data.revision!==request.revision || build.model_version!==request.model_version ||
-          build.metrics.em!==quiet.em || build.metrics.ir!==quiet.ir)
-        throw Error('The rated Stealth fit changed. Search again for the current fit.');
-    }
+    if(row?.quiet && !row.combat_fit) build=await quietBuild(request,row.quiet);
     else if(report && row.id!=='facts') build=await stockBuild(report,row);
     else if(options.local_api!==false) build=await api('/api/evaluate',{ship:request.ship,revision:request.revision,
       model_version:request.model_version,duration:request.search.duration,full_flight_power:request.search.full_flight_power});
@@ -138,10 +188,11 @@ async function openStock(report, row) {
       if(!detail.baseline) throw Error("This ship's standard parts aren't on record.");
       build=stampBankBuild({...detail.baseline,data:index.data},index.sourceOptions || source);
     }
+    if(row?.quiet) request.stock_quiet_range=row.quiet.ranges_m[1];
     if(!await chooseFit(build,request)) return;
     if(lastResult && lastResult.request.ship!==request.ship) clearResults();
     if(report) {setBusy(false);focusSection($('goal'));}
-    setStatus(row?.quiet?'The ranked Stealth fit is open.':'Standard parts opened. Change a part, or choose what to improve.');
+    setStatus(row?.quiet && !row.combat_fit?'Standard parts opened in quiet mode.':'Standard parts opened. Change a part, or choose what to improve.');
     return true;
   } catch(error) {
     setStatus(error.message,'error',()=>openStock(report,row));
@@ -227,7 +278,7 @@ function resultDetailsHTML(r,report) {
 function clearResults() {
   views[view].report=lastResult=null;
   views[view].dirty=false;
-  for(const id of ['result-limits','exclusions','export']) $(id).hidden=true;
+  for(const id of ['result-limits','exclusions','export','finder-tools']) $(id).hidden=true;
   $('results').replaceChildren();
   $('result-context').textContent='';
 }
@@ -267,16 +318,12 @@ function resultRow(report,index) {
   return index<report.results.length?report.results[index]:report.remaining?.[index-report.results.length];
 }
 function emptyResults(report) {
-  const {request,suggestion}=report;
   if(report.session) {
-    const money=amount=>request.max_usd!=null?'$'+number(amount):number(amount)+' aUEC';
-    const raise=suggestion?.amount!=null;
-    const carry=report.session.companion.length;
-    return `<div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>${carry?'No confirmed carriers match your search':'No ship fits every answer'}</h3>
-      <p>${raise?`A budget of ${escapeHTML(money(suggestion.amount))} brings in the ${escapeHTML(SessionPicks.shortName(suggestion.ship))}.`
-        :carry>1?'No documented load matches all of your carry choices. Try selecting fewer types.':carry?'Try another carry category, or clear your choice to search without a carry requirement.':'Try another answer, or skip one.'}</p>
-      ${raise?`<button type="button" class="btn btn-plain btn-small" data-suggest>Raise my budget to ${escapeHTML(money(suggestion.amount))}</button>`:''}
-      ${carry?`<button type="button" class="btn btn-plain btn-small" data-clear-companion>Clear carry ${carry===1?'choice':'choices'}</button>`:''}</div></div>`;
+    const filtered=report.hidden_by_filters, carry=report.session.companion.length;
+    const heading=filtered?'No ships match these filters':carry?'No confirmed carriers match your search':'No ship meets every requirement';
+    const help=filtered?'Clear the price and availability filters to see the full ranking.':carry>1?'A single documented load must include all your craft.':'Open the exclusions below to see which requirements could not be verified.';
+    return `<div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>${heading}</h3>
+      <p>${help}</p>${!filtered && carry?'<button type="button" class="btn btn-plain btn-small" data-clear-companion>Clear carry choices</button>':''}</div></div>`;
   }
   return `<div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>No fit meets these limits</h3><p>${report.skipped.length?'The list below says why each ship was left out. ':''}Try loosening a limit${report.precomputed && options.local_api!==false?', or choose a new search under More limits':''}.</p></div></div>`;
 }
@@ -284,13 +331,15 @@ function sessionContext(report) {
   const a=report.session, q=SessionPicks.QUESTIONS, amount=report.request.max_usd ?? report.request.max_auec;
   const word=(key,value)=>q[key][1].find(([id])=>id===value)?.[1];
   return [a.people?a.people+' people aboard':word('who',a.who), a.solo==='yes'?'Useful alone too':a.solo==='no'?'Crew outings only':null,
-    ...a.activities.map(id=>word('activities',id)), word('focus',a.focus), ...a.companion.map(id=>word('companion',id)),
+    a.who && a.who!=='alone' && (a.jobs==='passengers'?'Passengers allowed':'Jobs for everyone'),
+    ...(report.specialist?[word('activities',report.rank_by)]:a.activities.map(id=>word('activities',id))), word('focus',a.focus),
+    a.load && 'At least '+number(a.load)+' SCU',a.crate && a.crate+' SCU crates',a.overnight && 'Bunks for all',a.pilotOnly && 'Pilot-operated tool', ...a.companion.map(id=>word('companion',id)),
     amount!=null&&(report.request.max_usd!=null?'Up to $'+number(amount):'Up to '+number(amount)+' aUEC')].filter(Boolean).join(' · ');
 }
 // Why a ship was left out, in the words a player would use.
 const SKIP_WORDS=[[/^Over the (AUEC|USD) budget$/,'Costs more than your budget'],[/^No recorded AUEC price$/,'No in-game price'],[/^No recorded USD price$/,'No pledge price'],
   [/^No recorded in-game shop listing$/,'Not sold in game'],[/^Hangar fit is not known$/,'Hangar size not known'],[/^Requires a larger hangar$/,'Needs a bigger hangar'],
-  [/^No recorded acquisition route/,"Can't be bought in game or on the pledge store"],[/^Ship identity\/acquisition unreviewed/,'Not yet matched to a ship you can buy'],
+  [/^No recorded acquisition route/,"Can't be bought in game or on the pledge store"],[/^Ship identity unreviewed/,'Ship identity needs review for this build'],
   [/^Needs a carrier ship/,'Has no quantum drive, so it needs a carrier ship'],[/^Hidden by ship review: Mission copy/,'A mission-only copy'],
   [/^Hidden by ship review: Superseded export duplicate/,'A duplicate of another ship'],[/^Hidden by ship review: Non-player/,"Players can't own it"],
   [/^Hidden by ship review/,'Not a ship players can buy'],[/^Ship size unknown$/,'Size not known'],[/^Outside selected ship size band$/,'Not the size you chose'],
@@ -299,26 +348,28 @@ const SKIP_WORDS=[[/^Over the (AUEC|USD) budget$/,'Costs more than your budget']
   [/^No modeled feasible build satisfies/,'No build meets your limits']];
 const plainSkip=reason=>SKIP_WORDS.find(([pattern])=>pattern.test(reason || ''))?.[1] || reason;
 function showResults(report) {
+  const sameExclusions=lastResult?.skipped===report.skipped;
   $('selected-fit').hidden = true;
   views[view].report = report;
   lastResult = report; $('export').hidden = !!report.session;
   if(report.session) {
     $('result-context').textContent=sessionContext(report);
-    const n=report.ships_qualified;
-    setStatus(n && report.session.companion.length ? `${number(n)} ${n===1?'ship has':'ships have'} ${report.session.companion.length>1?'a documented load for all your carry choices':'a confirmed fit for what you want to carry'}.`
-      : n?`${number(n)} ${n===1?'ship fits':'ships fit'} your answers.${n>report.results.length?' These fit best.':''}`:'');
-    $('result-limits').hidden=true;
-    if(report.session.activities.includes('stealth') && report.session.activities.length>1) {
-      const complete=[...report.results,...report.remaining].filter(row=>Object.keys(row.category_fit).length===report.session.activities.length).length;
-      const coverage=report.session.activities.length===2?'both choices':'all three choices';
-      setStatus(`${complete} rated for ${coverage} · ${n-complete} partial matches. The combined fit gives each choice equal weight.`);
-    }
+    displayFilters(report);
+    const n=report.ships_qualified, hidden=report.hidden_by_filters;
+    const unknown=report.skipped.filter(s=>s.unknown).length;
+    const tied=report.results[1]?.rank===1 ? report.results.concat(report.remaining).filter(r=>r.rank===1).length:0;
+    setStatus([`${number(n)} ${n===1?'ship':'ships'} · standard equipment`,
+      tied && number(tied)+' tied for first',hidden && number(hidden)+' hidden by filters',unknown && number(unknown)+' unverified'].filter(Boolean).join(' · '));
+    $('result-limits').hidden=!n;
+    $('result-limits').textContent=SessionPicks.orderNote(report)+(report.session.crate && report.lists[report.rank_by].rows[0]?.activities.includes('hauling')?
+      ' The grid estimate allows rotating a uniform stack. Check door clearance and destination access.':'');
     if(report.results.length) renderResultCards($('results'),report,report.results);
     else $('results').innerHTML=emptyResults(report);
     moreShips(report);
-    showExclusions(report);
+    if(!sameExclusions) showExclusions(report);
     return;
   }
+  $('finder-tools').hidden=true;
   const request=report.request, amount=request.max_usd ?? request.max_auec;
   const context=request.scope==='ship' ? SessionPicks.shortName(report.results[0]?.ship.name || options.ships.find(s=>s.id===request.ship)?.name || '') :
     options.objectives.find(o=>o.id===request.goal)?.name;
@@ -337,7 +388,7 @@ function showExclusions(report) {
   $('exclusions').hidden = !report.skipped.length;
   $('exclusions').querySelector('summary').textContent = `${report.skipped.length} ${report.skipped.length===1?'ship':'ships'} left out · see why`;
   const labels=new Map(ShipUI.pickerRows(options.ships,options.market).map(s=>[s.id,s.label]));
-  $('exclusions').querySelector('div').innerHTML = report.skipped.map(s=>`<p><strong>${escapeHTML(labels.get(s.ship) || s.name || s.ship)}</strong> — ${escapeHTML(plainSkip(s.reason))}</p>`).join('');
+  $('exclusions').querySelector('div').innerHTML = report.skipped.map(s=>`<p><strong>${escapeHTML(labels.get(s.ship) || s.name || s.ship)}</strong> — ${s.unknown?'Unverified · ':''}${escapeHTML(plainSkip(s.reason))}</p>`).join('');
 }
 function moreShips(report) {
   if(!report.remaining?.length) return;
@@ -368,25 +419,25 @@ function handleResultClick(event) {
     submit({preventDefault(){}});
     return;
   }
-  if(event.target.closest('[data-suggest]') && !busy) {
-    const suggestion=lastResult.suggestion;
-    if(suggestion.amount!=null) {
-      $('budget-band').value='custom'; $('custom-budget').hidden=false;
-      $('budget-currency').value=suggestion.filter==='max_usd'?'usd':'auec'; $('budget').value=suggestion.amount;
-    } else $(suggestion.filter==='ship_size'?'ship-size':'crew').value='';
-    submit({preventDefault(){}});
-    return;
-  }
   const upgrade=event.target.closest('[data-upgrade]');
   if(upgrade && !busy) {
     const report=lastResult, build=resultRow(report,Number(upgrade.dataset.upgrade));
+    if(build.stock_error) {
+      const facts=upgrade.closest('.ship-card').querySelector('details.ship-facts');
+      facts.open=true;
+      focusSection(facts.querySelector('summary'));
+      return;
+    }
     switchView('owned',false);
+    $('selected-fit').hidden=true;
     selectShip(build.ship.id);
     const a=report.session;
     if(a) {
       const combat=build.activities?.includes('combat');
       $('goal').value=combat?'fitted_combat':'shields';
-      $('fight-people').value=a.jobs==='passengers'?1:a.who==='group'?3:a.who==='friend'?2:1;
+      $('fight-people').value=Math.min(3,build.combat_fit?.fitted_combat.people || 1);
+      $('full-flight').checked=true;
+      $('duration').value='120';
       updateGoal();
     }
     storePreferences();

@@ -22,6 +22,8 @@ LOCAL_4102_HASHES = {
     "ship-items.json": "26f16a8cbc2d7cc422dca070ab0913500970c3aebd89b78551a36eb19fe90684",
 }
 PATCH_4103_INPUT_DIGEST = "032df6ecdc25d1580334d947023bb5bdfac675c6da1d9455cb2dc0973f032355"
+# Re-export 997c6a2e changes only the display names of the 600i and 890 Jump armor.
+PATCH_4103_COSMETIC_DIGEST = "519e8b8773f21acbd755052620fb98c36c9fee3cb6c71a15871b70d785feadb5"
 DEFAULT_REVISION, DEFAULT_VERSION = PATCH_4103_REVISION, PATCH_4103_VERSION
 DEFAULT_DATA = Path(__file__).resolve().parent.parent / "data"
 SWAPPABLE = {"WeaponGun", "Shield", "PowerPlant", "Cooler", "Radar", "FlightController"}
@@ -85,7 +87,7 @@ def reviewed_source(manifest, ships, items, mounts):
         if manifest.get('sha256') == LOCAL_4102_HASHES:
             return LOCAL_4102_REVISION
     if version == PATCH_4103_VERSION and source:
-        if source == PATCH_4103_REVISION or combat_input_digest(ships, items, mounts) == PATCH_4103_INPUT_DIGEST:
+        if combat_input_digest(ships, items, mounts) in {PATCH_4103_INPUT_DIGEST, PATCH_4103_COSMETIC_DIGEST}:
             return PATCH_4103_REVISION
     return None
 

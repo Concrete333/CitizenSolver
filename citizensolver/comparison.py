@@ -31,13 +31,23 @@ def replay(catalogue, spec, *, recalculate=False, duration=None, equipment_marke
         raise ValueError('Exact equipment topology differs or is missing. A new manual build is required; original retained.')
     swaps = {p: name for p, name in equipment.items() if name != model.stock[p]}
     if changed and (saved_ports is not None or spec.get('combat')):
-        from . import fight
-        from .fight_loadouts import fighting_stations, scenario
+        if spec.get('combat'):
+            from . import fight
+            from .fight_loadouts import fighting_stations, scenario
 
-        conditions = scenario(spec.get('combat') or {'opponent':'players'})
-        measure = fight.Measure(*fight.read(catalogue, equipment_market or {}, fight.load_facts(), catalogue.data_folder,
-                                           ships_to_read={spec['ship']: model.ship}))
-        model = fighting_stations(model, measure, conditions['gunners'], swaps)
+            conditions = scenario(spec['combat'])
+            measure = fight.Measure(*fight.read(catalogue, equipment_market or {}, fight.load_facts(), catalogue.data_folder,
+                                               ships_to_read={spec['ship']: model.ship}))
+            model = fighting_stations(model, measure, conditions['gunners'], swaps)
+        else:
+            from .fitted_combat import configured_crew
+
+            people = spec.get('people', 1)
+            if type(people) is not int or people < 1:
+                raise ValueError('The saved crew headcount is missing or invalid.')
+            model, crew = configured_crew(model, people)
+            if model.fight_ports is None and any(port not in model.active for port in swaps):
+                model = ShipModel(catalogue, ship, model.mounts, fight_ports=crew['ports'])
     result = model.evaluate(swaps, pips=spec['pips'], profile=spec.get('profile', 'damage'),
                             duration=duration if duration is not None else spec.get('duration', 120))
     if not result['feasible']:
@@ -120,7 +130,7 @@ def compare_loadouts(catalogue, body, *, equipment=None):
                     ammo[weapon['port']] = max(0, weapon['ammunition_shots'] - shots)
             timeline.append({'seconds': time, 'potential_damage': typed, 'ammunition_remaining': ammo})
         results.append({'ship': result['ship'], 'metrics': result['metrics'], 'timeline': timeline,
-                        'power': result['power'], 'weapons': result['weapons']})
+                        'power': result['power'], 'weapons': result['weapons'], 'fight_ports': result.get('fight_ports')})
     target = body.get('target')
     stock_target = body.get('stock_target')
     if target is not None and stock_target is not None:

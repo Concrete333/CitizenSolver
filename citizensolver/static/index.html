@@ -112,15 +112,22 @@
         <div class="priority-action"><button id="solve-priorities" class="btn btn-primary" type="submit" disabled>Find fits</button></div>
       </div></details>
       <section aria-labelledby="results-heading" class="results-section">
-        <div class="results-heading"><h2 id="results-heading" class="h-display">Your shortlist</h2><button id="export" class="link-btn" type="button" hidden>Download results</button></div>
+        <div class="results-heading"><h2 id="results-heading" class="h-display">Ranked ships</h2><button id="export" class="link-btn" type="button" hidden>Download results</button></div>
         <p id="result-context" class="result-context"></p>
+        <div id="finder-tools" hidden>
+          <label id="order-control"><span id="order-label">Rank by</span><select id="rank-by"></select></label>
+          <label>Availability<select id="ship-sale"><option value="">All reviewed ships</option><option value="auec">In-game listing</option><option value="usd">Pledge on sale</option></select></label>
+          <label>Max ship price<input id="ship-price-limit" type="number" min="0" step="any" placeholder="No limit"></label>
+          <label>Currency<select id="ship-currency"><option value="auec">aUEC</option><option value="usd">USD</option></select></label>
+          <button type="button" class="link-btn" id="clear-ship-filters">Clear filters</button>
+        </div>
         <div id="search-status" class="status" role="status" aria-live="polite">Loading ships…</div>
         <button id="retry" class="btn btn-plain btn-small" type="button" hidden>Try again</button>
         <progress id="progress" hidden aria-label="Progress"></progress>
         <section id="selected-fit" class="panel selected-fit" hidden aria-label="Chosen ship"></section>
         <aside id="result-limits" class="panel result-limits" aria-label="About these results" hidden></aside>
         <section id="ship-comparison" class="panel compare-panel" hidden aria-label="Compare ships"></section>
-        <div id="results"><div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>Your shortlist lands here</h3><p>Answer at least one question or set a ship budget, then press Show my ships.</p></div></div></div>
+        <div id="results"><div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>Your ranked ships appear here</h3><p>Choose an activity, crew or load, then press Show my ships.</p></div></div></div>
         <details id="exclusions" class="panel" hidden><summary></summary><div></div></details>
       </section>
       <section class="panel library-panel" hidden aria-labelledby="library-heading"><h2 id="library-heading">Your saved builds</h2><p class="hint">Kept in this browser. Download a copy to move it to another device.</p><div id="saved-builds"></div><div class="field"><label for="import-build">Import a saved build</label><input id="import-build" type="file" accept="application/json,.json"></div><div id="library-share" hidden></div><div class="field"><label for="share-link">Open a shared build</label><input id="share-link" type="text" autocomplete="off" placeholder="Paste a CitizenSolver link"></div><button id="open-share" type="button" class="btn btn-plain btn-small">Open shared build</button><p id="library-status" role="status" class="status"></p><div id="comparison" hidden></div></section>

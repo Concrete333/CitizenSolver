@@ -11,7 +11,9 @@ function renderPlainCompare(moveFocus=true) {
 }
 async function compareResult(report,row) {
   if(report.session) {
-    if(!plainCompare.some(r=>r.ship.id===row.ship.id)) {if(plainCompare.length===3) plainCompare.shift(); plainCompare.push(row);}
+    const position=plainCompare.findIndex(r=>r.ship.id===row.ship.id);
+    if(position>=0) plainCompare[position]=row;
+    else {if(plainCompare.length===3) plainCompare.shift(); plainCompare.push(row);}
     renderPlainCompare(); return;
   }
   if(!stockSources.has(report)) {addComparison(row); return;}

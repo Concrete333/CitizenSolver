@@ -26,9 +26,11 @@ from .precompute import (
     compile_catalogue,
     descriptor,
     options_payload,
+    quiet_upgrade,
     stealth_catalogue,
     stock_generation,
     stock_index,
+    stock_market_overlay,
 )
 from .travel import quantum_comparison
 from .updates import CACHE_SECONDS, check_updates, read_status, stale
@@ -59,11 +61,15 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
         with stock_lock:
             with state_lock:
                 current, market = state['catalogue'], state['market']
-            if stock_cache is None or stock_cache[0]!=current.manifest['revision'] or stock_cache[1] is not market:
+            if stock_cache is None or stock_cache[0] is not current:
                 value = stock_index(current, market)
-                body = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
-                stock_cache = current.manifest['revision'], market, body
-            return stock_cache[2]
+            elif stock_cache[1] is not market:
+                value = stock_market_overlay(stock_cache[2], current, market)
+            else:
+                return stock_cache[3]
+            body = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
+            stock_cache = current, market, value, body
+            return body
 
     def prepare(progress=lambda *args: None):
         with state_lock:
@@ -314,7 +320,7 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
 
         def do_POST(self):
             catalogue = state['catalogue']
-            if self.path not in {"/api/evaluate", "/api/optimize", "/api/search", "/api/precompute", "/api/recalculate", "/api/replay", "/api/mounts", "/api/compare", '/api/updates/refresh', "/api/market/refresh", "/api/equipment/refresh"}:
+            if self.path not in {"/api/quiet-fit", "/api/evaluate", "/api/optimize", "/api/search", "/api/precompute", "/api/recalculate", "/api/replay", "/api/mounts", "/api/compare", '/api/updates/refresh', "/api/market/refresh", "/api/equipment/refresh"}:
                 self.reply(404, {"error": "Unknown endpoint"})
                 return
             if self.headers.get("Origin") and self.headers["Origin"] != f"http://127.0.0.1:{self.server.server_port}":
@@ -373,6 +379,9 @@ def handler(catalogue, market=None, data_folder=DEFAULT_DATA, *, automatic_updat
                     self.reply(202, {"id": job["id"]})
                     return
                 ship = catalogue.ship(body["ship"])
+                if self.path == "/api/quiet-fit":
+                    self.reply(200, quiet_upgrade(catalogue, ship, state['equipment']))
+                    return
                 if self.path == "/api/evaluate":
                     profile = body.get("profile", "damage")
                     mounts = body.get('mounts', {})

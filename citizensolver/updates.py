@@ -80,6 +80,8 @@ def check_updates(folder=DEFAULT_DATA, *, force=False):
                           message=f'Validated {version} activated. Saved builds retain their original calculations.')
             if changed := manifest['validation']['changed_combat_evidence']:
                 status['message'] += f' Review changed combat ownership evidence for {", ".join(changed)}.'
+            if warning := manifest['validation'].get('carrier_coverage_warning'):
+                status['message'] += ' ' + warning
     except SnapshotValidationError as exc:
         status.update(state='held', identity_review=identity_review(exc.report),
                       message=f'Candidate held by validation: {exc}')

@@ -1,6 +1,12 @@
 # CitizenSolver work
 
-## Current priorities · 10 December 2026
+## Recommendation priorities · 12 December 2026
+
+The [CitizenSolver refactor plan](recommendation-refactor-2026-12-12.md) is the current direction for Finder. Return one complete ranking for the chosen job and crew. An optional ship price or sale filter can hide rows while preserving the order, equipment and merits of every remaining ship. This supersedes earlier proposals for a cheaper card, credits-left advice, a suggested budget increase or an all-in purchase planner. Keep parts shopping in Improve your ship.
+
+The ranking and equipment refactor is implemented locally. See the [verification record](../verification/refactor-2026-12-12.md) for coverage, performance and open gameplay measurements. The [12 December audit](../verification/recommendation-audit-2026-12-12.md) describes the earlier behavior. Deployment is separate.
+
+## Release record · 10 December 2026
 
 The normal Windows launcher runs the accepted release from local `main`. The active public catalogue is `4.10.3-LIVE.13165946`. The launcher finished generation `0eca9740`, with 10,285 fits across 276 of 282 ships. The full local static preview matches that bank. Chromium showed the same crewed Freelancer shortlist and six-cannon upgrade in both apps. While the app is running, it checks for new public game data and automatically activates compatible LIVE exports. Land accepted app fixes on local `main` and verify them at the normal launcher address. The player-facing calculation concerns fitted equipment, on-target weapon output and named ship defenses. Verify the arithmetic against the patch export and published calculator values. [Open CitizenSolver](http://127.0.0.1:8765/)
 
@@ -29,7 +35,7 @@ The 4.10.3 target picker contained 252 selectable ships. Of those, 240 could be 
 
 ### Remaining follow-up
 
-- Group the changed parts in a saved or recommended fit by station. Show the lowest recorded total, the fewest-stop alternative and the dated quotes behind both. For hauling, show the credits left to buy cargo.
+- Group the changed parts in a saved or recommended fit by station. Show the lowest recorded total, the fewest-stop alternative and the dated quotes behind both.
 - The stock F7A Mk II capacitor calculation was checked on 4.10.3-LIVE.13165946. At six and four weapon pips, each Omnisky IX fires 24 and 16 shots respectively and takes 8.77 s to recover at both settings. Erkul showed the same figures to display precision on the later 13220821 hotfix. The public export leaves runtime weapon-to-pool assignment unspecified. [Omnisky record](https://github.com/StarCitizenWiki/scunpacked-data/blob/1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0/items/amrs_lasercannon_s3.json) · [Hornet record](https://github.com/StarCitizenWiki/scunpacked-data/blob/1ee423cdec5c9667d1ce9b4f2481cdeb3e9c5dd0/items/anvl_hornet_f7a_mk2.json)
 - Finder and Improve your ship compare fitted gun damage over 120 seconds against the same healthy medium armor with shields down. Cards show the reference ship, firing stations and the attacker's shield capacity. On the reviewed 4.10.3 catalogue, adding an aft gunner to the stock Freelancer raises its four-gun result of 102,546 to 128,820 with six guns. Its shield capacity is 30,000 in both cases. The repeatable local and static checks are described in the [Finder check](../verification/README.md).
 - Surface source build and date beside patch-sensitive figures. Preserve the original exact fit when offering a migration. Exercise the Gladius/Revenant incompatibility through the recommended-fit replay path.

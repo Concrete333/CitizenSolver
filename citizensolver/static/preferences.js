@@ -1,7 +1,7 @@
 'use strict';
 // Each view saves just its own controls under the same versioned storage key.
 const budgetControls = ['budget-band','budget-currency','budget','ship-size','crew'];
-const guidedControls = ['budget-band','budget-currency','budget'];
+const guidedControls = ['ship-price-limit','ship-currency','ship-sale'];
 const fitLimits = ['min-range','min-shield','min-dps','min-velocity','min-pitch','min-yaw','max-em','max-ir'];
 const fitControls = ['ship-filter','ship','min-cargo','equipment-mode','goal','fight-people','full-flight','allow-scatterguns',
   ...fitLimits,'retention','duration','depth'];
@@ -54,7 +54,7 @@ function applySettings() {
   updateScope();
 }
 function restorePreferences() {
-  viewDefaults=captureSettings([...viewControls.advanced,'parts-budget']);
+  viewDefaults=captureSettings([...viewControls.advanced,...guidedControls,'parts-budget']);
   views.owned.settings={controls:{goal:'shields'}};
   try {
     const saved=JSON.parse(localStorage.getItem(preferenceKey) || 'null');
@@ -64,7 +64,7 @@ function restorePreferences() {
     } else if(saved?.controls) {
       const controls={...saved.controls};
       if(controls.budget && !controls['budget-band']) controls['budget-band']='custom';
-      views.guided.settings={controls:Object.fromEntries(viewControls.guided.filter(id=>id in controls).map(id=>[id,controls[id]]))};
+      views.guided.settings={controls};
       views.advanced.settings={...saved,controls};
       if(saved.scope==='ship') {
         views.owned.settings={...saved,controls};
@@ -72,6 +72,11 @@ function restorePreferences() {
       }
     }
   } catch(error) {libraryStatus('Preferences could not be restored: '+error.message);}
+  const old=views.guided.settings?.controls;
+  if(old && old['budget-band'] && old['ship-price-limit']==null) {
+    old['ship-price-limit']=old['budget-band']==='custom'?old.budget || '':old['budget-band'];
+    old['ship-currency']=old['budget-band']==='custom'?old['budget-currency'] || 'auec':'auec';
+  }
   applySettings();
 }
 function restoreOwnedSettings(entry) {

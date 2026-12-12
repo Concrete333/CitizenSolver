@@ -48,15 +48,15 @@ if (held.results.length || !held.skipped.some(row => row.reason.startsWith('Pilo
 const budget = {max_auec: 5000000, require_ingame: true, search: {}};
 const session = {who: 'alone', length: 'hour'};
 const combat = S.rank(index, budget, {...session, activities: ['combat'], fight: 'small'});
-if (!combat.fight_pending || combat.results.length)
-    throw Error('Fresh migration should show combat preparation before recommending a fighter');
+if (!combat.results.length || !combat.results.every(row => row.combat_fit && row.combat_fit.score > 0))
+    throw Error('A cold stock search should rank verified combat fits before upgrade preparation');
 const report = S.rank(index, budget, {...session, activities: ['hauling']});
 const cards = report.results.map(row => ({
     id: row.ship.id, name: row.ship.name, fit: row.id, price: row.market.auec,
     label: S.label(row, report), reasons: S.reason(row, report), metrics: row.metrics,
 }));
 process.stdout.write(JSON.stringify({qualified: report.ships_qualified, cards,
-    fight_pending: combat.fight_pending, combat_hold: held.skipped[0]}));
+    combat_leader: combat.results[0].ship.id, combat_hold: held.skipped[0]}));
 """
 
 
@@ -145,11 +145,18 @@ def run_guided(current, market, folder):
             chosen = cards[0]
             query = urlencode({'generation': stock['generation'], 'ship': chosen['id']})
             detail = request('/api/stock-detail?' + query)
-            built = detail['builds'][chosen['fit']]
+            built = detail['baseline'] if chosen['fit'] == 'facts' else detail['builds'][chosen['fit']]
             saved = spec(built, current.manifest)
             assert_exact(built, request('/api/replay', saved))
             for card in cards:
-                card['reference_dps'] = [card['metrics'][field] for field in REFERENCE_DPS]
+                assert card['metrics']['cargo_scu'] > 0
+                if card['fit'] == 'facts':
+                    params = urlencode({'generation': stock['generation'], 'ship': card['id']})
+                    factory = detail if card is chosen else request('/api/stock-detail?' + params)
+                    measures = factory['baseline']['metrics']
+                else:
+                    measures = card['metrics']
+                card['reference_dps'] = [measures[field] for field in REFERENCE_DPS]
                 assert all(value is not None for value in card['reference_dps']), card['id']
                 del card['metrics']
             return report, {'ship': chosen['id'], 'fit': chosen['fit'], 'revision': saved['revision'],
