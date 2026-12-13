@@ -7,11 +7,11 @@
   <meta name="theme-color" content="#143840">
   <meta name="color-scheme" content="light">
   <title>CitizenSolver | Find a Star Citizen carrier</title>
-  <link rel="stylesheet" href="./finder.css?v=9fa583b">
-  <script defer src="./finder-ranking.js?v=9fa583b"></script>
-  <script defer src="./finder-session.js?v=9fa583b"></script>
-  <script defer src="./finder-ship-ui.js?v=9fa583b"></script>
-  <script defer src="./finder.js?v=9fa583b"></script>
+  <link rel="stylesheet" href="./finder.css?v=carry-20261213">
+  <script defer src="./finder-ranking.js?v=carry-20261213"></script>
+  <script defer src="./finder-session.js?v=carry-20261213"></script>
+  <script defer src="./finder-ship-ui.js?v=carry-20261213"></script>
+  <script defer src="./finder.js?v=carry-20261213"></script>
 </head>
 <body class="public-finder">
 <a class="skip" href="#main">Skip to content</a>
@@ -25,14 +25,14 @@
   <section class="hero" aria-labelledby="page-title">
     <div class="wrap hero-inner"><div class="plate">
       <h1 id="page-title">Find a Star Citizen carrier</h1>
-      <p class="lede">Compare ships by the craft they can carry. See where each craft fits and which combinations have been recorded together.</p>
+      <p class="lede">Compare ships by the craft they can carry. Check documented loads and see which other combinations may fit.</p>
     </div></div>
   </section>
   <div class="wrap workspace">
     <form id="solver" class="panel setup">
       <fieldset class="question" data-question="companion" aria-describedby="carry-help">
         <legend>What would you like to carry aboard?</legend>
-        <p class="hint" id="carry-help">Choose all that apply. Multiple choices require a configuration that carries them together.</p>
+        <p class="hint" id="carry-help">Choose all that apply. Confirmed loads come first, followed by dimension estimates and possible pairs with separate fit records.</p>
         <div id="carry-options" class="seg seg-wide"></div>
       </fieldset>
       <button id="solve" class="btn btn-primary btn-wide" type="submit" disabled>Show my ships</button>
@@ -41,7 +41,7 @@
     <section class="main-column results-section" aria-labelledby="results-heading">
       <div class="results-heading"><h2 id="results-heading" class="h-display" tabindex="-1">Matching ships</h2></div>
       <p id="result-context" class="result-context"></p>
-      <div id="search-status" class="status" role="status">Loading confirmed fit records…</div>
+      <div id="search-status" class="status" role="status">Loading carrier records…</div>
       <section id="ship-comparison" class="panel compare-panel" aria-label="Compare ships" hidden></section>
       <div id="results"></div>
     </section>
@@ -50,7 +50,7 @@
     <details class="data-details">
       <summary>Fit data and sources</summary>
       <p id="coverage"></p>
-      <p>CitizenSolver records examples from official ship information, player reports and fit tests. Each example applies to the listed craft and carrier. Some evidence also shows whether you can depart safely, travel with the craft aboard, or keep it stored.</p>
+      <p>CitizenSolver records examples from official ship information, player reports and fit tests. Each example applies to the listed craft and carrier. Likely fits use bay and opening measurements for a straight row or separate spaces. Possible pairs have only individual records. Neither confirms that the full load can be flown or stored.</p>
     </details>
   </div>
   <noscript><p class="wrap note-bar">Turn on JavaScript to search the carry catalogue.</p></noscript>
