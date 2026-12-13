@@ -85,7 +85,7 @@ The first presets express user preferences, not official balance guidance or pro
 
 Mining needs a separate model for fracture power, rock resistance/instability, extraction and ore containers. CIG's [Mining Basics](https://support.robertsspaceindustries.com/hc/en-us/articles/360007611573-Mining-Basics) and [Commodities](https://support.robertsspaceindustries.com/hc/en-us/articles/360034785754-Commodities) distinguish this from ordinary cargo. We therefore expose cargo-grid capacity now and leave the mining preset unavailable until those inputs are modeled.
 
-The public carrier Finder uses a curated list of named craft, fit locations, combined loads and links to their evidence. A release of the underlying game dataset requires its own redistribution review and CIG fan-content attribution.
+The public carrier Finder uses a curated list of named craft, fit locations, combined loads and links to their evidence. It also labels estimates derived from [community bay and opening measurements](https://starcitizenrehber.web.tr/en/sigar-mi) and the reviewed local catalogue. Only craft names and suggested placements appear in the public estimates. Separate sightings support a possible pair and leave simultaneous fit unverified. A release of the underlying game dataset requires its own redistribution review and CIG fan-content attribution.
 
 ## Model/data update contract
 

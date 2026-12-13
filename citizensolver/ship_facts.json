@@ -1,6 +1,6 @@
 {
  "about": "Hand-kept ship facts that the game data does not hold: what fits inside, how cargo goes in, hangar size, what a ship gives up, which ships players weigh against each other, how players rate it in a fight, and corrections to the game files. Every fact names its sources and the date of the newest one. Ship keys are the game's class names. Started from plans/research-ship-facts-2026-11-19.json; re-check a fact when the game patch changes.",
- "updated": "2026-12-10",
+ "updated": "2026-12-12",
  "live_patch": "4.10.3",
  "medical_beds": {
   "sizes": {
@@ -91,6 +91,9 @@
    ]
   },
   "CRUS_Star_Runner": {
+   "carry_bays": [
+    {"name": "cargo bay", "kind": "both", "size_m": [10.6, 6.4, 3.6], "door_m": [6, 3.4], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "X97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
     {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "X103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
@@ -127,6 +130,9 @@
    ]
   },
   "CRUS_Starlifter_A2": {
+   "carry_bays": [
+    {"name": "front cargo bay", "kind": "both", "size_m": [19.5, 12.6, 6], "door_m": [11, 5.8], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its forward hold", "sources": ["community_fit_4103"], "evidence_cell": "W97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
     {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its forward hold", "sources": ["community_fit_4103"], "evidence_cell": "W103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
@@ -136,6 +142,9 @@
    ]
   },
   "CRUS_Starlifter_M2": {
+   "carry_bays": [
+    {"name": "main cargo deck", "kind": "both", "size_m": [35, 13, 6.2], "door_m": [11.2, 5.9], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
     {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "V103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
@@ -145,6 +154,10 @@
    ]
   },
   "ORIG_890Jump": {
+   "carry_bays": [
+    {"name": "rear garage", "kind": "vehicle", "size_m": [18, 13.5, 5.2], "door_m": [9.2, 4.8], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"name": "front hangar", "kind": "ship", "size_m": [26, 21, 8.2], "door_m": [20, 8.2], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its flight hangar", "sources": ["community_fit_4103"], "evidence_cell": "AW97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
     {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its flight hangar", "sources": ["community_fit_4103"], "evidence_cell": "AW103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
@@ -173,6 +186,9 @@
    ]
   },
   "ANVL_Valkyrie": {
+   "carry_bays": [
+    {"name": "vehicle bay", "kind": "both", "size_m": [11.2, 6.4, 3.8], "door_m": [6, 3.6], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "a Drake Mule", "kind": "vehicle", "sources": ["hull_fit"], "date": "2026-11-20"},
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "O97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
@@ -188,6 +204,9 @@
    ]
   },
   "MISC_Freelancer_MAX": {
+   "carry_bays": [
+    {"name": "cargo bay", "kind": "both", "size_m": [11.4, 5.8, 3.5], "door_m": [5.6, 3.3], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "an Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["max_test"], "date": "2026-11-20"},
     {"what": "a Mirai Fury", "kind": "ship", "categories": ["snub"], "sources": ["max_test"], "date": "2026-11-20"},
@@ -195,6 +214,9 @@
    ]
   },
   "CNOU_Nomad": {
+   "carry_bays": [
+    {"name": "cargo bed", "kind": "vehicle", "size_m": [7.9, 4.5, 4.5], "door_m": [4.3, 4.5], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "a Greycat ROC", "kind": "vehicle", "sources": ["roc_test"], "date": "2026-11-20"},
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "S97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
@@ -304,6 +326,9 @@
    ]
   },
   "DRAK_Cutlass_Black": {
+   "carry_bays": [
+    {"name": "cargo bay", "kind": "both", "size_m": [8.6, 4.7, 3.3], "door_m": [4.3, 3.1], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "a Greycat ROC", "kind": "vehicle", "sources": ["roc_test"], "date": "2026-11-20"},
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AB97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
@@ -322,6 +347,9 @@
    ]
   },
   "RSI_Zeus_CL": {
+   "carry_bays": [
+    {"name": "cargo bay", "kind": "both", "size_m": [9.8, 5.2, 3.2], "door_m": [4.4, 2.9], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "BK97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
     {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "BK104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
@@ -335,6 +363,9 @@
    ]
   },
   "CRUS_Spirit_C1": {
+   "carry_bays": [
+    {"name": "cargo bay", "kind": "both", "size_m": [9.6, 4.6, 3.3], "door_m": [4.3, 3.1], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "U97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
     {"what": "a Tumbril Cyclone", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["community_fit_4103"], "evidence_cell": "U104", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
@@ -419,6 +450,9 @@
    ]
   },
   "RSI_Constellation_Andromeda_GS": {
+   "carry_bays": [
+    {"name": "cargo lift", "kind": "both", "size_m": [10.5, 6.2, 3.6], "door_m": [5.9, 3.5], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "RSI Constellation Mk IV Andromeda",
    "fits_inside": [
     {"what": "a P-52 Merlin", "kind": "ship", "categories": ["snub"], "where": "on its snub dock", "sources": ["rsi_included_vessels"], "date": "2026-12-10"},
@@ -436,6 +470,9 @@
    ]
   },
   "RSI_Constellation_Taurus_GS": {
+   "carry_bays": [
+    {"name": "cargo lift", "kind": "both", "size_m": [14.5, 6.2, 3.6], "door_m": [5.9, 3.5], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "RSI Constellation Mk IV Taurus",
    "fits_inside": [
     {"what": "an Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "sources": ["S1", "S4", "S15", "S36"], "date": "2026-11-18"},
@@ -471,6 +508,9 @@
    "crew_guns": {"needs_gunner": ["hardpoint_turret_upper", "hardpoint_turret_lower"], "text": "The pilot fires the four size 5 guns; the two turrets need people.", "sources": ["S79", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]}
   },
   "DRAK_Corsair": {
+   "carry_bays": [
+    {"name": "cargo bay", "kind": "both", "size_m": [10.8, 6.2, 3.7], "door_m": [5.9, 3.5], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Drake Corsair",
    "fits_inside": [
     {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "categories": ["medium_vehicle"], "medivac": true, "sources": ["S14"], "date": "2026-04-15"},
@@ -492,6 +532,9 @@
    "crew_guns": {"seats": {"hardpoint_manned_turret_left": "hardpoint_manned_turret_left", "hardpoint_manned_turret_right": "hardpoint_manned_turret_right", "hardpoint_tail_turret": "hardpoint_co_pilot_seat"}, "pilot_handoff": {"hardpoint_chin_weapon_left": "hardpoint_co_pilot_seat", "hardpoint_chin_weapon_right": "hardpoint_co_pilot_seat"}, "text": "The pilot fires six forward guns with the copilot seat empty. The copilot takes control of the chin guns and can operate the tail turret. Each side turret has its own gunner.", "sources": ["S80", "S110", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]}
   },
   "ANVL_Asgard": {
+   "carry_bays": [
+    {"name": "vehicle bay", "kind": "both", "size_m": [18.5, 8.2, 6.1], "door_m": [7.8, 5.9], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Anvil Asgard",
    "fits_inside": [
     {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "categories": ["medium_vehicle"], "medivac": true, "sources": ["S20"], "date": "2026-11-16"},
@@ -511,6 +554,9 @@
    ]
   },
   "MISC_Starlancer_TAC": {
+   "carry_bays": [
+    {"name": "snub hangar", "kind": "ship", "size_m": [9.8, 8.2, 4], "door_m": [7.8, 4], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "MISC Starlancer TAC",
    "fits_inside": [
     {"what": "a ground vehicle", "kind": "vehicle", "where": "in its garage", "sources": ["S2"], "date": "2026-11-17"},
@@ -545,6 +591,10 @@
    ]
   },
   "RSI_Polaris": {
+   "carry_bays": [
+    {"name": "cargo bay", "kind": "both", "size_m": [28, 16, 6.2], "door_m": [8.8, 5.5], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"name": "top hangar", "kind": "ship", "size_m": [32, 24, 11.5], "door_m": [23, 11.5], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "RSI Polaris",
    "fits_inside": [
     {"what": "ground vehicles", "kind": "vehicle", "where": "in the hold", "sources": ["S3"], "date": "2026-11-13"},
@@ -574,6 +624,10 @@
    ]
   },
   "ANVL_Carrack": {
+   "carry_bays": [
+    {"name": "front garage", "kind": "vehicle", "size_m": [12.5, 7.2, 3.9], "door_m": [6.5, 3.7], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]},
+    {"name": "top hangar", "kind": "ship", "size_m": [21.3, 14.3, 4.9], "door_m": [13.8, 4.9], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Anvil Carrack",
    "fits_inside": [
     {"what": "a C8 Pisces", "kind": "ship", "categories": ["snub"], "where": "in its hangar", "sources": ["rsi_included_vessels"], "date": "2026-12-10"},
@@ -589,6 +643,9 @@
    ]
   },
   "ORIG_600i": {
+   "carry_bays": [
+    {"name": "vehicle lift", "kind": "vehicle", "size_m": [10.2, 6.5, 3.7], "door_m": [6.1, 3.6], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Origin 600i",
    "gives_up": [
     {"text": "Its cargo space is awkward to use.", "sources": ["S4"], "date": "2026-11-14"}
@@ -606,6 +663,9 @@
    "loading": {"text": "It loads fast at planet outposts", "sources": ["S31", "S49"], "date": "2026-11-15"}
   },
   "DRAK_Ironclad": {
+   "carry_bays": [
+    {"name": "cargo bay", "kind": "both", "size_m": [40, 21, 7.5], "door_m": [19.5, 7.5], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "a Greycat STV", "kind": "vehicle", "categories": ["small_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AI97", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
     {"what": "an RSI Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "in its hold", "sources": ["community_fit_4103"], "evidence_cell": "AI103", "date": "2026-12-10", "game_versions": ["4.10.3-LIVE.13165946"]},
@@ -621,6 +681,9 @@
    ]
   },
   "DRAK_Ironclad_Assault": {
+   "carry_bays": [
+    {"name": "vehicle bay", "kind": "both", "size_m": [36, 20, 7.5], "door_m": [14, 6.8], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Drake Ironclad Assault",
    "fits_inside": [
     {"what": "a spare ship", "kind": "ship", "sources": ["S5"], "date": "2026-07-21"},
@@ -639,6 +702,9 @@
    ]
   },
   "CRUS_Starlifter_C2": {
+   "carry_bays": [
+    {"name": "main cargo deck", "kind": "both", "size_m": [36.5, 13.2, 6.4], "door_m": [11.4, 6.1], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Crusader C2 Hercules Starlifter",
    "crew_guns": {"seats": {"hardpoint_remote_turret_bottom": "hardpoint_seat_copilot", "hardpoint_remote_turret_rear": "hardpoint_seat_copilot"}, "text": "The pilot fires two forward guns. One copilot controls the bottom and rear turrets.", "sources": ["S112", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.2-LIVE.12913470", "4.10.3-LIVE.13165946"]},
    "fits_inside": [
@@ -680,6 +746,9 @@
    ]
   },
   "AEGS_Idris_P": {
+   "carry_bays": [
+    {"name": "flight deck", "kind": "ship", "size_m": [92, 25.5, 10.8], "door_m": [24.5, 10.2], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "name": "Aegis Idris-P",
    "fits_inside": [
     {"what": "an Argo MPUV-1P", "kind": "ship", "categories": ["snub"], "where": "in its underside hangar", "sources": ["rsi_included_vessels", "idris_p_bays"], "date": "2026-12-10"},
@@ -807,6 +876,9 @@
    ]
   },
   "ANVL_Liberator": {
+   "carry_bays": [
+    {"name": "open landing pads", "kind": "ship", "size_m": [58, 26, 16], "door_m": [26, 16], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "fits_inside": [
     {"what": "a ground vehicle", "kind": "vehicle", "where": "in its garage", "sources": ["live_4103_ship_release", "liberator_video_4103"], "date": "2026-11-15"},
     {"what": "a small ship", "kind": "ship", "where": "in its interior hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"},
@@ -845,6 +917,9 @@
    "crew_guns": {"pilot_fires": ["hardpoint_remote_turret_top"], "text": "The pilot can fire the upper remote turret. One bridge gunner switches between the remote turrets. The manned turret has its own station. Reports differ on whether the pilot can also fire the lower remote turret.", "sources": ["liberator_video_4103", "liberator_observed_4103", "liberator_qa_4103", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]}
   },
   "RSI_Galaxy": {
+   "carry_bays": [
+    {"name": "rear hangar", "kind": "both", "size_m": [22, 16, 5.8], "door_m": [15, 5.5], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]},
    "fits_inside": [
     {"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"},
@@ -858,11 +933,17 @@
    ]
   },
   "RSI_Galaxy_TEMP_Cargo": {
+   "carry_bays": [
+    {"name": "rear hangar", "kind": "both", "size_m": [22, 16, 5.8], "door_m": [15, 5.5], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]},
    "fits_inside": [{"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}, {"what": "an Ursa rover", "kind": "vehicle", "categories": ["medium_vehicle"], "where": "on the cargo-module lift", "sources": ["galaxy_modules_4103"], "date": "2026-12-09"}],
    "loading": {"text": "The cargo module has a lift and tractor beam consoles for loading", "sources": ["live_4103_ship_release"], "date": "2026-11-12", "game_versions": ["4.10.3-LIVE.13165946"]}
   },
   "RSI_Galaxy_TEMP_Medical": {
+   "carry_bays": [
+    {"name": "rear hangar", "kind": "both", "size_m": [22, 16, 5.8], "door_m": [15, 5.5], "sources": ["bay_clearance_4103"], "date": "2026-12-12", "game_versions": ["4.10.3-LIVE.13165946"]}
+   ],
    "crew_guns": {"shared_turrets": ["hardpoint_remote_turret_left", "hardpoint_remote_turret_front", "hardpoint_remote_turret_right"], "text": "The pilot fires all three turrets alone. Each gunner can take over one pair of guns.", "sources": ["S107", "live_13165946_hardpoints"], "date": "2026-12-09", "game_versions": ["4.10.3-LIVE.13165946"]},
    "fits_inside": [{"what": "a small ship", "kind": "ship", "where": "in its rear hangar", "sources": ["live_4103_ship_release"], "date": "2026-11-12"}, {"what": "an Ursa Medivac medical rover", "kind": "vehicle", "categories": ["medium_vehicle"], "medivac": true, "where": "on the medical-module lift", "sources": ["galaxy_modules_4103"], "date": "2026-12-09"}]
   },
@@ -1021,6 +1102,7 @@
   }
  },
  "sources": {
+  "bay_clearance_4103": {"title": "Star Citizen Guide Portal · Will It Fit? 4.10.3", "url": "https://starcitizenrehber.web.tr/en/sigar-mi", "read_as": "Approximate internal length, width, height and clear opening width and height in metres. Compare with the active catalogue craft dimensions. No allowance for turning, ramp angle, protrusions or persistence.", "patch": "4.10.3", "date": "2026-12-12"},
   "liberator_combined_dragonfly": {"title": "Liberator player load with Nova, M80, Marauder, rover and Dragonfly", "url": "https://www.reddit.com/r/starcitizen/comments/1y7txtj/comment/19tc9lfi80d6t/", "date": "2026-12-10"},
   "liberator_combined_fleet": {"title": "Liberator player fleet stored and flown in quantum", "url": "https://www.reddit.com/r/starcitizen_fleets/comments/1xz12n2/lets_see_those_liberator_setups/", "date": "2026-12-10"},
   "liberator_combined_utv": {"title": "Liberator player load with a UTV, Fury LX and Gladius", "url": "https://www.reddit.com/r/starcitizen_fleets/comments/1xz12n2/comment/19sssxjfehrc0/", "date": "2026-12-10"},

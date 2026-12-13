@@ -85,7 +85,7 @@ function matrix(index) {
     {who:'group',people:8},{who:'group',people:30}];
   const jobs=S.CHOICES.map(([k])=>k).filter(k=>k!=='stealth');
   const sets=[[],...jobs.map(k=>[k]),...jobs.flatMap((k,i)=>jobs.slice(i+1).map(j=>[k,j]))].flatMap(v=>[v,v.concat('stealth')]);
-  const tally={requests:0,reversals:0,filtered:0,combinedLoads:0};
+  const tally={requests:0,reversals:0,filtered:0,combinedLoads:0,estimatedLoads:0,separatePairs:0};
   const sig=r=>all(r).map(x=>[x.ship.id,x.id,x.rank_by,x.combat_fit?.fitted_combat.gunners,x.keys,S.reason(x,r)]);
   for(const crew of crews) for(const activities of sets) for(const focus of [null,'everything','one_job']) {
     const a={...crew,activities,focus}, r=S.rank(index,base,a);
@@ -119,13 +119,45 @@ function matrix(index) {
   const carry=S.QUESTIONS.companion[1].map(([k])=>k);
   for(let mask=1;mask<2**carry.length;mask++) {
     const companion=carry.filter((_,i)=>mask&(1<<i)), r=S.rank(index,base,{companion});
-    if(companion.length<2) continue;
-    if(r.results.length) tally.combinedLoads++;
-    for(const row of all(r)) {
-      assert.equal(new Set(row.carry_match).size,companion.length);
-      assert.ok(row.ship.profile.fits_together.some(load=>row.carry_match.every(item=>load.items.includes(item.what))));
+    const rows=all(r);
+    const signature=report=>all(report).map(x=>[x.ship.id,x.carry_confidence,x.rank]);
+    assert.deepEqual(signature(r),signature(S.rank(index,base,{companion:[...companion].reverse()})));
+    const tiers=['confirmed','likely','possible'];
+    let previous=0;
+    for(const row of rows) {
+      const tier=tiers.indexOf(row.carry_confidence);
+      assert.ok(tier>=previous);
+      previous=tier;
+      const items=row.carry_match;
+      if(companion.length>1) assert.equal(new Set(items.map(item=>item.what)).size,companion.length);
+      if(row.carry_confidence==='confirmed') {
+        assert.deepEqual(items,S.matchCarry(row.ship,companion));
+        if(companion.length>1)
+          assert.ok(row.ship.profile.fits_together.some(load=>items.every(item=>load.items.includes(item.what))));
+      } else {
+        assert.deepEqual(S.matchCarry(row.ship,companion),[]);
+        if(row.carry_confidence==='possible') {
+          assert.equal(companion.length,2);
+          assert.ok(items.every(item=>S.fitsAboard(row.ship).includes(item)));
+          assert.ok(companion.every(choice=>items.some(item=>item.categories.includes(choice))));
+        } else {
+          assert.deepEqual(items.map(f=>f.category).sort(),[...companion].sort());
+          for(const bay of new Set(items.map(f=>f.bay))) {
+            assert.ok(row.ship.profile.carry_bays.includes(bay));
+            const group=items.filter(f=>f.bay===bay);
+            for(const {size_m:[l,w,h]} of group)
+              assert.ok(l<bay.size_m[0] && w<Math.min(bay.size_m[1],bay.door_m[0]) && h<Math.min(bay.size_m[2],bay.door_m[1]));
+            assert.ok([0,1].some(axis=>group.reduce((n,f)=>n+f.size_m[axis],0)<bay.size_m[axis]));
+          }
+        }
+      }
     }
+    if(companion.length<2) continue;
+    if(rows.some(row=>row.carry_confidence==='confirmed')) tally.combinedLoads++;
+    if(rows.some(row=>row.carry_confidence==='likely')) tally.estimatedLoads++;
+    if(rows.some(row=>row.carry_confidence==='possible')) tally.separatePairs++;
   }
+  assert.ok(tally.estimatedLoads>0 && tally.separatePairs>0);
   assert.equal(tally.reversals,972);
   const rank=(name,opts={})=>S.rank(index,{...base,...opts},scenarios[name]);
   const low=rank('quiet',{max_auec:4535999}), high=rank('quiet',{max_auec:4536000});

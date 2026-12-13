@@ -431,22 +431,43 @@ const ShipUI = (() => {
     return `<dl class="facts">${facts.map(([key,label,text])=>`<div class="fact fact-${key}"><dt>${icon(key)}${escapeHTML(label)}</dt><dd>${escapeHTML(text)}</dd></div>`).join('')}</dl>`;
   }
   const factsHTML=(ship,market,activities)=>apartHTML(ship,activities)+sevenHTML(Session().seven(ship,market));
+  const carryLabel={confirmed:'Confirmed fit',likely:'Likely fit',possible:'Possible fit'};
+  function estimatedLoadHTML(carry) {
+    const bays=[...new Set(carry.map(f=>f.bay))];
+    return bays.map(bay=>{
+      const items=carry.filter(f=>f.bay===bay);
+      const layout=items.length<2?'':items.reduce((sum,f)=>sum+f.size_m[0],0)<bay.size_m[0]?' end to end':' side by side';
+      return `<p><strong class="carry-match">${escapeHTML(items.map(f=>f.what).join(' + '))}</strong>${layout} in the ${escapeHTML(bay.name)}.</p>
+        <details><summary>Check dimensions</summary>
+        <p>Bay · ${escapeHTML(bay.size_m.join(' × '))} m<br>Opening · ${escapeHTML(bay.door_m.join(' × '))} m</p>
+        ${items.map(f=>`<p>${escapeHTML(f.what)} · ${escapeHTML(f.size_m.join(' × '))} m</p>`).join('')}
+        <p>Length × width × height. The opening uses width × height. Check access, ramps and turning space.</p>
+        <p><a href="https://starcitizenrehber.web.tr/en/sigar-mi" target="_blank" rel="noopener noreferrer">Bay measurements</a> · Craft dimensions come from the active game catalogue.</p></details>`;
+    }).join('');
+  }
   function fitsAboardHTML(row, choices=[]) {
     const {ship}=row;
     const fits=Session().fitsAboard(ship);
-    if(!fits.length) return '';
     const activityCraft=Object.entries(row.activity_craft || {});
     const carry=row.carry_match ?? Session().matchCarry(ship,choices);
+    if(!fits.length && !carry.length) return '';
     const matched=new Set([...carry,...activityCraft.map(([,fit])=>fit)]);
     const together=matched.size>1 && (activityCraft.length ? row.carry_match!=null : choices.length>1);
-    const status=matched.size ? `<p class="carry-status">${together?'The highlighted craft have been carried together.':'Fit confirmed for the highlighted craft.'}</p>` : '';
+    let status='';
+    if(row.carry_confidence==='likely')
+      status='<p class="carry-status"><strong>Likely fit</strong> · Estimated from dimensions.</p>'+estimatedLoadHTML(carry);
+    else if(row.carry_confidence==='possible')
+      status='<p class="carry-status"><strong>Possible fit</strong> · Each highlighted craft fits separately. Space for both together is unverified.</p>';
+    else if(matched.size)
+      status=`<p class="carry-status">${together?'Confirmed fit · The highlighted craft have been carried together.':'Fit confirmed for the highlighted craft.'}</p>`;
     const deployments=activityCraft.map(([activity,fit])=>`<p class="carry-activity">Deploys <strong>${escapeHTML(fit.what)}</strong> for ${escapeHTML(activity)}.</p>`).join('');
     const groups=[['vehicle','Ground vehicles'],['ship','Ships and snub craft']].map(([kind,label])=>{
       const items=fits.filter(f=>f.kind===kind).map(f=>`<li${matched.has(f)?' class="carry-match"':''}>${escapeHTML([f.what,f.where].filter(Boolean).join(' '))}</li>`);
       return items.length?`<div class="fact"><dt>${label}</dt><dd><ul>${items.join('')}</ul></dd></div>`:'';
     });
-    const notes=fits.some(f=>f.kind==='ship') ? (ship.profile.gives_up || []).filter(f=>f.when==='ship') : [];
-    return `<div class="ship-carry"><h4>Fits aboard</h4>${deployments}${status}<dl class="facts">${groups.join('')}</dl>${notes.map(f=>`<p>${escapeHTML(f.text)}</p>`).join('')}</div>`;
+    const notes=[...fits,...carry].some(f=>f.kind==='ship') ? (ship.profile.gives_up || []).filter(f=>f.when==='ship') : [];
+    const recorded=fits.length && row.carry_confidence==='likely'?'<p>Recorded examples</p>':'';
+    return `<div class="ship-carry"><h4>Fits aboard</h4>${deployments}${status}${recorded}<dl class="facts">${groups.join('')}</dl>${notes.map(f=>`<p>${escapeHTML(f.text)}</p>`).join('')}</div>`;
   }
   function sessionCardHTML(row,index,report,activities) {
     const S=Session(), ship=row.ship, m=row.market || {};
@@ -483,6 +504,14 @@ const ShipUI = (() => {
     const head=rows.map(row=>`<th scope="col">${escapeHTML(S.shortName(row.ship.name))}${rows.some(r=>r!==row && r.ship.name===row.ship.name)?'<br>'+escapeHTML(row.ship.id):''}</th>`).join('');
     const labels=[['size','Size'],['fly','Flying'],['job','Its job alone'],['alone','Alone'],['friends','With friends'],['claim','Lost ship'],['medical','Medical bed'],['fits','Fits inside'],['hangar','Hangar'],['cargo','Cargo']];
     const cells=rows.map(row=>Object.fromEntries([...S.three(row.ship,activities).map(([k,t])=>[k,t]),...S.seven(row.ship,row.market).map(([k,,t])=>[k,t])]));
+    if(rows.some(row=>row.carry_match?.length)) {
+      labels.unshift(['load','Requested load']);
+      rows.forEach((r,i)=>{
+        if(!r.carry_match?.length) return;
+        const separator=r.carry_alternatives || r.carry_confidence==='possible'?' / ':' + ';
+        cells[i].load=carryLabel[r.carry_confidence]+' · '+r.carry_match.map(f=>f.what).join(separator);
+      });
+    }
     if(rows.some(r=>r.activities?.some(k=>['mining','salvage','exploration','racing','general'].includes(k)))) {
       labels.unshift(['tools','Equipment'],['bunks','Bunks'],['range','Quantum range'],['speed','Rated top speed']);
       rows.forEach((r,i)=>{

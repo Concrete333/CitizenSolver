@@ -242,15 +242,63 @@ const tacShip=carrierTac.ship;
 const [vehicle,fighter,utility]=tacShip.profile.fits_inside;
 assert.deepEqual(S.matchCarry(tacShip,[pair[0]]),[vehicle]);
 assert.deepEqual(S.matchCarry(tacShip,[pair[1]]),[fighter]);
-assert.deepEqual(names(S.rank(carriers,base,combination)),[],'Two separate fits are insufficient');
+const possible=S.rank(carriers,base,combination);
+assert.deepEqual(names(possible),['tac']);
+assert.equal(possible.results[0].carry_confidence,'possible');
+const possibleHTML=ui.sessionCardHTML(possible.results[0],0,possible,activities);
+assert.match(possibleHTML,/Possible fit.*separately/);
+assert.doesNotMatch(possibleHTML,/been carried together|Fit confirmed|One documented load/);
+assert.deepEqual(S.matchCarry(tacShip,pair),[],'Separate sightings are not documentary proof');
 tacShip.profile.fits_together=[fact({items:[vehicle.what,fighter.what]}),fact({items:[fighter.what,utility.what]})];
 assert.deepEqual(S.matchCarry(tacShip,pair),[vehicle,fighter]);
 assert.deepEqual(names(S.rank(carriers,base,combination)),['tac']);
 const triple=[...pair,'larger_ship'];
 assert.deepEqual(S.matchCarry(tacShip,triple),[],'Two overlapping pairs do not establish a combined fit for all three');
-assert.deepEqual(names(S.rank(carriers,base,{...combination,companion:[pair[0],'larger_ship']})),[]);
+assert.equal(S.rank(carriers,base,{...combination,companion:[pair[0],'larger_ship']}).results[0].carry_confidence,'possible');
 tacShip.profile.fits_together.push(fact({items:[vehicle.what,fighter.what,utility.what]}));
 assert.deepEqual(S.matchCarry(tacShip,triple),[vehicle,fighter,utility]);
+
+// Geometry alone can qualify a load. The order of the player's clicks cannot change it.
+const measured=structuredClone(carriers);
+measured.market.ships.zeus.in_game_listing=true;
+const measuredProfile=measured.ships.find(e=>e.ship.id==='zeus').ship.profile;
+const rover={what:'Rover',category:'medium_vehicle',size_m:[6,4,3]};
+const plane={what:'Fighter',category:'small_fighter',size_m:[15,10,4]};
+const bay={name:'rear bay',size_m:[22,13,5],door_m:[11,5],examples:[rover,plane]};
+measuredProfile.fits_inside=[];
+measuredProfile.carry_bays=[bay];
+const estimated=S.rank(measured,base,combination);
+assert.deepEqual(estimated.results.map(r=>[r.ship.id,r.carry_confidence]),[['tac','confirmed'],['zeus','likely']],
+  'The higher-damage ship cannot displace the confirmed load');
+const likely=estimated.results[1];
+assert.equal(likely.rank,2);
+assert.match(ui.sessionCardHTML(likely,1,estimated,activities),/Likely fit[\s\S]*Rover \+ Fighter[\s\S]*end to end/);
+assert.match(ui.plainCompareHTML(estimated.results,activities),/Requested load.*Confirmed fit.*Likely fit/);
+assert.equal(S.present(estimated,{max_auec:2000000}).results[0].ship.id,'zeus');
+assert.deepEqual(find(S.rank(measured,base,{...combination,companion:[...pair].reverse()}),'zeus').carry_match,likely.carry_match);
+assert.equal(find(S.rank(measured,base,carryChoice),'zeus').carry_confidence,'likely');
+assert.equal(find(S.rank(measured,base,{companion:pair}),'zeus').carry_confidence,'likely');
+bay.size_m=[21,14,5];
+assert.ok(!find(S.rank(measured,base,combination),'zeus'),'No positive combined clearance on either axis');
+bay.size_m=[20,15,5];
+const wide=S.rank(measured,base,combination);
+assert.match(ui.sessionCardHTML(find(wide,'zeus'),1,wide,activities),/side by side/);
+bay.size_m=[20,12,5];
+measuredProfile.carry_bays.push({...bay,name:'garage',examples:[rover]});
+assert.equal(find(S.rank(measured,base,combination),'zeus').carry_confidence,'likely','Separate spaces can qualify together');
+assert.ok(!find(S.rank(measured,base,{...combination,companion:triple}),'zeus'));
+
+// Public results keep only the named placements for each exact selection.
+const published=structuredClone(measured);
+const pubProfile=published.ships.find(e=>e.ship.id==='zeus').ship.profile;
+delete pubProfile.carry_bays;
+pubProfile.estimated_loads={[pair.slice().sort().join('+')]:[
+  {what:'Rover',where:'in the garage'}, {what:'Fighter',where:'in the rear bay'}]};
+const publicMatch=find(S.rank(published,base,{companion:[...pair].reverse()}),'zeus');
+assert.equal(publicMatch.carry_confidence,'likely');
+assert.deepEqual(publicMatch.carry_match.map(f=>f.what),['Rover','Fighter']);
+assert.deepEqual(S.matchCarry(publicMatch.ship,pair),[]);
+assert.ok(!find(S.rank(published,base,{companion:triple}),'zeus'));
 
 // Treatment aboard a separate craft also requires a documented simultaneous load.
 const medics=structuredClone(carriers);

@@ -49,6 +49,39 @@ class ShipFacts(unittest.TestCase):
         ship['CargoGrids'] = [grid]
         self.assertIsNone(crate_capacity(ship))
 
+    def test_carry_bay_uses_the_reviewed_opening_and_exact_craft_dimensions(self):
+        version = '4.10.3-LIVE.13165946'
+        self.catalogue.manifest['game_version'] = version
+        self.catalogue.reviewed_source_revision = 'reviewed'
+        self.catalogue.ships.update({
+            'ANVL_Arrow': dict(Name='Anvil Arrow', Length=17.25, Width=12.25, Height=4.5),
+            'MRAI_Pulse': dict(Name='Mirai Pulse', Length=3.5, Width=2.5, Height=1.5),
+        })
+        bay = dict(name='rear hangar', kind='both', size_m=[22, 16, 5.8], door_m=[15, 5.5],
+                   game_versions=[version], sources=['S2'], date='2026-12-12')
+        facts = self.recorded(carry_bays=[bay])
+
+        def examples():
+            result = profile(self.catalogue, self.ship, facts)
+            self.assertNotIn('fits_inside', result)
+            return [e['what'] for b in result.get('carry_bays', []) for e in b['examples']]
+
+        self.assertEqual(examples(), ['Mirai Pulse', 'Anvil Arrow'])
+        for door in ([12, 5.5], [15, 4.5]):
+            bay['door_m'] = door
+            self.assertEqual(examples(), ['Mirai Pulse'])
+        bay['door_m'] = [15, 5.5]
+        bay['kind'] = 'ship'
+        self.assertEqual(examples(), ['Anvil Arrow'])
+        self.catalogue.ships['ANVL_Arrow']['Height'] = None
+        self.assertEqual(examples(), [])
+        bay['kind'] = 'both'
+        self.catalogue.manifest['game_version'] = '4.11.0-LIVE.simulated'
+        self.assertEqual(examples(), [])
+        bay['size_m'] = [22, 16, 0]
+        with self.assertRaisesRegex(ValueError, 'size_m'):
+            validate(facts)
+
     def test_build_specific_control_facts_require_the_reviewed_ship_identity(self):
         ship = 'RSI_Galaxy_TEMP_Medical'
         self.catalogue.manifest['game_version'] = '4.10.3-LIVE.13165946'

@@ -27,6 +27,17 @@ FIT_CATEGORIES = {
     'ship': {'snub', 'small_fighter', 'medium_fighter', 'larger_ship'},
     'other': set(),
 }
+# Representative craft from the Finder categories. Use the catalogue's actual
+# dimensions for this build, never the carrier's SCU or external hull size.
+CARRY_EXAMPLES = {
+    'small_vehicle': ('GRIN_STV', 'MRAI_Pulse', 'GRIN_UTV', 'ORIG_X1'),
+    'medium_vehicle': ('RSI_Ursa_Rover', 'GRIN_ROC'),
+    'large_vehicle': ('ANVL_Spartan', 'TMBL_Nova'),
+    'snub': ('MISC_Fury', 'DRAK_Pitbull'),
+    'small_fighter': ('ANVL_Arrow', 'KRIG_L21_Wolf', 'GLSN_Basher', 'DRAK_Buccaneer'),
+    'medium_fighter': ('RSI_Salvation', 'DRAK_Golem', 'AEGS_Sabre'),
+    'larger_ship': ('MISC_Prospector', 'DRAK_Vulture', 'ANVL_Lightning_F8C'),
+}
 # A person sits in these to work what they carry.
 CREWED = ('TurretBase.MannedTurret', 'UtilityTurret.MannedTurret', 'WeaponMount.WeaponControl')
 # Seats that work remote turrets or torpedoes from inside the ship.
@@ -66,6 +77,14 @@ def validate(facts):
     for name, ship in (facts.get('ships') or {}).items():
         if not re.fullmatch(r'[\w-]+', name) or not isinstance(ship, dict):
             raise ValueError(f'Invalid ship facts key: {name!r}')
+        for i, bay in enumerate(ship.get('carry_bays', [])):
+            where = f'{name}.carry_bays[{i}]'
+            check(where, bay, ('name',))
+            if not bay.get('game_versions') or bay.get('kind') not in ('vehicle', 'ship', 'both'):
+                raise ValueError(f'{where}: specify the reviewed builds and type of access')
+            for key, count in (('size_m', 3), ('door_m', 2)):
+                if not _dimensions(bay.get(key), count):
+                    raise ValueError(f'{where}: expected {count} positive measurements for {key}')
         for i, row in enumerate(ship.get('fits_inside', [])):
             where = f'{name}.fits_inside[{i}]'
             check(where, row, ('what',))
@@ -379,6 +398,34 @@ def crate_capacity(ship):
     return capacity if total == ship['Cargo'] else None
 
 
+def _dimensions(values, count):
+    return (isinstance(values, list) and len(values) == count and
+            all(type(x) in (int, float) and isfinite(x) and x > 0 for x in values))
+
+
+def _carry_bays(catalogue, kept):
+    """Keep dimensional candidates separate from recorded fits and deployed tools."""
+    excluded = [f['what'].casefold() for f in kept.get('fits_inside', []) if f.get('fits') is False]
+    for bay in kept.get('carry_bays', []):
+        length, width, height = bay['size_m']
+        door_w, door_h = bay['door_m']
+        examples = []
+        for category, classes in CARRY_EXAMPLES.items():
+            kind = 'vehicle' if category in FIT_CATEGORIES['vehicle'] else 'ship'
+            if bay['kind'] not in ('both', kind):
+                continue
+            for name in classes:
+                craft = catalogue.ships.get(name)
+                if not craft or not craft.get('Name') or any(craft['Name'].casefold() in text for text in excluded):
+                    continue
+                size = [craft.get(k) for k in ('Length', 'Width', 'Height')]
+                if (_dimensions(size, 3) and size[0] < length and size[1] < min(width, door_w)
+                        and size[2] < min(height, door_h)):
+                    examples.append({'what': craft['Name'], 'category': category, 'kind': kind, 'size_m': size})
+        if examples:
+            yield {'name': bay['name'], 'size_m': bay['size_m'], 'door_m': bay['door_m'], 'examples': examples}
+
+
 def profile(catalogue, ship, facts=None):
     """Plain facts for one exact ship record; unknown values stay absent."""
     facts = facts or load_facts()
@@ -466,6 +513,8 @@ def profile(catalogue, ship, facts=None):
     if ship['ClassName'] not in facts['ships']:
         out.pop('fits_inside', None)
         out.pop('fits_together', None)
+    elif kept.get('carry_bays'):
+        out['carry_bays'] = list(_carry_bays(catalogue, kept))
     fits = out.get('fits_inside', [])
     out['deploys'] = ship.get('Role') in {'Dropship', 'Troop Transport', 'Troop transport'}
     hangar = landing_hangar(ship,kept)

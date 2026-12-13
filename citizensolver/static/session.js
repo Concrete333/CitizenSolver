@@ -77,7 +77,17 @@ const SessionPicks = (() => {
     mining:'Mining access',salvage:'Salvage access',exploration:'Living aboard and range',
     ground:'Ground support',medical:'Medical facilities',racing:'Rated top speed',
     general:'Everyday uses',carry:'Carrying capacity'};
-  function orderNote({rank_by:job,session:a,fitted_reference:reference}) {
+  function orderNote(report) {
+    const rule=jobOrder(report);
+    if(!report.session.companion.length || !report.ships_qualified) return rule;
+    const rows=report.results.concat(report.remaining);
+    const groups=['confirmed','likely','possible'].flatMap(tier=>{
+      const count=rows.filter(row=>row.carry_confidence===tier).length;
+      return count ? [count+' '+tier] : [];
+    });
+    return groups.join(' · ')+'. '+(groups.length>1?'Fit confidence comes first. ':'')+rule;
+  }
+  function jobOrder({rank_by:job,session:a,fitted_reference:reference}) {
     switch(job) {
       case 'combat': return 'Highest gun damage over '+reference.duration+' seconds against '+reference.target.name+' armor, with up to two gunners. Assumes all hits and shields down.';
       case 'stealth': return 'Shortest estimated passive contact range against a Military Grade A S2 radar. Guns are off.'+
@@ -90,7 +100,8 @@ const SessionPicks = (() => {
       case 'racing': return 'Highest rated flight speed first. Course times are unknown.';
       case 'ground': return 'Onboard medical support first, then ground deployment, vehicle space, cargo and shorter claim time.';
       case 'medical': return 'More treatment beds first, then medical range and shorter claim time. Carried medical rovers follow onboard treatment.';
-      case 'carry': return 'One documented load must cover every selected category. More matching examples and shorter claim times lead.';
+      case 'carry': return a.companion.length>1 ? 'Shorter claim times lead within each evidence group.' :
+        'More recorded examples lead, then shorter claim times.';
       case 'general': return 'Each everyday use counts once. Pilot guns, cargo, vehicle space and medical support count equally. Bunks and claim time break ties.';
     }
   }
@@ -124,10 +135,14 @@ const SessionPicks = (() => {
   }
   function assess(entry, a, chosen, index, armed, pilot) {
     const ship=entry.ship, p=ship.profile || {}, crew=friends(a), aboard=1+crew;
-    const carry=matchCarry(ship,a.companion);
-    if(a.companion.length && !carry.length)
-      return {reason:a.companion.length>1?'No documented load for these craft together':'No confirmed fit for this craft',unknown:true};
-    const row={id:'facts',ship,metrics:entry.facts?.metrics || {},budget_unknown:[],activities:chosen,carry_match:carry};
+    const carry=carryPlan(ship,a.companion);
+    if(!carry) {
+      const snub=a.companion.includes('small_fighter') && !matchCarry(ship,['small_fighter']).length &&
+        matchCarry(ship,['snub']).length;
+      return {reason:snub?'Snub fit recorded. Try “Small snub craft” in place of “Small fighter”.':
+        'No recorded fit or sufficient clearance data for the requested load',unknown:true};
+    }
+    const row={id:'facts',ship,metrics:entry.facts?.metrics || {},budget_unknown:[],activities:chosen,...carry};
     if(entry.errors?.stock) row.stock_error=entry.errors.stock;
     const missing=chosen.filter(k=>INDUSTRIAL.includes(k) && !pilotTool(p,k) && !p.jobs?.[k]);
     if(chosen.includes('medical') && !p.medical) missing.push('medical');
@@ -206,6 +221,10 @@ const SessionPicks = (() => {
     if(row.combat_fit) Object.assign(row,row.combat_fit);
     if(row.quiet || row.combat_fit) delete row.stock_error;
     row.keys=Object.fromEntries(chosen.map(k=>[k,measure(row,k,a)]));
+    if(a.companion.length) {
+      const priority={confirmed:3,likely:2,possible:1}[row.carry_confidence];
+      for(const key of Object.values(row.keys)) key.unshift(priority);
+    }
     return row;
   }
 
@@ -287,6 +306,35 @@ const SessionPicks = (() => {
     }
     return [];
   }
+  // Test one straight row per bay, either end-to-end or side by side. The
+  // catalogue already checked each example against its opening and height.
+  function dimensionLoad(bays, [choice,...rest], placed=[]) {
+    if(!choice) return placed;
+    for(const bay of bays) {
+      const here=placed.filter(f=>f.bay===bay);
+      for(const example of bay.examples) {
+        if(example.category!==choice) continue;
+        const room=[0,1].some(axis=>here.reduce((used,f)=>used+f.size_m[axis],example.size_m[axis]) < bay.size_m[axis]);
+        if(!room) continue;
+        const load=dimensionLoad(bays,rest,[...placed,{...example,bay}]);
+        if(load) return load;
+      }
+    }
+    return null;
+  }
+  function carryPlan(ship,choices) {
+    const confirmed=matchCarry(ship,choices);
+    if(!choices.length) return {carry_match:[]};
+    if(confirmed.length) return {carry_match:confirmed,carry_confidence:'confirmed',carry_alternatives:choices.length===1};
+    // The public catalogue contains only the named outcomes of this calculation.
+    const ordered=[...choices].sort();
+    const estimate=ship.profile?.estimated_loads?.[ordered.join('+')] || dimensionLoad(ship.profile?.carry_bays || [],ordered);
+    if(estimate) return {carry_match:estimate,carry_confidence:'likely'};
+    // Individual sightings make a pair worth checking. Do not assemble a
+    // whole fleet from unrelated records.
+    const separate=choices.length===2 && assignCarry(ordered,fitsAboard(ship));
+    return separate ? {carry_match:separate,carry_confidence:'possible'} : null;
+  }
   function documentedLoads(ship, fits) {
     return (ship.profile?.fits_together || []).map(load=>load.items.map(name=>fits.find(f=>f.what===name)))
       .filter(items=>items.every(Boolean));
@@ -363,7 +411,10 @@ const SessionPicks = (() => {
           break;
         }
         case 'racing': out.push('Rated top speed is '+number(row.race_speed)+' m/s. Course times are unknown.'); break;
-        case 'carry': out.push((a.companion.length>1?'One documented load includes ':'A verified example is ')+join(row.carry_match.slice(0,a.companion.length).map(f=>f.what))+'.');break;
+        case 'carry':
+          if(row.carry_confidence==='confirmed')
+            out.push((a.companion.length>1?'One documented load includes ':'A verified example is ')+join(row.carry_match.slice(0,a.companion.length).map(f=>f.what))+'.');
+          break;
       }
     }
     if(row.stock_error) out.push('Ship facts only. A complete power setup could not be verified.');

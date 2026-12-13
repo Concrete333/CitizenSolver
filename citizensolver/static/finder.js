@@ -320,8 +320,8 @@ function resultRow(report,index) {
 function emptyResults(report) {
   if(report.session) {
     const filtered=report.hidden_by_filters, carry=report.session.companion.length;
-    const heading=filtered?'No ships match these filters':carry?'No confirmed carriers match your search':'No ship meets every requirement';
-    const help=filtered?'Clear the price and availability filters to see the full ranking.':carry>1?'A single documented load must include all your craft.':'Open the exclusions below to see which requirements could not be verified.';
+    const heading=filtered?'No ships match these filters':carry?'No carriers match your search':'No ship meets every requirement';
+    const help=filtered?'Clear the price and availability filters to see the full ranking.':carry>1?'Try fewer craft or check the exclusions for missing fit information.':'Open the exclusions below to see which requirements could not be verified.';
     return `<div class="empty has-art"><img class="empty-art" src="/brand/empty-search.webp" width="170" height="170" alt=""><div><h3>${heading}</h3>
       <p>${help}</p>${!filtered && carry?'<button type="button" class="btn btn-plain btn-small" data-clear-companion>Clear carry choices</button>':''}</div></div>`;
   }
@@ -397,7 +397,7 @@ function moreShips(report) {
   const button=$('results').querySelector('.remaining-ships button'), more=$('more-stock-ships');
   const update=()=>{
     const expanded=expandedStockResults.has(report);
-    const qualification=report.session ? ` that ${remaining===1?'fits':'fit'}` : ' that qualify';
+    const qualification=report.session?.companion.length ? '' : report.session ? ` that ${remaining===1?'fits':'fit'}` : ' that qualify';
     button.textContent=`${expanded?'Hide':'Show'} ${remaining} more ${remaining===1?'ship':'ships'}${qualification}`;
     button.setAttribute('aria-expanded',String(expanded));
     more.hidden=!expanded;

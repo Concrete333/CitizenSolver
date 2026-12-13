@@ -2,6 +2,10 @@
 
 ## Current recommendation and equipment checks
 
+The carrier check in `verify_ranked_finder.js` covers all 127 nonempty selections. It checks recorded loads against one simultaneous record, verifies estimated openings and bay space, and restricts separately recorded fits to pairs. It also reverses each selection to check that ranking and confidence stay stable.
+
+For the public carrier Finder, run `node verification/export_carrier_estimates.js <private-stock.json> <carrier-names.tsv>` with the reviewed 4.10.3 preview and the allowlist of exact class IDs and public names, separated by a tab. The output maps each public name to its `profile.estimated_loads` entries. Publish only the named placements alongside the curated fit records. Keep the stock document, class IDs, game measurements and price data local.
+
 The [12 December refactor record](refactor-2026-12-12.md) compares the previous and current rankings, including cold startup and upgrade timings. Use the pinned public 4.10.3 data and saved price files. The checks use temporary copies. Both browser commands need Playwright and Chromium. Omit `--browser` for the data and Node checks alone.
 
 ```powershell

@@ -110,6 +110,10 @@ const root=path.resolve(__dirname,'..');
         {kind:'vehicle',what:'an Oversize Rover',categories:['large_vehicle'],fits:false},
       ];
       ship.profile.fits_together=[{items:['a Test Rover','a Test Shuttle'],sources:['test'],date:'2026-12-10'}];
+      ship.profile.carry_bays=[{name:'cargo bay',size_m:[22,13,5],door_m:[11,5],examples:[
+        {what:'Test Rover',category:'medium_vehicle',size_m:[6,4,3]},
+        {what:'Test Fighter',category:'small_fighter',size_m:[15,10,4]},
+      ]}];
       await route.fulfill({response,json:stock});
     });
     const savedAnswers=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('citizensolver-preferences')).settings.guided.answers);
@@ -145,14 +149,23 @@ const root=path.resolve(__dirname,'..');
     assert.equal(await mediumFighter.getAttribute('aria-pressed'),'false');
     assert.equal(await mediumVehicle.getAttribute('aria-pressed'),'true');
 
+    const fighter=answer('companion','small_fighter');
+    await fighter.click();
+    await shipCard.getByText('Likely fit',{exact:true}).waitFor();
+    await shipCard.getByText('Check dimensions',{exact:true}).click();
+    assert.match(await shipCard.innerText(),/Opening · 11 × 5 m/);
+    assert.doesNotMatch(await shipCard.innerText(),/been carried together|Fit confirmed/);
+    await fighter.click();
     await snub.click();
-    const noCarriers=page.getByRole('heading',{name:'No confirmed carriers match your search',exact:true});
+    await shipCard.getByText('Possible fit',{exact:true}).waitFor();
+    await answer('companion','large_vehicle').click();
+    const noCarriers=page.getByRole('heading',{name:'No carriers match your search',exact:true});
     await noCarriers.waitFor();
     assert.equal(await cards.count(),0);
     assert.equal(await page.locator('#results .remaining-ships, #results [data-suggest]').count(),0);
     const persisted=await savedAnswers();
     assert.deepEqual(persisted.activities,['combat']);
-    assert.deepEqual(persisted.companion,['medium_vehicle','snub']);
+    assert.deepEqual(persisted.companion,['medium_vehicle','snub','large_vehicle']);
     assert.ok(['length','brings','item'].every(field=>!Object.hasOwn(persisted,field)));
     await page.reload();
     await page.waitForFunction(()=>!document.getElementById('solve').disabled);
